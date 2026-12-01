@@ -1179,7 +1179,7 @@ body.sleept #panel,body.sleept #map,body.sleept #kaartUI,body.sleept #paneelKnop
 .tmWagen .tmKnoppen{grid-template-columns:1fr 2fr}
 .tmRooiLabel{display:flex;align-items:center;padding:0 10px;font-weight:800;color:#ffd54f;font-size:18px}
 /* ---------- AI-assistent ---------- */
-#aiKnop{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(86px + env(safe-area-inset-bottom));z-index:3500;border:0;border-radius:28px;background:#1f4d2b;color:#fff;font-size:22px;padding:10px 16px;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;display:flex;align-items:center;gap:6px}
+#aiKnop{position:fixed;right:calc(70px + env(safe-area-inset-right));bottom:calc(86px + env(safe-area-inset-bottom));z-index:3500;border:0;border-radius:28px;background:#1f4d2b;color:#fff;font-size:22px;padding:10px 16px;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;display:flex;align-items:center;gap:6px}
 #aiKnop span{font-size:14px;font-weight:700}body.aiOpen #aiKnop,body.klokAan #aiKnop{display:none}
 #aiPaneel{position:fixed;right:0;top:0;bottom:0;width:min(440px,100vw);z-index:3600;background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.25);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .aiKop{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #e4ebe1;background:#f3f7f1}
@@ -5082,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v178';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v179';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20172,7 +20172,7 @@ function stopFilm(stil) {
 function filmVolgende() {   // lukt één plek niet, dan gewoon door naar de volgende
   try { filmVolgendeIn(); }
   catch (e) { console.warn('film: plek overgeslagen', e); film.fouten = (film.fouten || 0) + 1;
-    if (film.fouten > (film.lijst?.length || 1) + 2) { toast('De film kon geen enkele plek laten zien', 1); stopFilm(); return; }
+    if (film.fouten > (film.lijst?.length || 1) + 2) { toast('De film kon geen enkele plek laten zien (' + (e.message || e) + ')', 1); stopFilm(); return; }
     clearTimeout(film.wacht); film.wacht = setTimeout(filmVolgende, 300); }
 }
 function filmVolgendeIn() {
@@ -20183,7 +20183,7 @@ function filmVolgendeIn() {
   const bb = turf.bbox(p.geo), cam = drieD.cameraForBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: 90});
   // Ver weg: niet over alles heen vliegen (dan moet de hele route aan luchtfoto's geladen worden), maar
   // uitfaden, er direct naartoe springen, wachten tot de luchtfoto's er zijn en weer infaden. Dichtbij: kort vliegen.
-  const doel = {center: cam?.center || turf.centroid(p.geo).geometry.coordinates, zoom: Math.min((cam?.zoom || 16) - .5, isGebouw(p) ? 18 : 17.6), pitch: isGebouw(p) ? 55 : 58, bearing: drieD.getBearing() + 50};
+  const cc = cam?.center, doel = {center: cc ? (Array.isArray(cc) ? cc : [cc.lng, cc.lat]) : turf.centroid(p.geo).geometry.coordinates, zoom: Math.min((cam?.zoom || 16) - .5, isGebouw(p) ? 18 : 17.6), pitch: isGebouw(p) ? 55 : 58, bearing: drieD.getBearing() + 50};
   const nu = drieD.getCenter(), afst = turf.distance([nu.lng, nu.lat], doel.center);   // km
   const vak = $('#drieDKaart'), geladen = () => new Promise(ok => { let klaar = false; const k = () => { if (!klaar) { klaar = true; ok(); } };
     if (drieD.areTilesLoaded?.()) setTimeout(k, 300); drieD.once('idle', k); setTimeout(k, 9000); });
