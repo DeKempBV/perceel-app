@@ -2843,6 +2843,18 @@ const werkVoltooid = t => (WERK_VOLTOOID.find(([r]) => r.test(t.tekst || '')) ||
 const werkMachine = t => String(t.werktuig || '').split(' + ')[0].trim();
 const isBewerking = t => !!t?.perceel_id && !heeftWagens(t) && (haaltPlantenWeg(t) || BEWERKING.test(`${t.tekst || ''} ${t.werktuig || ''}`));
 const werkWanneer = t => t.klaar ? (t.klaar_op || t.voortgang?.bij) : (t.voortgang?.bij || t.bezig_sinds);
+const afVormCache = new Map();
+// de vorm van wat er bij één taak af is: afgevinkte rijen + getekende stukken, samengevoegd en binnen het perceel
+function afVormTaak(t) {
+  const p = perceel(t.perceel_id), v = t.voortgang || {}; if (!p?.geo) return null;
+  const sl = `${t.id}|${v.bij || ''}|${(v.sporen || []).length}|${(v.gebieden || []).length}|${JSON.stringify(p.geo.geometry || p.geo).length}`;
+  const c = afVormCache.get(t.id); if (c && c.sl === sl) return c.geo;
+  const keys = new Set(v.sporen || []);
+  let rijen = []; try { rijen = taakSporen(t).filter(k => keys.has(k.key)).map(k => k.geo); } catch {}
+  let u = afSamen([...rijen, ...(v.gebieden || []).map(g => g.geo)]);
+  try { if (u) { const x = turf.intersect({type: 'Feature', properties: {}, geometry: u}, p.geo); u = x ? x.geometry : null; } } catch {}
+  afVormCache.set(t.id, {sl, geo: u}); return u;
+}
 function tekenAfStukken() {
   if (!overal('taken')) return;
   const grens = Date.now() - 30 * 864e5, perP = new Map();
@@ -2855,23 +2867,32 @@ function tekenAfStukken() {
     if (!perP.has(t.perceel_id)) perP.set(t.perceel_id, []); perP.get(t.perceel_id).push({t, w, heeftAf});
   }
   for (const [pid, l] of perP) {
-    l.sort((a, b) => b.w - a.w);   // nieuwste eerst
-    const regel = ({t, w}) => { const m = werkMachine(t); return `${werkVoltooid(t)}${m ? ' (' + m + ')' : ''}${t.klaar ? '' : ' · bezig'} · ${datumKort(new Date(w).toISOString())}`; };
-    const tip = `<b>${esc(regel(l[0]).replace(/^./, c => c.toUpperCase()))}</b>${l.slice(1).map(x => `<br><small>${esc(regel(x))}</small>`).join('')}`;
-    // oudste eerst tekenen, zodat het nieuwste werk bovenop ligt
-    [...l].reverse().forEach(({t, heeftAf}, i, arr) => {
-      const v = t.voortgang || {}, nieuwste = i === arr.length - 1, keys = new Set(v.sporen || []);
-      const kl = haaltPlantenWeg(t) ? '#26a69a' : '#8d6e63', rand = haaltPlantenWeg(t) ? '#00695c' : '#5d4037', op = nieuwste ? 1 : .55;
-      if (heeftAf) {
-        try { taakSporen(t).filter(k => keys.has(k.key)).forEach(k => L.geoJSON(k.geo, {style: {color: rand, weight: 1, fillColor: kl, fillOpacity: .42 * op}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag)); } catch {}
-        (v.gebieden || []).forEach(g => { try { L.geoJSON(g.geo, {style: {color: rand, weight: nieuwste ? 3 : 2, dashArray: '8 5', opacity: op, fillColor: kl, fillOpacity: .32 * op}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag); } catch {} });
-      }
+    // hetzelfde werk op dezelfde dag = één stuk; per dag het nieuwste werk bovenop
+    const groep = new Map();
+    for (const x of l) { const dag = dKey(new Date(x.w)), k = `${werkVoltooid(x.t)}|${dag}`;
+      const g = groep.get(k) || {werk: werkVoltooid(x.t), dag, w: 0, taken: [], machines: new Set(), bezig: false, weg: haaltPlantenWeg(x.t)};
+      g.w = Math.max(g.w, x.w); g.taken.push(x); if (werkMachine(x.t)) g.machines.add(werkMachine(x.t)); if (!x.t.klaar) g.bezig = true; groep.set(k, g); }
+    const gs = [...groep.values()].sort((a, b) => b.w - a.w);   // nieuwste eerst
+    const regel = g => `${g.werk}${g.machines.size ? ' (' + [...g.machines].join(', ') + ')' : ''}${g.bezig ? ' · bezig' : ''} · ${datumKort(new Date(g.w).toISOString())}`;
+    const tip = `<b>${esc(regel(gs[0]).replace(/^./, c => c.toUpperCase()))}</b>${gs.slice(1).map(g => `<br><small>${esc(regel(g))}</small>`).join('')}`;
+    let nieuwer = null;   // wat al door nieuwer werk bedekt is
+    const tekenen = [];
+    for (const g of gs) {
+      let vorm = afSamen(g.taken.filter(x => x.heeftAf).map(x => afVormTaak(x.t)));
+      const eigen = vorm;
+      try { if (vorm && nieuwer) { const d = turf.difference({type: 'Feature', properties: {}, geometry: vorm}, {type: 'Feature', properties: {}, geometry: nieuwer}); vorm = d ? d.geometry : null; } } catch {}
+      if (eigen) nieuwer = afSamen([nieuwer, eigen]);
+      if (vorm) tekenen.push({g, vorm});
+    }
+    tekenen.reverse().forEach(({g, vorm}, i, arr) => {
+      const nieuwste = i === arr.length - 1, kl = g.weg ? '#26a69a' : '#8d6e63', rand = g.weg ? '#00695c' : '#5d4037';
+      try { L.geoJSON(vorm, {style: {color: rand, weight: nieuwste ? 2.5 : 1.5, opacity: nieuwste ? 1 : .7, fillColor: kl, fillOpacity: nieuwste ? .4 : .22}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag); } catch {}
     });
     // het label op het perceel: laatste werk groot, eerder werk klein eronder
     const p = perceel(pid); if (!p?.geo) continue;
     try { const c = turf.pointOnFeature(p.geo).geometry.coordinates;
       L.marker([c[1], c[0]], {interactive: false, icon: L.divIcon({className: 'werkLabel', iconSize: null, iconAnchor: [0, -14],
-        html: `<div><b>${esc(regel(l[0]).replace(/ · [^·]*$/, '').replace(/^./, ch => ch.toUpperCase()))}</b>${l.slice(1, 3).map(x => `<small>${esc(regel(x).replace(/ \(.*?\)/, ''))}</small>`).join('')}</div>`})}).addTo(focusLaag); } catch {}
+        html: `<div><b>${esc(regel(gs[0]).replace(/ · [^·]*$/, '').replace(/^./, ch => ch.toUpperCase()))}</b>${gs.slice(1, 3).map(g => `<small>${esc(regel(g).replace(/ \(.*?\)/, ''))}</small>`).join('')}</div>`})}).addTo(focusLaag); } catch {}
   }
 }
 function tekenVerplaatsingen() {
@@ -4969,7 +4990,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v159';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v160';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11877,7 +11898,9 @@ function tmTaakTeken() {
   if (!tmTaakLaag) { try { if (!map.getPane('tmTaak')) { map.createPane('tmTaak').style.zIndex = 450; } tmTaakLaag = L.layerGroup().addTo(map); tmTaakLaag._r = L.svg({pane: 'tmTaak'}); } catch { return; } }
   tmTaakLaag.clearLayers(); if (!t) return;
   // getekende stukken die af zijn
-  for (const g of t.voortgang?.gebieden || []) { try { L.geoJSON(g.geo, {pane: 'tmTaak', renderer: tmTaakLaag._r, interactive: false, style: {color: '#00695c', weight: 3, dashArray: '8 5', fillColor: '#26a69a', fillOpacity: .3}}).addTo(tmTaakLaag); } catch {} }
+  { let u = afSamen((t.voortgang?.gebieden || []).map(g => g.geo)); const pg = perceel(t.perceel_id)?.geo;
+    try { if (u && pg) { const x = turf.intersect({type: 'Feature', properties: {}, geometry: u}, pg); u = x ? x.geometry : null; } } catch {}
+    if (u) try { L.geoJSON(u, {pane: 'tmTaak', renderer: tmTaakLaag._r, interactive: false, style: {color: '#00695c', weight: 3, dashArray: '8 5', fillColor: '#26a69a', fillOpacity: .3}}).addTo(tmTaakLaag); } catch {} }
   const klaar = new Set(t.voortgang?.sporen || []);
   for (const k of taakSporen(t)) {
     const af = klaar.has(k.key), bz = t.voortgang?.bezig === k.key, dl = !af && t.voortgang?.deels?.[k.key];
