@@ -2490,6 +2490,8 @@ async function rondAf(id) {
    zodat je het met ongedaan maken precies terug kunt zetten. */
 const RUIMT_WEG = /rooi|frees|frez/i;
 const haaltPlantenWeg = t => !!t && !isVerplaats(t) && !isKarTaak(t) && RUIMT_WEG.test(`${t.tekst || ''} ${t.werktuig || ''}`);
+// alleen bij rooien/oogsten gaan er wagens met bakken weg (frezen ruimt ook planten op, maar zonder wagens)
+const heeftWagens = t => haaltPlantenWeg(t) && /rooi|oogst/i.test(`${t.tekst || ''} ${t.werktuig || ''}`) && !/frees|frez/i.test(`${t.tekst || ''} ${t.werktuig || ''}`);
 const braakSoort = () => S.soorten.find(s => /^braak$/i.test((s.naam || '').trim())) || null;
 const vanTeelt = t => t?.plantId === braakSoort()?.id;   // staat er braak?
 function scopeVanTaak(t) {
@@ -4926,7 +4928,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v153';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v156';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11178,12 +11180,12 @@ function tmRender() {
   if (TM.scherm === 'kaart' && TM.prik === 'vlag') body = `<div class="tmPrikUitleg">👆 Tik op de kaart waar de vlag moet komen</div><div class="tmBalk">
       <button onclick="tmPrikStop()">✕ Stoppen</button>
       <button onclick="tmPrikStop();tmVlag()">📍 Waar ik nu sta</button></div>`;
-  else if (TM.scherm === 'kaart' && TM.prik === 'gebied') { const n = (TM.prikPunten || []).length;
-    body = `<div class="tmPrikUitleg">👆 Tik de hoeken van het gebied aan${n ? ` · ${n} punt${n > 1 ? 'en' : ''}` : ''}</div><div class="tmBalk">
+  else if (TM.scherm === 'kaart' && (TM.prik === 'gebied' || TM.prik === 'afgebied')) { const n = (TM.prikPunten || []).length, af = TM.prik === 'afgebied';
+    body = `<div class="tmPrikUitleg">👆 ${af ? 'Tik de hoeken aan van het stuk dat <b>af</b> is' : 'Tik de hoeken van het gebied aan'}${n ? ` · ${n} punt${n > 1 ? 'en' : ''}` : ''}</div><div class="tmBalk">
       <button onclick="tmPrikStop()">✕ Stoppen</button>
       <button onclick="TM.prikPunten.pop();tmPrikTeken();tmRender()" ${n ? '' : 'disabled'}>↶ Punt terug</button>
       ${TM.pos ? '<button onclick="tmPrikKlik({latlng:{lng:TM.pos.geometry.coordinates[0],lat:TM.pos.geometry.coordinates[1]}})">📍 Punt waar ik sta</button>' : ''}
-      <button class="${n >= 3 ? 'aan' : ''}" onclick="tmGebiedKlaar()">✔ Klaar</button></div>`; }
+      <button class="${n >= 3 ? 'aan' : ''}" onclick="${af ? 'tmAfGebiedKlaar()' : 'tmGebiedKlaar()'}">✔ Klaar</button></div>`; }
   else if (TM.scherm === 'kaart') body = tmPerceelInfoHtml() + (TM.lijst ? `<div class="tmLijst">${tmPerceelLijst().map(({p, km}) => `<button class="${p.id === TM.pid ? 'aan' : ''}" onclick="tmNaarPerceel('${p.id}')">${esc(p.naam)}<small>${km != null ? (km < 1 ? Math.round(km * 1000) + ' m' : getal(km, 1) + ' km') + ' hiervandaan' : ''}${p.bio ? ' · 🌿 bio' : ''}</small></button>`).join('') || '<p style="color:#fff">Geen percelen</p>'}</div>` : '') + `<div class="tmBalk">
       <button onclick="tmUitKaart()">◀ Terug</button>
       <button class="${TM.volg ? 'aan' : ''}" onclick="TM.volg=!TM.volg;if(TM.volg){TM.lijst=false;TM.handmatig=false;const q=TM.pos&&perceelOpPunt(TM.pos);if(q){TM.pid=q.id;actief=q.id;render(true);}}tmRender();tmPlek()">🎯 ${TM.volg ? 'Volgt mij' : 'Volgen'}</button>
@@ -11226,7 +11228,7 @@ function tmRender() {
   if (focus && TM.scherm === 'kaart' && !TM.prik) body = `<div class="tmBalk"><span class="tmRooiLabel">🚜 Rooi-modus</span>
       <button class="${TM.volg ? 'aan' : ''}" onclick="TM.volg=!TM.volg;tmRender();tmPlek()">🎯 ${TM.volg ? 'Volgt mij' : 'Volgen'}</button>
       <button onclick="alleLagen()">🗂️ Lagen</button>${TM.paneel ? '' : '<button onclick="tmPaneelOpen()">📋 Rijen</button>'}
-      <button class="aan" onclick="tmWagenStart('${mijnBezig().id}')">🚛 Wagen weg</button></div>`;
+      ${heeftWagens(mijnBezig()) ? `<button class="aan" onclick="tmWagenStart('${mijnBezig().id}')">🚛 Wagen weg</button>` : ''}</div>`;
   const sc = [el.querySelector('.tmBody')?.scrollTop || 0, el.querySelector('.tmPopupIn')?.scrollTop || 0, el.querySelector('.tmInfo')?.scrollTop || 0], zelfde = tmRender.vorige === TM.scherm;
   const zij = TM.scherm === 'kaart' && TM.paneel && mijnBezig() && !isRolTaak(mijnBezig()) && !TM.prik ? tmZijHtml(mijnBezig()) : '';
   if (!zij) document.body.classList.remove('tmZijAan');
@@ -11340,6 +11342,44 @@ async function tmGebiedKlaar() {
   p = p || l.map(x => perceelOpPunt(puntGeo(x))).find(Boolean) || perceel(TM.pid);
   if (!p) { toast('Teken het gebied op een perceel', 1); return; }
   tmPrikStop(); actief = p.id; await nieuweMarkering('gebied', geo); tmRender(); tmPlek();
+}
+
+// hoeveel van het perceel (of het taakgebied) is af volgens de getekende stukken
+function tmAfOpp(t) {
+  const gb = t?.voortgang?.gebieden || []; if (!gb.length) return null;
+  const vlak = t.gebied || perceel(t.perceel_id)?.geo; if (!vlak) return null;
+  let u = null; for (const g of gb) { try { const f = {type: 'Feature', properties: {}, geometry: g.geo}; u = u ? (turf.union(u, f) || u) : f; } catch {} }
+  let af = 0; try { const x = u && turf.intersect(u, vlak); af = x ? turf.area(x) : 0; } catch {}
+  const tot = (() => { try { return turf.area(vlak); } catch { return 0; } })();
+  return tot ? {pct: Math.min(100, Math.round(af / tot * 100)), ha: af / 1e4, tot: tot / 1e4} : null;
+}
+// een stuk tekenen dat af is (bijv. bij frezen): rijen die er (bijna) helemaal in liggen worden klaar, de rest voor een deel
+function tmAfGebiedStart(id) { TM.prikTaak = id; tmPrikStart('afgebied'); }
+async function tmAfGebiedKlaar() {
+  const l = TM.prikPunten || []; if (l.length < 3) { toast('Tik minstens 3 hoeken aan', 1); return; }
+  const t = S.taken.find(x => x.id === TM.prikTaak); if (!t) { tmPrikStop(); return; }
+  const geo = {type: 'Feature', properties: {}, geometry: {type: 'Polygon', coordinates: [[...l, l[0]]]}};
+  const kand = taakSporen(t), klaar = new Set(t.voortgang?.sporen || []), oudDeels = t.voortgang?.deels || {}, vol = [], deel = {};
+  for (const k of kand) { if (klaar.has(k.key)) continue;
+    const f = stukBinnen(k.geo, geo); if (f >= .85) vol.push(k.key);
+    else if (f > .05 && k.m) { const m = Math.round(f * k.m); if (m > n0(oudDeels[k.key])) deel[k.key] = m; } }
+  const nDeel = Object.keys(deel).length;
+  if (kand.length && !vol.length && !nDeel) { toast('In dit stuk ligt geen rij van deze taak die nog open is', 1); return; }
+  const nr = k => kand.find(c => c.key === k)?.nr, braak = haaltPlantenWeg(t);
+  const uitleg = kand.length ? [vol.length ? `<b>${vol.length}</b> ${vol.length === 1 ? 'rij' : 'rijen'} helemaal af (${esc(vol.map(nr).join(', '))})${braak ? ' → worden <b>braak</b>' : ''}` : '',
+    nDeel ? `<b>${nDeel}</b> ${nDeel === 1 ? 'rij' : 'rijen'} voor een deel (${esc(Object.entries(deel).map(([k, m]) => `${nr(k)}: ${m} m`).join(', '))})` : ''].filter(Boolean).join('<br>') : 'Het getekende stuk wordt bij de taak bewaard als af.';
+  if (!await bevestigJa('✏️ Dit stuk is af', uitleg, '✓ Klopt, opslaan')) { tmPrikStop(); return; }
+  tmPrikStop();
+  if (vol.length) await voortgangWijzig(t, vol, [], true);
+  const v = {...(t.voortgang || {})};
+  if (nDeel) v.deels = {...(v.deels || {}), ...deel};
+  v.gebieden = [...(v.gebieden || []), {geo: geo.geometry, op: new Date().toISOString(), door: TM.chauffeur?.naam || naamMe()}];
+  v.bij = new Date().toISOString(); v.door = naamMe(); t.voortgang = v;
+  const {error} = await sb.from('taken').update({voortgang: v}).eq('id', t.id); if (error) { toast(foutTekst(error), 1); return; }
+  // rooien: de meters van de deels geroide rijen naar de resultaten
+  if (nDeel && heeftWagens(t) && typeof rooiResultaat === 'function') rooiResultaat(t, Object.fromEntries(Object.entries(deel).map(([k, m]) => [k, m - n0(oudDeels[k])])), 1, 'deel (getekend stuk)');
+  toast(`✅ Opgeslagen${vol.length ? ` · ${vol.length} ${vol.length === 1 ? 'rij' : 'rijen'} af` : ''}${nDeel ? ` · ${nDeel} voor een deel` : ''}`);
+  tmTaakTeken.sleutel = ''; render(true); tmRender();
 }
 
 /* ============ TREKKER-APP: taken met popup, pauzeren/wisselen met voortgang, perceel-info met weer, pincode ============ */
@@ -11565,7 +11605,9 @@ function tmZijHtml(t) {
         return `<button class="${af ? 'aan' : ''}" onclick="${af ? `tmWeerOpen('${t.id}',${esc(JSON.stringify(ks.map(k => k.key)))},'Vak ${esc(x.v)}')` : `tmSporenKlaar('${t.id}',${esc(JSON.stringify(ks.map(k => k.key)))})`}" title="${af ? 'Tik om weer open te zetten' : 'Tik = hele vak klaar'}">${af ? '✓' : '▢'} Vak ${esc(x.v)}${x.g ? ' <small>' + esc(x.g) + '</small>' : ''} <small>(${ks.filter(k => klaar.has(k.key)).length}/${ks.length})</small></button>`; }).join('')}
         ${klaarV.length ? `<button class="tmKlaarChip" onclick="TM.toonKlaarVak=!TM.toonKlaarVak;tmRender()">✓ ${klaarV.length} ${klaarV.length === 1 ? 'vak' : 'vakken'} klaar: ${klaarV.map(x => esc(x.v)).join(', ')} <small>${toon ? '▴ verbergen' : '▾ tonen'}</small></button>` : ''}</div>`; })() : ''}
       ${laatste?.keys?.length ? `<button class="tmGroot" style="background:#6d4c41;min-height:58px;font-size:19px" onclick="tmStapTerug('${t.id}')">↶ Laatste stap terug (${laatste.keys.length === 1 ? 'spoor ' + laatste.keys[0].split(':')[1] : laatste.keys.length + ' sporen'})</button>` : '<small style="display:block;margin:6px 0">↶ Iets per ongeluk klaar gezet? Tik op een groene rij op de kaart, of op een groen vak hierboven, om het weer open te zetten.</small>'}` : ''}
-    ${haaltPlantenWeg(t) && (mag('resultaten_invoeren') || isApparaat()) ? tmWagenOverzicht(t) : ''}
+    ${t.perceel_id ? (() => { const o = tmAfOpp(t); return `${o ? `<div style="font-size:20px;margin-top:8px">✏️ Getekend af: <b>${o.pct}%</b> · ${getal(Math.round(o.ha * 100) / 100)} van ${getal(Math.round(o.tot * 100) / 100)} ha</div><div class="tmVg"><i style="width:${o.pct}%;background:#26a69a"></i></div>` : ''}
+      <button class="tmGroot" style="background:#00897b" onclick="tmAfGebiedStart('${t.id}')">✏️ Stuk tekenen dat af is <small style="display:block;font-size:15px;font-weight:600">mag ook schuin; tik de hoeken aan op de kaart</small></button>`; })() : ''}
+    ${heeftWagens(t) && (mag('resultaten_invoeren') || isApparaat()) ? tmWagenOverzicht(t) : ''}
     <div class="tmKnoppen"><button class="geel" onclick="tmPauze('${t.id}','pauze')">⏸ Pauzeren</button><button onclick="tmPauze('${t.id}','wissel')">🔀 Wisselen</button>
       ${n < kand.length ? `<button style="grid-column:span 2" onclick="tmTaakAfronden('${t.id}')">✓ Taak afronden <small>(nog ${kand.length - n} ${kand.length - n === 1 ? 'rij' : 'rijen'} niet af)</small></button>` : `<button class="groen" style="grid-column:span 2" onclick="tmTaakAfronden('${t.id}')">✓ Hele taak afronden</button>`}</div>
     <h3 style="margin:16px 0 4px;font-size:20px">ℹ️ Alles over deze taak</h3>${info}${tmExtraInfo(t)}${machineFotosHtml(t)}</div>`;
@@ -11735,10 +11777,12 @@ let tmTaakLaag = null;
 function tmTaakTeken() {
   if (!map || typeof L === 'undefined' || !L.svg) return;
   const t = TM.scherm === 'kaart' && TM.paneel ? mijnBezig() : null;
-  const sleutel = t ? `${t.id}|${(t.voortgang?.sporen || []).length}|${(t.voortgang?.sporen || []).slice(-3).join()}|${t.voortgang?.bezig || ''}|${JSON.stringify(t.voortgang?.deels || {})}` : '';
+  const sleutel = t ? `${t.id}|${(t.voortgang?.sporen || []).length}|${(t.voortgang?.sporen || []).slice(-3).join()}|${t.voortgang?.bezig || ''}|${JSON.stringify(t.voortgang?.deels || {})}|${(t.voortgang?.gebieden || []).length}` : '';
   if (sleutel === tmTaakTeken.sleutel) return; tmTaakTeken.sleutel = sleutel;
   if (!tmTaakLaag) { try { if (!map.getPane('tmTaak')) { map.createPane('tmTaak').style.zIndex = 450; } tmTaakLaag = L.layerGroup().addTo(map); tmTaakLaag._r = L.svg({pane: 'tmTaak'}); } catch { return; } }
   tmTaakLaag.clearLayers(); if (!t) return;
+  // getekende stukken die af zijn
+  for (const g of t.voortgang?.gebieden || []) { try { L.geoJSON(g.geo, {pane: 'tmTaak', renderer: tmTaakLaag._r, interactive: false, style: {color: '#00695c', weight: 3, dashArray: '8 5', fillColor: '#26a69a', fillOpacity: .3}}).addTo(tmTaakLaag); } catch {} }
   const klaar = new Set(t.voortgang?.sporen || []);
   for (const k of taakSporen(t)) {
     const af = klaar.has(k.key), bz = t.voortgang?.bezig === k.key, dl = !af && t.voortgang?.deels?.[k.key];
@@ -15440,13 +15484,15 @@ function htmlEtiketten() {
 // alleen de lijst "laatst afgedrukt" (voor het tabje Recent)
 function etRecentHtml() { const m = etModus; etModus = 'recentlijst'; const h = htmlEtiketten(); etModus = m; const i = h.lastIndexOf('<section class="kaartje"><h4>Laatst afgedrukt</h4>'); return i >= 0 ? h.slice(i) : ''; }
 /* ---------- etiketten: Actueel (klaar om te printen) · Zelf invullen · Recent ---------- */
+// paspoortkaartjes (kistkaarten via BarTender) printen staat even uit; op true zetten om alles weer te tonen
+const PASPOORT_AAN = false;
 let etModus = (() => { try { return localStorage.getItem('etModus') || 'actueel'; } catch { return 'actueel'; } })();
 function etZetModus(m) { etModus = m; try { localStorage.setItem('etModus', m); } catch {} render(true); }
 function htmlEtPagina() {
   if (!magEtiket()) return htmlEtiketten();
   const knoppen = `<div class="etModus">${[['actueel', '📋 Actueel'], ['zelf', '✍️ Zelf invullen'], ['recent', '🕘 Recent']].map(([k, l]) => `<button class="${etModus === k ? 'aan' : ''}" onclick="etZetModus('${k}')">${l}</button>`).join('')}</div>`;
-  if (etModus === 'zelf') return knoppen + htmlEtiketten() + htmlKistkaarten();
-  if (etModus === 'recent') { if (!etGeladen) etLaad(); if (!kkGeladen) kkLaad(); return knoppen + etRecentHtml() + htmlKkRecent(); }
+  if (etModus === 'zelf') return knoppen + htmlEtiketten() + (PASPOORT_AAN ? htmlKistkaarten() : '');
+  if (etModus === 'recent') { if (!etGeladen) etLaad(); if (PASPOORT_AAN && !kkGeladen) kkLaad(); return knoppen + etRecentHtml() + (PASPOORT_AAN ? htmlKkRecent() : ''); }
   return knoppen + htmlEtActueel();
 }
 let etActDag = 'vandaag';
@@ -15483,7 +15529,7 @@ function htmlEtActueel() {
   return `${psHtml()}${etGescandHtml()}<section class="kaartje"><div class="rij" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h4 style="margin:0">📋 Klaar om te printen</h4>
       <div class="pnoSeg">${[['vandaag', 'Vandaag'], ['gisteren', 'Gisteren']].map(([k, t]) => `<button class="${etActDag === k ? 'aan' : ''}" onclick="etActDag='${k}';render(true)">${t}</button>`).join('')}</div></div>
       <p class="hint" style="margin-top:6px">Tik op een regel en kies wat je wilt printen. Het aantal staat al ingevuld.</p></section>
-    <section class="kaartje"><h4>🗂️ Gesorteerd <small>paspoortkaartjes of palletkaarten</small></h4>${sorHtml}</section>
+    <section class="kaartje"><h4>🗂️ Gesorteerd <small>${PASPOORT_AAN ? 'paspoortkaartjes of palletkaarten' : 'palletkaarten'}</small></h4>${sorHtml}</section>
     <section class="kaartje"><h4>🚜 Van het veld <small>boxkaarten voor de rooiboxen</small></h4>${veldHtml}</section>`;
 }
 // wat je net gescand hebt (in je hand): tik erop en de juiste kaart staat klaar om te printen
@@ -15494,12 +15540,12 @@ function etGescandHtml() {
     const soorten = (p?.regels || []).map(r => { const y = (S.partijen || []).find(z => z.id === r.partij_id) || {}; const kk = [...(S.partij_mutaties || [])].reverse().find(m => m.pallet === String(e.nr) && m.partij_id === r.partij_id && /^kistkaart K/.test(m.notitie || ''));
       return {y, r, sort: kk ? kk.notitie.replace(/^kistkaart K[^-]*-?/, '') : (e.data?.sortering || '')}; });
     return `<div class="etGescand"><div class="t"><b>🧱 Pallet ${esc(e.nr)}</b><small>${soorten.map(o => `${esc(partijRas(o.y) || '?')} ${esc(o.y.batch || '')} · ${getal(o.r.kistjes)} kistjes`).join(' · ') || 'leeg'}</small></div>
-      <div class="k">${e.id ? pr('🧱 Palletkaart', `etOpnieuw(['${e.code}'])`) : ''}${soorten.map(o => pr(`🌱 Paspoort ${esc(partijRas(o.y) || '')}`, `kkNieuw(null,${esc(JSON.stringify({pid: o.y.id, sortering: o.sort, per_kist: o.r.per || null, aantal: Math.round(o.r.kistjes)}))})`)).join('')}</div></div>`; };
+      <div class="k">${e.id ? pr('🧱 Palletkaart', `etOpnieuw(['${e.code}'])`) : ''}${(PASPOORT_AAN ? soorten : []).map(o => pr(`🌱 Paspoort ${esc(partijRas(o.y) || '')}`, `kkNieuw(null,${esc(JSON.stringify({pid: o.y.id, sortering: o.sort, per_kist: o.r.per || null, aantal: Math.round(o.r.kistjes)}))})`)).join('')}</div></div>`; };
   const box = e => { const y = (S.partijen || []).find(z => z.id === e.partij_id) || {};
     return `<div class="etGescand"><div class="t"><b>📦 Box ${esc(e.nr)}</b><small>${esc(hfNaam(e) || '')}</small></div><div class="k">${pr('📦 Boxkaart', `etOpnieuw(['${e.code}'])`)}</div></div>`; };
   const kist = k => `<div class="etGescand"><div class="t"><b>🪵 ${getal(k.n)}× kistje</b><small>${esc(hfKistNaam(k))}${k.per ? ' · ' + getal(k.per) + ' per kist' : ''}</small></div>
     <div class="k">${pr('🌱 Paspoortkaartjes', `kkNieuw(null,${esc(JSON.stringify({pid: k.pid, sortering: k.sort, per_kist: k.per, aantal: k.n}))})`)}</div></div>`;
-  return `<section class="kaartje"><h4>📷 Net gescand <small>tik op de kaart die je wilt printen</small></h4>${HF.paletten.map(pallet).join('')}${HF.hand.map(box).join('')}${HF.kist.map(kist).join('')}</section>`;
+  return `<section class="kaartje"><h4>📷 Net gescand <small>tik op de kaart die je wilt printen</small></h4>${HF.paletten.map(pallet).join('')}${HF.hand.map(box).join('')}${PASPOORT_AAN ? HF.kist.map(kist).join('') : ''}</section>`;
 }
 // boxkaarten voor een partij (vanaf "van het veld")
 async function etBoxVoor(pid, n) {
@@ -16803,6 +16849,7 @@ function htmlKistkaarten() {
     ${klaar.length ? `<h5 style="margin:12px 0 4px">Laatst geprint</h5>${klaar.map(rij).join('')}` : ''}</section>`;
 }
 async function kkNieuw(vanId, voor = {}) {
+  if (!PASPOORT_AAN) { toast('Paspoortkaartjes printen staat uit'); return; }
   const vorig = vanId ? (S.kistkaart_opdrachten || []).find(k => k.id === vanId) : null;
   let pid = vorig?.partij_id || voor.pid || '';
   if (!vorig && !pid) {
@@ -16879,7 +16926,7 @@ function sorKisten(naam, planten) {
 async function sorAfdrukken(pid, sortering, aantal, per) {
   if (!magEtiket()) return; const x = (S.partijen || []).find(y => y.id === pid); if (!x) return;
   const w = await formulier(`🖨️ ${partijRas(x) || ''} ${x.batch || x.nak || ''}`, [
-    {k: 'wat', label: 'Wat wil je afdrukken?', type: 'select', waarde: 'paspoort', opties: [['paspoort', '🌱 Paspoortkaartjes (kistkaarten) → kistkaartenprinter'], ['papier', '📄 Paspoortkaartjes op gewoon papier (test)'], ['pallet', '🧱 Palletkaarten']]},
+    {k: 'wat', label: 'Wat wil je afdrukken?', type: 'select', waarde: PASPOORT_AAN ? 'paspoort' : 'pallet', opties: PASPOORT_AAN ? [['paspoort', '🌱 Paspoortkaartjes (kistkaarten) → kistkaartenprinter'], ['papier', '📄 Paspoortkaartjes op gewoon papier (test)'], ['pallet', '🧱 Palletkaarten']] : [['pallet', '🧱 Palletkaarten']]},
     {k: 'sortering', label: 'Sortering', waarde: sortering || '', placeholder: 'bijv. Frigo A2+'},
     {k: 'aantal', label: 'Hoeveel kaartjes?', type: 'number', waarde: aantal || ''}], 'Verder',
     r => !(parseInt(r.aantal, 10) >= 1) ? ['Vul in hoeveel kaartjes', 'aantal'] : r.wat === 'pallet' && parseInt(r.aantal, 10) > 200 ? ['Maximaal 200 palletkaarten tegelijk', 'aantal'] : '');
