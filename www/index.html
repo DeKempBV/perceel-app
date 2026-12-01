@@ -1122,6 +1122,7 @@ body.sleept #panel,body.sleept #map,body.sleept #kaartUI,body.sleept #paneelKnop
 .knopjesWeg .perceelKnopjes{display:none}.perceelKnopjes>div{display:flex;gap:3px}.perceelKnopjes button{width:28px;height:26px;border-radius:7px;border:1.5px solid #fff;background:rgba(40,40,40,.55);font-size:13px;line-height:1;cursor:pointer;opacity:.75;filter:grayscale(1);padding:0}.perceelKnopjes button.aan{background:rgba(27,94,32,.85);opacity:1;filter:none}
 .werkLabel>div.oud{opacity:.85;background:rgba(60,45,35,.75)}.werkLabel{pointer-events:none}.werkLabel>div{transform:translateX(-50%);background:rgba(20,40,30,.82);color:#fff;border-radius:8px;padding:3px 8px;font:12px/1.25 system-ui,sans-serif;white-space:nowrap;text-align:center;box-shadow:0 1px 4px #0006}.werkLabel b{display:block;font-size:12.5px}.werkLabel small{display:block;opacity:.8;font-size:10.5px}
 .pzVlak .pzNietVlak{display:none!important}.pzWaar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.trBallon{pointer-events:auto}.trBalKop{width:34px;height:34px;border-radius:50%;background:#8d968a;border:3px solid #fff;box-shadow:0 2px 6px #0007;display:flex;align-items:center;justify-content:center;font-size:17px}.trBallon.live .trBalKop{background:#ff6d00}.trBallon i{position:absolute;left:12px;top:30px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:12px solid #fff}
 .lpLet{font-size:13px;opacity:.75;margin:10px 0}.lpStatus{margin:8px 0;font-weight:700}.lpKnoppen{display:grid;grid-template-columns:1fr 2fr;gap:8px}.lpKnoppen button{border:0;border-radius:12px;padding:14px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}.lpNee{background:#37474f;color:#fff}.lpJa{background:#2e7d32;color:#fff}.lpJa:disabled{opacity:.5}
 .kiepTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.kiepTabs button{border:2px solid #2e7d32;background:transparent;color:#fff;border-radius:12px;padding:12px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}.kiepTabs button.aan{background:#2e7d32}.kiepTabs small{background:#ffd54f;color:#222;border-radius:9px;padding:0 7px;font-size:12px;margin-left:4px}.kiepPlan.groot .kiepPlanRij{min-height:76px;font-size:18px}
 .psKaart.aan{border:2px solid #2e7d32;background:#f3faf3}.psKaart code{background:#eef;padding:1px 4px;border-radius:4px;word-break:break-all}.psUitleg summary{cursor:pointer;font-weight:600;margin-top:8px}.psLog{margin-top:8px}
@@ -5073,7 +5074,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v167';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v168';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6764,8 +6765,23 @@ function trekkerBeeld(t, px) {
 }
 // grootte op de kaart: krimpt en groeit mee met in- en uitzoomen (zelfde grootte als vroeger op zoom 18, het perceel-zoomniveau), maar nooit onzichtbaar klein
 const trekkerPx = () => { const z = map?.getZoom?.() ?? 18, px = 64 * trekkerGrootte() * Math.pow(2, z - 18); return Math.max(14, Math.min(480, Math.round(px / 2) * 2)); };
+// echte maat × 1,5 (× de schuif "Grootte trekkers"): het beeldje is 6,5 m breed (13 m met werktuig erachter)
+const TREKKER_X = 1.5;
+function trekkerPxVoor(t) {
+  const z = map?.getZoom?.() ?? 18, lat = +t.lat || 52, ppm = 256 * Math.pow(2, z) / (40075016.686 * Math.cos(lat * Math.PI / 180));
+  const wt = t.werktuig || (S.machines || []).some(x => x.tractor_id === t.id && /spuit/i.test(x.soort || ''));
+  return Math.round(TREKKER_X * trekkerGrootte() * ppm * (wt ? 13 : 6.5) / 2) * 2;
+}
+// ver uitgezoomd: een ballonnetje in plaats van een onzichtbaar klein trekkertje
+function trekkerBallon(t) {
+  const live = isLive(t);
+  return L.divIcon({className: 'trBallon' + (live ? ' live' : ''), iconSize: [34, 44], iconAnchor: [17, 42],
+    html: `<div class="trBalKop"><span>🚜</span></div><i></i>`});
+}
 function tractorIcoon(t) {
-  const px = trekkerPx();
+  const px0 = trekkerPxVoor(t);
+  if (px0 < 30) return trekkerBallon(t);
+  const px = Math.min(600, px0);
   try {
     const url = trekkerBeeld(t, px);
     return L.divIcon({className: 'trekker3d' + (isLive(t) ? ' live' : ''), iconSize: [px, px], iconAnchor: [px / 2, px * .58], html: `<img src="${url}" width="${px}" height="${px}" alt="">`});
@@ -6777,7 +6793,7 @@ function tractorIcoon(t) {
 }
 function tekenTractoren() {
   if (!tractorLaag) return;
-  if (!tekenTractoren.zoom && map) { tekenTractoren.zoom = true; let vorige = trekkerPx(); map.on('zoomend', () => { const n = trekkerPx(); if (n !== vorige) { vorige = n; tekenTractoren(); } }); }
+  if (!tekenTractoren.zoom && map) { tekenTractoren.zoom = true; map.on('zoomend', () => tekenTractoren()); }
   tractorLaag.clearLayers();
   if (weergave._tractoren === false || !ziet('tractoren_volgen')) return;
   if (volgId && routes[volgId]?.length > 1)
@@ -21553,20 +21569,21 @@ function rijBaan(t, schaal, werkbreedte, draaiR = 5) {
   const r = (+(p?.richting) || 0) * Math.PI / 180, a = [Math.sin(r), Math.cos(r)], c = [Math.cos(r), -Math.sin(r)];
   const pts = ring.map(([x, y]) => { const e = (x - lng0) * K * cl, n = (y - lat0) * K; return [e * a[0] + n * a[1], e * c[0] + n * c[1]]; });
   const cs = pts.map(q => q[1]), cmin = Math.min(...cs), cmax = Math.max(...cs), span = cmax - cmin;
-  const R = draaiR * schaal, sp = Math.max((werkbreedte || 3) * schaal, span / 16, 2), kop = 1.7 * R + schaal, banen = [];
+  const R = draaiR * schaal, sp = Math.max((werkbreedte || 3) * schaal, span / 16, 2), kop = 1.7 * R + 3 * schaal, banen = [];
   for (let cc = cmin + sp / 2; cc < cmax; cc += sp) {
     const x = [];
     for (let i = 0; i < pts.length - 1; i++) { const p1 = pts[i], q1 = pts[i + 1]; if ((p1[1] - cc) * (q1[1] - cc) < 0) x.push(p1[0] + (cc - p1[1]) / (q1[1] - p1[1]) * (q1[0] - p1[0])); }
     x.sort((u, v) => u - v); let best = null;
     for (let i = 0; i + 1 < x.length; i += 2) if (!best || x[i + 1] - x[i] > best[1] - best[0]) best = [x[i], x[i + 1]];
     if (!best) continue;
-    let [lo, hi] = best; const m = Math.min(kop, (hi - lo) * .3); lo += m; hi -= m; if (hi - lo < 1) continue;
+    let [lo, hi] = best; const m = Math.min(kop, (hi - lo) * .35); lo += m; hi -= m; if (hi - lo < 1) continue;
     banen.push([cc, lo, hi]);
   }
   if (!banen.length) banen.push([(cmin + cmax) / 2, -1, 1]);
   // kopakkerbocht als vloeiende boog; liggen de banen te dicht bij elkaar voor de draaicirkel, dan een peervormige lus naar buiten
+  // de bocht blijft binnen de kopakker (die is al van de baan afgehaald), zodat de trekker niet buiten het perceel draait
   const bocht = (lijn, at, van, naar, sg) => {
-    const rr = Math.abs(naar - van) / 2, k = Math.max(4 / 3 * rr, 1.5 * R), b = Math.max(0, R - rr) * 1.25, sv = Math.sign(naar - van) || 1;
+    const rr = Math.abs(naar - van) / 2, k = Math.min(Math.max(4 / 3 * rr, 1.5 * R), Math.max(R, kop - 2.5 * schaal)), b = Math.min(Math.max(0, R - rr) * 1.25, Math.max(0, sp / 2 - schaal)), sv = Math.sign(naar - van) || 1;
     const P = [[at, van], [at + sg * k, van - sv * b], [at + sg * k, naar + sv * b], [at, naar]];
     for (let i = 1; i < 20; i++) { const u = i / 20, w = [(1 - u) ** 3, 3 * (1 - u) ** 2 * u, 3 * (1 - u) * u * u, u ** 3]; lijn.push([w.reduce((s, x, j) => s + x * P[j][0], 0), w.reduce((s, x, j) => s + x * P[j][1], 0)]); }
   };
@@ -21716,7 +21733,7 @@ function tekenVloot2d(nu) {
       }
       zien.add(t.id);
       const ppm = 256 * Math.pow(2, z) / (40075016.686 * Math.cos(it.lat0 * Math.PI / 180));
-      const sk = Math.round(Math.max(1, 34 * kaartSchaal() / (4.3 * ppm)) * 4) / 4;   // lengte op het scherm volgt de kaartgrootte
+      const sk = TREKKER_X * trekkerGrootte();   // vaste maat (1,5 × echt): verspringt niet bij in- en uitzoomen
       if (it.sk !== sk) { it.sk = sk; it.schaal = sk; it.baan = rijBaan(t, sk, it.m.werkbreedte, it.m.aanLengte > 6 ? 8 : 5); }
       if (!it.baan) continue;
       const leider = volgt && V2.items.get(volgt), basis = leider?.st ? leider : it;
@@ -21737,7 +21754,7 @@ function tekenVloot2d(nu) {
       if (!it || it.key !== key) { it = {t, key, fase: fase(t.id), sk: null}; V2.items.set(t.id, it); }
       zien.add(t.id);
       const b0 = it.baan || rijBaan(t, 1, 3); if (!b0) continue;
-      const ppm = 256 * Math.pow(2, z) / (40075016.686 * Math.cos(b0.lat0 * Math.PI / 180)), sk = Math.round(Math.max(1, 34 * kaartSchaal() / (4.3 * ppm)) * 4) / 4;
+      const ppm = 256 * Math.pow(2, z) / (40075016.686 * Math.cos(b0.lat0 * Math.PI / 180)), sk = TREKKER_X * trekkerGrootte();
       if (it.sk !== sk) { it.sk = sk; it.schaal = sk; it.baan = rijBaan(t, sk, 3); }
       const o = map.latLngToContainerPoint([it.baan.lat0, it.baan.lng0]), st = vlootStand(it, nu, 2.2 * sk), k = st.p.kop, s = sk * ppm;
       const fw = [Math.sin(k), Math.cos(k)], li = [-Math.cos(k), Math.sin(k)], px = o.x + st.p.e * ppm, py = o.y - st.p.n * ppm;
