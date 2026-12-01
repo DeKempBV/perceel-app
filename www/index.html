@@ -5082,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v180';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v181';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6566,7 +6566,9 @@ async function zetTrekker(id, trekker) {
   u.trekker_id = trekker || null; toast(trekker ? `Gekoppeld aan ${S.tractoren.find(t => t.id === trekker)?.naam}: de tablet deelt de locatie zolang hij aan staat` : 'Niet meer gekoppeld');
 }
 // trekkerkastje aan boord: heeft het kastje de laatste 2 minuten iets gestuurd, dan is dát de positie van de trekker (RTK, nauwkeuriger)
-const kastjeActief = t => !!(t && t.kastje_gezien && Date.now() - new Date(t.kastje_gezien).getTime() < 120e3 && t.lat != null);
+// … én het kastje moet zelf een GPS-fix hebben (anders gewoon de GPS van de tablet blijven gebruiken)
+const kastjeActief = t => !!(t && t.kastje_gezien && Date.now() - new Date(t.kastje_gezien).getTime() < 120e3 && t.lat != null &&
+  (!t.kastje_info?.gps || t.kastje_info.gps !== 'geen fix') && (!t.bijgewerkt || Date.now() - new Date(t.bijgewerkt).getTime() < 180e3));
 const mijnKastje = () => { const t = S.tractoren.find(x => x.id === mijnProfiel()?.trekker_id); return kastjeActief(t) ? t : null; };
 function kastjeGpsTekst(t) { const g = t?.kastje_info?.gps; return g && g !== 'geen fix' ? g : 'GPS'; }
 // zonder toast en zonder de bestuurder te wissen: alleen de eigen GPS van de tablet niet meer versturen
