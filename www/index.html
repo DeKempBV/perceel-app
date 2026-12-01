@@ -5082,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v177';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v178';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -19810,34 +19810,35 @@ async function open3D(opt = {}) {
   drieD.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'top-right');
   ['mousedown', 'touchstart', 'wheel'].forEach(e => drieD.getCanvas().addEventListener(e, () => { stopOrbit(); if (film.aan) stopFilm(); }, {passive: true}));
   drieD.on('load', () => {
-    drieDLagen(t);
+    // gaat er iets mis bij het tekenen van de lagen of de trekkers, dan moet de film tóch starten
+    try { drieDLagen(t); } catch (e) { console.warn('3D-lagen', e); }
     if (p && !opt.film) {   // camera op het perceel (of het stuk van de taak) en eromheen draaien
       const geb = t ? taakGebied(t)[0] || p.geo : p.geo, bb = turf.bbox(geb);
       const cam = drieD.cameraForBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: 50});
       drieD.jumpTo({center: cam?.center || turf.centroid(geb).geometry.coordinates, zoom: (cam?.zoom || 16) - .55, pitch: 62, bearing: drieD.getBearing()});
       drieDDraai(true);
     }
-    startRijden3d();   // alle trekkers van open taken rijden mee
-    if (opt.film) startFilm(film.modus || 'gebruik');
+    try { startRijden3d(); } catch (e) { console.warn('3D-trekkers', e); }   // alle trekkers van open taken rijden mee
+    if (opt.film) startFilm(film.modus || 'gebruik').catch(e => { console.warn('film', e); toast('De film kon niet starten: ' + (e.message || e), 1); });
   });
-  drieD.on('render', tekenOverlay3d);
+  drieD.on('render', () => { try { tekenOverlay3d(); } catch (e) { if (!V3.fout) { V3.fout = true; console.warn('3D-trekkers tekenen', e); } } });
   window.addEventListener('resize', drieDVak);
   return true;
 }
 function drieDData(t) {
   const sporen = [], velden = [], gebouwen = [], gerooid = [], taak = [];
-  const f = (geo, props) => ({type: 'Feature', properties: props, geometry: geo.geometry || geo});
-  S.percelen.forEach(p => {
+  const f = (geo, props) => { const g = geo?.geometry || geo; return g?.type && g.coordinates ? {type: 'Feature', properties: props, geometry: g} : null; };
+  S.percelen.filter(p => p.geo).forEach(p => { try {
     if (p.type === 'pand' || p.type === 'kas') { gebouwen.push(f(p.geo, {kleur: p.type === 'kas' ? '#d7eef7' : '#bcaaa4', hoogte: p.model3d?.h || (p.type === 'kas' ? 5 : 8), naam: p.naam, model: !!p.model3d?.f?.length})); return; }
     velden.push(f(p.geo, {kleur: p.uitgeschakeld ? '#9e9e9e' : '#ffffff', naam: p.naam}));
     alleZones(p).forEach(z => {
       if (zoneGewas(z)) { const g = zoneVlak(z), tl = teelt(z.gewas); if (g && tl) sporen.push(f(g, {kleur: tl.kleur || '#8bc34a', hoogte: plantHoogte(tl)})); return; }
       banenVan(z).forEach(bn => stukkenVan(z, bn).forEach(st => { const tl = teelt(st.id); if (tl) sporen.push(f(st.geo, {kleur: tl.kleur || '#8bc34a', hoogte: plantHoogte(tl)})); }));
     });
-  });
+  } catch (e) { console.warn('3D: perceel overgeslagen', p.naam, e); } });
   S.markeringen.filter(m => m.soort === 'gerooid').forEach(m => gerooid.push(f(m.geo, {})));
-  if (t) taakGebied(t).forEach(g => taak.push(f(g, {})));
-  const fc = l => ({type: 'FeatureCollection', features: l});
+  if (t) try { taakGebied(t).forEach(g => taak.push(f(g, {}))); } catch (e) { console.warn(e); }
+  const fc = l => ({type: 'FeatureCollection', features: l.filter(Boolean)});
   return {velden: fc(velden), sporen: fc(sporen), gebouwen: fc(gebouwen), gerooid: fc(gerooid), taakvlak: fc(taak)};
 }
 function drieDLagen(t) {
@@ -19855,7 +19856,7 @@ function drieDLagen(t) {
     drieD.addLayer({id: 'randen', type: 'line', source: 'velden', paint: {'line-color': '#ffffff', 'line-width': 2}});
   }
   (drieD._namen || []).forEach(m => m.remove());
-  drieD._namen = S.percelen.map(p => { const [x, y] = turf.centroid(p.geo).geometry.coordinates, e = document.createElement('div'); e.className = 'drieDnaam'; e.textContent = p.naam;
+  drieD._namen = S.percelen.filter(p => p.geo).map(p => { const [x, y] = turf.centroid(p.geo).geometry.coordinates, e = document.createElement('div'); e.className = 'drieDnaam'; e.textContent = p.naam;
     e.onclick = () => { sluit3D(); kies(p.id); }; return new maplibregl.Marker({element: e}).setLngLat([x, y]).addTo(drieD); });
   S.tractoren.filter(x => x.lat != null && isLive(x)).forEach(x => { const e = document.createElement('div'); e.className = 'drieDnaam trekker'; e.textContent = '🚜 ' + x.naam; drieD._namen.push(new maplibregl.Marker({element: e}).setLngLat([x.lng, x.lat]).addTo(drieD)); });
 }
@@ -20154,7 +20155,7 @@ async function startFilm(modus) {
   if (!drieD) { open3D({film: true}); return; }
   film.lijst = modus === 'alleen' ? [perceel(film.vast)].filter(Boolean) : filmPercelenVan(modus);
   if (!film.lijst.length) { toast(modus === 'gebruik' ? 'Er zijn geen percelen in gebruik of gebouwen om te laten zien' : 'Er zijn nog geen plekken om te laten zien', 1); return; }
-  film.aan = true; film.i = 0; drieDVak(); drieD.resize();
+  film.aan = true; film.i = 0; film.fouten = 0; drieDVak(); drieD.resize();
   const el = $('#drieD'); el.classList.add('film');
   el.insertAdjacentHTML('beforeend', `<div class="filmKaart" id="filmKaart"></div><div class="filmInfo" id="filmInfo"></div><button class="filmStop" onclick="stopFilm()">✕ Stop film</button>`);
   try { film.slot = await navigator.wakeLock?.request('screen'); } catch {}   // scherm blijft aan
@@ -20168,7 +20169,13 @@ function stopFilm(stil) {
   const el = $('#drieD'); el?.classList.remove('film'); $('#filmKaart')?.remove(); $('#filmInfo')?.remove(); el?.querySelector('.filmStop')?.remove();
   if (!stil && drieD) { drieDVak(); drieD.resize(); }
 }
-function filmVolgende() {
+function filmVolgende() {   // lukt één plek niet, dan gewoon door naar de volgende
+  try { filmVolgendeIn(); }
+  catch (e) { console.warn('film: plek overgeslagen', e); film.fouten = (film.fouten || 0) + 1;
+    if (film.fouten > (film.lijst?.length || 1) + 2) { toast('De film kon geen enkele plek laten zien', 1); stopFilm(); return; }
+    clearTimeout(film.wacht); film.wacht = setTimeout(filmVolgende, 300); }
+}
+function filmVolgendeIn() {
   if (!film.aan || !drieD) return;
   const p = film.lijst[film.i % film.lijst.length]; film.i++;
   stopOrbit(); clearInterval(film.feit); clearInterval(film.rol); filmMediaStop();
@@ -20184,10 +20191,11 @@ function filmVolgende() {
     await geladen(); if (!film.aan) return;
     if (vak) vak.style.opacity = 1;
     drieDDraai(true, .0022);   // langzaam om het veld heen
-    const feiten = await feitenVan(p);
-    if (!film.aan) return;
+    let feiten; try { feiten = await feitenVan(p); } catch (e) { console.warn('film: feiten', e); feiten = []; }
+    if (!feiten.length) feiten = [`📍 ${esc(p.naam)}`];
+    if (!film.aan) return; film.fouten = 0;
     const duur = Math.max(22000, feiten.length * 4600 + 1500, filmMediaDuur(p) + 3000);
-    filmMediaSpelen(p);
+    filmMediaSpelen(p).catch(e => console.warn('film: media', e));
     const info = $('#filmInfo'); if (info) { try { info.innerHTML = filmInfo(p); info.scrollTop = 0; info.classList.add('zicht'); filmScroll(info, duur); } catch (e) { console.warn(e); } }
     let k = 0;
     const toon = () => { const el = $('#filmKaart'); if (!el) return; el.classList.remove('zicht');
