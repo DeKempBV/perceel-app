@@ -2833,6 +2833,21 @@ async function verplaatsFormulier(id, voor = {}) {
   taakFocus = undefined; focusTaak(res.data.id);
   toast(id ? 'Verplaatsing opgeslagen' : 'Verplaatsing toegevoegd');
 }
+// frezen e.d.: wat al af is (getekende stukken en afgevinkte rijen) ook op de gewone kaart, tot 14 dagen na afronden
+function tekenAfStukken() {
+  if (!overal('taken')) return;
+  const grens = Date.now() - 14 * 864e5;
+  S.taken.forEach(t => {
+    if (!t.perceel_id || !haaltPlantenWeg(t) || heeftWagens(t)) return;
+    if (t.klaar && new Date(t.klaar_op || t.voortgang?.bij || 0).getTime() < grens) return;
+    if (perceel(t.perceel_id) && !lagenVan(t.perceel_id).taken && t.id !== taakFocus) return;
+    const v = t.voortgang || {}, keys = new Set(v.sporen || []); if (!keys.size && !(v.gebieden || []).length) return;
+    const wanneer = datumKort(t.klaar_op || v.bij || new Date().toISOString()), tip = `✏️ ${esc(t.tekst)}: af${t.klaar ? '' : ' (bezig)'} · ${wanneer}${v.door ? ' · ' + esc(v.door) : ''}`;
+    const stijl = {color: '#00695c', weight: 1, fillColor: '#26a69a', fillOpacity: .45};
+    try { taakSporen(t).filter(k => keys.has(k.key)).forEach(k => L.geoJSON(k.geo, {style: stijl}).bindTooltip(tip, {sticky: true}).addTo(focusLaag)); } catch {}
+    (v.gebieden || []).forEach(g => { try { L.geoJSON(g.geo, {style: {color: '#00695c', weight: 3, dashArray: '8 5', fillColor: '#26a69a', fillOpacity: .35}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag); } catch {} });
+  });
+}
 function tekenVerplaatsingen() {
   if (!overal('taken')) return;
   S.taken.forEach(t => {
@@ -4769,7 +4784,7 @@ function renderKaart() {
       .on('click', ev => { if (tekent()) return; L.DomEvent.stopPropagation(ev); if (tab === 'percelen') actief = t.perceel_id; focusTaak(t.id); })
       .addTo(focusLaag));
   });
-  tekenVerplaatsingen();
+  tekenVerplaatsingen(); try { tekenAfStukken(); } catch (e) { console.warn(e); }
   const ft = taakFocus && S.taken.find(x => x.id === taakFocus);
   if (ft && perceel(ft.perceel_id) && zichtbaar(ft.perceel_id).taken) taakGebied(ft).forEach(g => L.geoJSON(g, {interactive: false,
     style: {color: '#ff00d4', weight: 3, dashArray: '8,5', fillColor: '#ff00d4', fillOpacity: .45}}).addTo(focusLaag));
@@ -4928,7 +4943,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v156';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v157';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
