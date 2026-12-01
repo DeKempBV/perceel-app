@@ -5082,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v179';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v180';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6565,15 +6565,39 @@ async function zetTrekker(id, trekker) {
   if (error) { toast(/zet_trekker|function/i.test(error.message || '') ? 'Voer eerst het nieuwe beheer.sql uit in Supabase' : foutTekst(error), 1); return; }
   u.trekker_id = trekker || null; toast(trekker ? `Gekoppeld aan ${S.tractoren.find(t => t.id === trekker)?.naam}: de tablet deelt de locatie zolang hij aan staat` : 'Niet meer gekoppeld');
 }
+// trekkerkastje aan boord: heeft het kastje de laatste 2 minuten iets gestuurd, dan is dát de positie van de trekker (RTK, nauwkeuriger)
+const kastjeActief = t => !!(t && t.kastje_gezien && Date.now() - new Date(t.kastje_gezien).getTime() < 120e3 && t.lat != null);
+const mijnKastje = () => { const t = S.tractoren.find(x => x.id === mijnProfiel()?.trekker_id); return kastjeActief(t) ? t : null; };
+function kastjeGpsTekst(t) { const g = t?.kastje_info?.gps; return g && g !== 'geen fix' ? g : 'GPS'; }
+// zonder toast en zonder de bestuurder te wissen: alleen de eigen GPS van de tablet niet meer versturen
+function stopRijdenStil() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  if (bgWatcher) { try { achtergrondGPS()?.removeWatcher({id: bgWatcher}); } catch {} bgWatcher = null; }
+  watchId = null; rijdt = null; try { localStorage.removeItem('rijdt'); } catch {}
+  toonRijBalk();
+}
+let apparaatGpsPas = null;
 // tablet in de trekker: zelf de locatie van zijn trekker delen, alleen als de trekker aan staat (tablet aan de stroom)
+// en alleen als er geen trekkerkastje in die trekker zit (dan neemt de tablet de positie van het kastje over)
 async function apparaatGPS() {
   const tid = mijnProfiel()?.trekker_id; if (!isApparaat() || !tid || !S.tractoren.find(t => t.id === tid)) return;
   let accu = null; try { accu = await navigator.getBattery?.(); } catch {}
-  const pas = () => { const aan = (!accu || accu.charging) && !nepTrekker();   // nep-live: geen echte GPS versturen (dat zou de nepplek overschrijven)
+  const pas = () => { const kastje = mijnKastje(), aan = (!accu || accu.charging) && !nepTrekker() && !kastje;   // nep-live of kastje: geen eigen GPS versturen
+    if (kastje) { if (rijdt === tid) stopRijdenStil(); if (TM.watch != null) { navigator.geolocation.clearWatch(TM.watch); TM.watch = null; } kastjeNaarTablet(kastje); return; }
     if (aan && rijdt !== tid) { if (TM.watch != null) { navigator.geolocation.clearWatch(TM.watch); TM.watch = null; } startRijden(tid, true); }
-    else if (!aan && rijdt === tid) { stopRijden(); if (TM.aan && TM.watch == null && navigator.geolocation) TM.watch = navigator.geolocation.watchPosition(tmPositie, () => {}, {enableHighAccuracy: true, maximumAge: 3000, timeout: 20000}); } };
+    else if (!aan && rijdt === tid) { stopRijden(); }
+    if (!rijdt && TM.aan && TM.watch == null && navigator.geolocation) TM.watch = navigator.geolocation.watchPosition(tmPositie, () => {}, {enableHighAccuracy: true, maximumAge: 3000, timeout: 20000}); };
+  apparaatGpsPas = pas;
   if (accu) accu.addEventListener('chargingchange', pas);
   pas();
+}
+// elke 20 s kijken of het kastje (nog) stuurt: valt het weg, dan neemt de tablet het weer over
+setInterval(() => { if (apparaatGpsPas) apparaatGpsPas(); }, 20000);
+// de positie van het kastje gebruiken in de trekker-modus (spoor, perceel, route)
+function kastjeNaarTablet(t) {
+  if (!TM.aan || !t || t.lat == null) return;
+  if (kastjeNaarTablet.vorige === t.bijgewerkt + ':' + t.lat + ':' + t.lng) return; kastjeNaarTablet.vorige = t.bijgewerkt + ':' + t.lat + ':' + t.lng;
+  tmPositie({kastje: true, coords: {latitude: t.lat, longitude: t.lng, accuracy: t.nauwkeurigheid ?? 2, heading: t.richting, speed: t.snelheid != null ? t.snelheid / 3.6 : null}});
 }
 async function zetVlag(id, vlag) {
   const u = S.profielen.find(x => x.id === id); if (!u) return;
@@ -6859,6 +6883,10 @@ async function trekkersOpKaart() {   // alle trekkers zonder plek in een rijtje 
 }
 function tractorBewogen(t) {
   if (t.lat == null) return;
+  if (isApparaat() && t.id === mijnProfiel()?.trekker_id) {   // het kastje van deze trekker stuurde iets: meteen gebruiken
+    const oud = S.tractoren.find(x => x.id === t.id); const tr = oud ? Object.assign(oud, t) : t;
+    if (kastjeActief(tr)) { if (rijdt === t.id || TM.watch != null) apparaatGpsPas?.(); else kastjeNaarTablet(tr); }
+  }
   if (routes[t.id]) { const r = routes[t.id], l = r[r.length - 1]; if (!l || l[0] !== t.lat || l[1] !== t.lng) r.push([t.lat, t.lng]); }
   if (volgId === t.id && map) map.panTo([t.lat, t.lng], {animate: true});
 }
@@ -11329,6 +11357,7 @@ let tmLaatsteRender = 0;
 const nepTrekker = () => { const t = S.tractoren.find(x => x.id === (mijnProfiel()?.trekker_id || rijdt)); return t?.nep_live && t.lat != null ? t : null; };
 function tmPositie(pos) {
   if (nepTrekker() && !pos.nep) return;   // echte GPS negeren zolang de trekker nep-live staat
+  if (!pos.kastje && !pos.nep && isApparaat() && mijnKastje()) return;   // trekkerkastje aan boord: de GPS van de tablet zelf negeren
   TM.pos = {type: 'Feature', properties: {acc: pos.coords.accuracy}, geometry: {type: 'Point', coordinates: [pos.coords.longitude, pos.coords.latitude]}};
   tmRoutePunt();
   let anders = false;
@@ -11344,6 +11373,8 @@ function tmRender() {
   const p = perceel(TM.pid), sp = p && TM.pos && !TM.handmatig ? spoorOpPunt(p.id, TM.pos) : p && TM.pos ? spoorOpPunt(p.id, TM.pos) : null, taken = tmTaken();
   const kop = `<div class="tmKop"><div><div class="tmPerceel">${p ? esc(p.naam) : TM.pos ? 'Niet op een perceel' : '📡 GPS zoeken…'}</div>
       <div class="tmGps">${(() => { const tid = mijnProfiel()?.trekker_id, tr = S.tractoren.find(t => t.id === (rijdt || tid));
+        const kastje = isApparaat() && mijnKastje();
+        if (kastje) return `🛰️ Positie van het trekkerkastje (${esc(kastjeGpsTekst(kastje))})${aangekoppeldTekst(kastje) ? ` · ⚙️ ${esc(aangekoppeldTekst(kastje))}` : ''}`;
         return rijdt ? `📡 Op de kaart als <b>${esc(tr?.naam || 'trekker')}</b>${aangekoppeldTekst(tr) ? ` · ⚙️ ${esc(aangekoppeldTekst(tr))}` : ''}` : isApparaat() ? (tid ? '📡 Locatie wordt niet gedeeld (tablet niet aan de stroom?)' : '⚠️ Deze tablet is nog niet aan een trekker gekoppeld') : ''; })()}</div>
       <div class="tmSpoor">${sp ? `Spoor <b>${sp.spoor}</b>${sp.vak ? ` · vak ${sp.vak}` : ''}${sp.zoneNaam ? ` · ${esc(sp.zoneNaam)}` : ''}` : p ? 'naast de sporen' : ''}${TM.pos?.properties?.acc ? ` <small>(±${Math.round(TM.pos.properties.acc)} m)</small>` : ''}</div></div>
     <div class="tmRechts">${isApparaat() ? `<span class="tmTabletNaam" title="Op deze tablet ingelogd als">🚜 ${esc(tabletNaam())}</span>` : ''}${TM.chauffeur ? `<button class="tmWie" onclick="tmAfmelden()" title="Iemand anders rijdt">👤 ${esc(TM.chauffeur.naam)}</button>` : ''}<span id="tmKlok">${new Date().toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}</span><button class="tmX" onclick="tmUitloggen()" title="Uitloggen (wachtwoord nodig)">🔒</button>${isApparaat() ? '' : '<button class="tmX" onclick="trekkerModus(false)">✕</button>'}</div></div>`;
