@@ -1118,6 +1118,7 @@ body.sleept #panel,body.sleept #map,body.sleept #kaartUI,body.sleept #paneelKnop
 .lpPartij{background:#1e3a26;border-radius:10px;padding:10px;margin:10px 0;line-height:1.5}.lpPartij select{font:inherit;padding:4px;border-radius:6px}.lpNu{color:#ffd54f;margin-top:4px}
 .lpZoek{margin:4px 0 8px}.lpRij{display:flex;align-items:center;gap:8px;margin:6px 0}.lpRij .lpKl{width:26px;height:26px;margin:0;flex:none}.lpNaam{width:56px;font-weight:700}.lpRij select{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px;border-radius:8px}
 .lpDag{display:flex;align-items:center;gap:8px;margin:10px 0 0}.lpDag label{font-weight:700;width:70px}.lpDag select{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px;border-radius:8px}.lpVers{border:2px solid #90caf9;background:transparent;color:#bbdefb;border-radius:10px;padding:8px 10px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}.lpNuGelijk{opacity:.75;margin-top:4px}.lpMelding{font-weight:400;font-size:13px;opacity:.8;margin-top:2px}
+#perceelKnopBalk{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:800;display:flex;gap:6px;align-items:center;background:rgba(20,30,25,.85);color:#fff;border-radius:12px;padding:6px 8px;box-shadow:0 2px 8px #0006;font:13px system-ui,sans-serif;max-width:calc(100% - 32px)}#perceelKnopBalk[hidden]{display:none}#perceelKnopBalk span{font-weight:700;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#perceelKnopBalk button{border:1.5px solid #ffffff88;background:#555;color:#fff;border-radius:9px;padding:6px 10px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap;opacity:.8}#perceelKnopBalk button.aan{background:#2e7d32;border-color:#a5d6a7;opacity:1}
 .knopjesWeg .perceelKnopjes{display:none}.perceelKnopjes>div{display:flex;gap:3px}.perceelKnopjes button{width:28px;height:26px;border-radius:7px;border:1.5px solid #fff;background:rgba(40,40,40,.55);font-size:13px;line-height:1;cursor:pointer;opacity:.75;filter:grayscale(1);padding:0}.perceelKnopjes button.aan{background:rgba(27,94,32,.85);opacity:1;filter:none}
 .werkLabel>div.oud{opacity:.85;background:rgba(60,45,35,.75)}.werkLabel{pointer-events:none}.werkLabel>div{transform:translateX(-50%);background:rgba(20,40,30,.82);color:#fff;border-radius:8px;padding:3px 8px;font:12px/1.25 system-ui,sans-serif;white-space:nowrap;text-align:center;box-shadow:0 1px 4px #0006}.werkLabel b{display:block;font-size:12.5px}.werkLabel small{display:block;opacity:.8;font-size:10.5px}
 .lpLet{font-size:13px;opacity:.75;margin:10px 0}.lpStatus{margin:8px 0;font-weight:700}.lpKnoppen{display:grid;grid-template-columns:1fr 2fr;gap:8px}.lpKnoppen button{border:0;border-radius:12px;padding:14px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}.lpNee{background:#37474f;color:#fff}.lpJa{background:#2e7d32;color:#fff}.lpJa:disabled{opacity:.5}
@@ -2852,19 +2853,15 @@ function perceelKnopPlek(p) {
     const n = turf.nearestPoint(se, turf.explode(p.geo)); ll = [n.geometry.coordinates[1], n.geometry.coordinates[0]]; } catch {}
   knopPlekCache.set(p.id, {sl, ll}); return ll;
 }
+// onderin de kaart, alleen als er een perceel is aangeklikt: taken en historie van dat perceel aan/uit
 function tekenPerceelKnopjes() {
-  if (!map || (typeof TM !== 'undefined' && TM.aan)) return;
-  // ver uitgezoomd verbergen (anders overal knopjes); dat gaat met een klasse op de kaart, zonder opnieuw te tekenen
-  if (!tekenPerceelKnopjes.zoom) { tekenPerceelKnopjes.zoom = true; const z = () => map.getContainer().classList.toggle('knopjesWeg', map.getZoom() < 15); map.on('zoomend', z); z(); }
-  for (const p of S.percelen || []) {
-    if (p.uitgeschakeld || p.type === 'pand' || !p.geo) continue;
-    const ll = perceelKnopPlek(p); if (!ll) continue;
-    const l = lagenVan(p.id);
-    const m = L.marker(ll, {zIndexOffset: 500, icon: L.divIcon({className: 'perceelKnopjes', iconSize: null, iconAnchor: [62, 30],
-      html: `<div><button data-l="taken" class="${l.taken ? 'aan' : ''}" title="Taken op dit perceel aan/uit">📋</button><button data-l="historie" class="${l.historie ? 'aan' : ''}" title="Historie (gefreesd, geschoffeld …) aan/uit">🕘</button></div>`})}).addTo(focusLaag);
-    m.on('add', () => m.getElement()?.querySelectorAll('button').forEach(bt => { L.DomEvent.disableClickPropagation(bt);
-      bt.onclick = ev => { ev.stopPropagation(); zetLaag(p.id, bt.dataset.l); toast(`${bt.dataset.l === 'taken' ? '📋 Taken' : '🕘 Historie'} op ${p.naam} ${lagenVan(p.id)[bt.dataset.l] ? 'aan' : 'uit'}`); }; }));
-  }
+  if (!map) return;
+  let el = document.getElementById('perceelKnopBalk');
+  if (!el) { el = document.createElement('div'); el.id = 'perceelKnopBalk'; map.getContainer().appendChild(el); L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el); }
+  const p = actief && perceel(actief);
+  if (!p || p.type === 'pand' || (typeof TM !== 'undefined' && TM.aan)) { el.hidden = true; return; }
+  const l = lagenVan(p.id); el.hidden = false;
+  el.innerHTML = `<span>${esc(p.naam)}</span><button class="${l.taken ? 'aan' : ''}" onclick="zetLaag('${p.id}','taken')">📋 Taken ${l.taken ? 'aan' : 'uit'}</button><button class="${l.historie ? 'aan' : ''}" onclick="zetLaag('${p.id}','historie')">🕘 Historie ${l.historie ? 'aan' : 'uit'}</button>`;
 }
 const afVormCache = new Map();
 // de vorm van wat er bij één taak af is: afgevinkte rijen + getekende stukken, samengevoegd en binnen het perceel
@@ -2887,7 +2884,7 @@ function tekenAfStukken() {
     const v = t.voortgang || {}, heeftAf = (v.sporen || []).length || (v.gebieden || []).length;
     if (!t.klaar && !heeftAf) continue;
     const w = new Date(werkWanneer(t) || 0).getTime(); if (!(w > grens)) continue;
-    if (perceel(t.perceel_id) && !lagenVan(t.perceel_id).historie) continue;
+    if (t.perceel_id !== actief || !lagenVan(t.perceel_id).historie) continue;   // alleen bij het aangeklikte perceel
     if (!perP.has(t.perceel_id)) perP.set(t.perceel_id, []); perP.get(t.perceel_id).push({t, w, heeftAf});
   }
   for (const [pid, l] of perP) {
@@ -2915,9 +2912,12 @@ function tekenAfStukken() {
       try { L.geoJSON(vorm, {style: {color: rand, weight: nieuwste ? 2.5 : 1.5, opacity: nieuwste ? 1 : .7, fillColor: kl, fillOpacity: nieuwste ? .4 : .22}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag); } catch {}
     });
     // elk bewerkt stuk een eigen kopje op dat stuk: het werk (met machine) groot, de datum klein
+    const geplaatst = [];
     for (const {g, vorm} of tekenen) {
       try { if (turf.area(vorm) < 150) continue; const c = turf.pointOnFeature(vorm).geometry.coordinates;
-        L.marker([c[1], c[0]], {interactive: false, icon: L.divIcon({className: 'werkLabel', iconSize: null, iconAnchor: [0, g === gs[0] ? -14 : 0],
+        // labels die (bijna) op dezelfde plek vallen onder elkaar zetten in plaats van over elkaar
+        const dichtbij = geplaatst.filter(q => turf.distance(q, c) * 1000 < 40).length; geplaatst.push(c);
+        L.marker([c[1], c[0]], {interactive: false, icon: L.divIcon({className: 'werkLabel', iconSize: null, iconAnchor: [0, -14 - dichtbij * 36],
           html: `<div class="${g === gs[0] ? '' : 'oud'}"><b>${esc(regel(g).replace(/ · [^·]*$/, '').replace(/^./, ch => ch.toUpperCase()))}</b><small>${esc(datumKort(new Date(g.w).toISOString()))}</small></div>`})}).addTo(focusLaag); } catch {}
     }
   }
@@ -5019,7 +5019,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v163';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v164';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
