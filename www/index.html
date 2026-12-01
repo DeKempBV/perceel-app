@@ -1573,16 +1573,22 @@ function fotoWeg(knop, i) {
   lijst.splice(i, 1); veld.dataset.lijst = JSON.stringify(lijst); fotoVeldTeken(veld);
 }
 // Foto kleiner maken (max 1600 px, jpg) zodat hij snel uploadt en weinig ruimte kost
+// (één functie voor alle foto's: ook de film gebruikt deze, met een grotere max)
 function verkleinFoto(bestand, max = 1600) {
+  max = +max > 0 ? +max : 1600;
   return new Promise((ok, fout) => {
     const url = URL.createObjectURL(bestand), img = new Image();
     img.onload = () => {
-      const f = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * f); c.height = Math.round(img.naturalHeight * f);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      c.toBlob(b => b ? ok(b) : fout(new Error('Foto omzetten mislukt')), 'image/jpeg', 0.82);
+      try {
+        const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+        const f = Math.min(1, max / Math.max(w0, h0, 1));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * f)); c.height = Math.max(1, Math.round(h0 * f));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        // lukt het omzetten niet (sommige telefoons), dan de foto zoals hij is (als het een jpg/png is)
+        c.toBlob(b => b ? ok(b) : /^image\/(jpe?g|png|webp)$/i.test(bestand.type || '') ? ok(bestand) : fout(new Error('Foto omzetten mislukt')), 'image/jpeg', 0.82);
+      } catch (e) { URL.revokeObjectURL(url); /^image\//i.test(bestand.type || '') ? ok(bestand) : fout(e); }
     };
-    img.onerror = () => { URL.revokeObjectURL(url); fout(new Error('Dit bestand is geen foto')); };
+    img.onerror = () => { URL.revokeObjectURL(url); fout(new Error(/heic|heif/i.test(`${bestand.type} ${bestand.name}`) ? 'HEIC-foto (iPhone) kan deze browser niet lezen: zet op de iPhone Instellingen → Camera → Formaten op "Meest compatibel", of kies de foto via de camera-knop' : 'Dit bestand is geen foto die ik kan lezen')); };
     img.src = url;
   });
 }
@@ -5074,7 +5080,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v168';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v169';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20080,13 +20086,6 @@ async function filmMediaToevoegen(id) {
     if (nieuw.length) { await wijzig(id, {film_media: [...(perceel(id).film_media || []), ...nieuw]}); toast(`🎬 ${nieuw.length} toegevoegd aan de film`); }
   };
   i.click();
-}
-function verkleinFoto(f, max) {
-  return new Promise((ok, nee) => { const img = new Image(); img.onload = () => {
-    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    c.toBlob(b => b ? ok(b) : nee(new Error('Foto verkleinen lukte niet')), 'image/jpeg', .86); URL.revokeObjectURL(img.src); };
-    img.onerror = () => nee(new Error('Dit bestand is geen foto die ik kan lezen')); img.src = URL.createObjectURL(f); });
 }
 async function filmMediaWeg(id, pad) {
   const p = perceel(id); if (!p || !mag('film_beheren') || !await bevestig('Uit de film halen?', 'De foto of video wordt verwijderd.')) return;
