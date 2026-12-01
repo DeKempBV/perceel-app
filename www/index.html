@@ -4891,9 +4891,10 @@ function renderKaart() {
       fillOpacity: !toonOmtrek ? 0.001 : p.type === 'pand' ? .4 : p.type === 'kas' ? .25 : isA ? .06 : .12}})
       .on('click', () => { if (tmAan) { tmPerceelKiezen(p.id); return; } if (!tekent()) kies(p.id); }).addTo(laag);
     const zb = zichtbaar(p.id);
-    if (!p.uitgeschakeld && !licht) alleZones(p).forEach(z => { if (zb.sporen) { tekenGewasVlak(z, p, isA); tekenZone(z, isA); tekenPlan(z, isA); if (isA) tekenABLijn(z); } if (zb.spuit) { tekenSpuit(z); if (isA) tekenVakLetters(z); } });
-    if (!p.uitgeschakeld && !licht && zb.sporen) { try { tekenKopOmtrek(p); } catch (e) { console.warn('kopeinde omtrek', e); } }
-    if (isA && !p.uitgeschakeld && !licht && zb.sporen && lagenVan(p.id).info && p.type !== 'pand' && map.getZoom() >= 15) { try { tekenPlantInfo(p); } catch (e) { console.warn('plantinfo', e); } }
+    // laag "Sporen" uit = alleen de lijntjes tussen de sporen weg; de kleuren van wat er staat blijven
+    if (!p.uitgeschakeld && !licht) alleZones(p).forEach(z => { { spoorRandAan = zb.sporen; tekenGewasVlak(z, p, isA); tekenZone(z, isA); tekenPlan(z, isA); if (isA && zb.sporen) tekenABLijn(z); spoorRandAan = true; } if (zb.spuit) { tekenSpuit(z); if (isA) tekenVakLetters(z); } });
+    if (!p.uitgeschakeld && !licht) { try { tekenKopOmtrek(p); } catch (e) { console.warn('kopeinde omtrek', e); } }
+    if (isA && !p.uitgeschakeld && !licht && lagenVan(p.id).info && p.type !== 'pand' && map.getZoom() >= 15) { try { tekenPlantInfo(p); } catch (e) { console.warn('plantinfo', e); } }
     if (toonOmtrek) {
       (p.vakken || []).map(v => vakZone(p, v).binnen).filter(Boolean).forEach(g => L.geoJSON(g, {interactive: false,
         style: {color: '#ffffff', weight: isA ? 2.5 : 1.5, dashArray: '6,5', fill: false, opacity: .9}}).addTo(laag));
@@ -5004,6 +5005,7 @@ function kopOppervlak(p) {
   alleZones(p).forEach(z => { const b = banenVan(z); (b.rest || []).forEach(g => { try { m2 += turf.area(g); } catch {} }); (b.weg || []).forEach(w => { nWeg++; try { m2 += turf.area(w.geo); } catch {} }); });
   return {m2, nWeg};
 }
+let spoorRandAan = true;   // false: de sporen zonder randlijntjes tekenen (laag Sporen uit)
 function tekenZone(p, isA) {
   const metPatroon = !!patroonVan(p);
   if (isA && gereedschap === 'spoorweg') (banenVan(p).weg || []).forEach(w => geenSnap(L.geoJSON(w.geo, {style: {color: '#e53935', weight: 1.5, dashArray: '5 4', fillColor: '#e53935', fillOpacity: .12}}))
@@ -5032,7 +5034,7 @@ function tekenZone(p, isA) {
               const e = Math.min(t + b0, t1), w = e - t;
               lijnen.push(sr === '/' ? [pt(a0, t), pt(a0 + w, e)] : [pt(a0 + b0, t), pt(a0 + b0 - w, e)]); }); });
           if (lijnen.length) geenSnap(L.polyline(lijnen, {color: kl, weight: 1.6, opacity: .7, interactive: false})).addTo(laag); } }
-      geenSnap(L.geoJSON(st.geo, {style: {color: isA ? '#ffffff' : '#111', weight: isA ? .9 : .4, opacity: .75,
+      geenSnap(L.geoJSON(st.geo, {style: {stroke: spoorRandAan, color: isA ? '#ffffff' : '#111', weight: isA ? .9 : .4, opacity: .75,
         fillColor: s ? s.kleur : '#ffffff', fillOpacity: mLijn ? .07 : s ? (f >= .99 ? .62 : f === 0 ? .04 : f >= .6 ? .48 : .12) : .06}}))
         .bindTooltip(() => spoorTip(p, bn, st), {sticky: true, direction: 'top', offset: [0, -8], className: 'spoortip', opacity: .97})
         .on('click', ev => { if (tekent()) return; L.DomEvent.stopPropagation(ev); klikBaan(p, bn, ev.latlng); }).addTo(laag);
@@ -5045,7 +5047,7 @@ function tekenZone(p, isA) {
     if (bn.halves && mMeta0(p)) {   // gesplitst spoor (zelfde spoor): witte stippellijn in het midden
       const meta = banenVan(p).meta, o = bn.a + bn.b / 2, pt = t => { const q = meta.naarG([meta.n[0] * o + meta.d[0] * t, meta.n[1] * o + meta.d[1] * t]); return [q[1], q[0]]; };
       bn.halves.forEach(([h0, h1]) => spoorSegs(bn, Math.max(bn.t0, h0), Math.min(bn.t1, h1)).forEach(([t0, t1]) =>
-        geenSnap(L.polyline([pt(t0), pt(t1)], {color: '#ffffff', weight: isA ? 1.4 : .8, opacity: .9, dashArray: '4,5', interactive: false})).addTo(laag)));
+        (spoorRandAan && geenSnap(L.polyline([pt(t0), pt(t1)], {color: '#ffffff', weight: isA ? 1.4 : .8, opacity: .9, dashArray: '4,5', interactive: false})).addTo(laag))));
     }
     if (stukken.length > 1 && isA) {   // wissellijnen
       const meta = banenVan(p).meta, v = p.banen[bn.nr - 1];
@@ -5053,7 +5055,7 @@ function tekenZone(p, isA) {
         if (bn.delen && !bn.delen.some(([x, y]) => k > x + .3 && k < y - .3)) return;   // wissel in het kopeinde (of weggehaald stuk): daar is geen lijn nodig
         const t = bn.t0 + k, a = meta.naarG([meta.n[0] * bn.a + meta.d[0] * t, meta.n[1] * bn.a + meta.d[1] * t]);
         const b = meta.naarG([meta.n[0] * (bn.a + bn.b) + meta.d[0] * t, meta.n[1] * (bn.a + bn.b) + meta.d[1] * t]);
-        geenSnap(L.polyline([[a[1], a[0]], [b[1], b[0]]], {color: '#ffffff', weight: 1.5, opacity: .9, interactive: false})).addTo(laag);   // echte scheiding tussen de stukken
+        (spoorRandAan && geenSnap(L.polyline([[a[1], a[0]], [b[1], b[0]]], {color: '#ffffff', weight: 1.5, opacity: .9, interactive: false})).addTo(laag));   // echte scheiding tussen de stukken
       });
     }
   });
@@ -5080,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v175';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v176';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
