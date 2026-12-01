@@ -1118,6 +1118,7 @@ body.sleept #panel,body.sleept #map,body.sleept #kaartUI,body.sleept #paneelKnop
 .lpPartij{background:#1e3a26;border-radius:10px;padding:10px;margin:10px 0;line-height:1.5}.lpPartij select{font:inherit;padding:4px;border-radius:6px}.lpNu{color:#ffd54f;margin-top:4px}
 .lpZoek{margin:4px 0 8px}.lpRij{display:flex;align-items:center;gap:8px;margin:6px 0}.lpRij .lpKl{width:26px;height:26px;margin:0;flex:none}.lpNaam{width:56px;font-weight:700}.lpRij select{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px;border-radius:8px}
 .lpDag{display:flex;align-items:center;gap:8px;margin:10px 0 0}.lpDag label{font-weight:700;width:70px}.lpDag select{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px;border-radius:8px}.lpVers{border:2px solid #90caf9;background:transparent;color:#bbdefb;border-radius:10px;padding:8px 10px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}.lpNuGelijk{opacity:.75;margin-top:4px}.lpMelding{font-weight:400;font-size:13px;opacity:.8;margin-top:2px}
+.werkLabel{pointer-events:none}.werkLabel>div{transform:translateX(-50%);background:rgba(20,40,30,.82);color:#fff;border-radius:8px;padding:3px 8px;font:12px/1.25 system-ui,sans-serif;white-space:nowrap;text-align:center;box-shadow:0 1px 4px #0006}.werkLabel b{display:block;font-size:12.5px}.werkLabel small{display:block;opacity:.8;font-size:10.5px}
 .lpLet{font-size:13px;opacity:.75;margin:10px 0}.lpStatus{margin:8px 0;font-weight:700}.lpKnoppen{display:grid;grid-template-columns:1fr 2fr;gap:8px}.lpKnoppen button{border:0;border-radius:12px;padding:14px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}.lpNee{background:#37474f;color:#fff}.lpJa{background:#2e7d32;color:#fff}.lpJa:disabled{opacity:.5}
 .kiepTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.kiepTabs button{border:2px solid #2e7d32;background:transparent;color:#fff;border-radius:12px;padding:12px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}.kiepTabs button.aan{background:#2e7d32}.kiepTabs small{background:#ffd54f;color:#222;border-radius:9px;padding:0 7px;font-size:12px;margin-left:4px}.kiepPlan.groot .kiepPlanRij{min-height:76px;font-size:18px}
 .psKaart.aan{border:2px solid #2e7d32;background:#f3faf3}.psKaart code{background:#eef;padding:1px 4px;border-radius:4px;word-break:break-all}.psUitleg summary{cursor:pointer;font-weight:600;margin-top:8px}.psLog{margin-top:8px}
@@ -2463,6 +2464,7 @@ async function zetBezig(id) {
     Object.assign(x, {bezig_door: null, bezig_sinds: null});
     await sb.from('taken').update({bezig_door: null, bezig_sinds: null}).eq('id', x.id);
   }
+  if (patch.bezig_door) { try { await vorigWerkVraag(t); } catch (e) { console.warn(e); } }
   Object.assign(t, patch); render(true);
   const {error} = await sb.from('taken').update(patch).eq('id', id);
   if (error) toast('Opslaan mislukt: ' + foutTekst(error), 1);
@@ -2833,20 +2835,44 @@ async function verplaatsFormulier(id, voor = {}) {
   taakFocus = undefined; focusTaak(res.data.id);
   toast(id ? 'Verplaatsing opgeslagen' : 'Verplaatsing toegevoegd');
 }
-// frezen e.d.: wat al af is (getekende stukken en afgevinkte rijen) ook op de gewone kaart, tot 14 dagen na afronden
+// grondbewerking (frezen, schoffelen, eggen …): wat al af is op de gewone kaart, met een stukje geschiedenis per perceel
+const BEWERKING = /frees|frez|schoffel|tref+ler|\beg(gen)?\b|wied|spit|ploeg|maai|\brol(len)?\b|aanaard|cultivat|woel|spaden|bed(den)? maken|kopeg/i;
+const WERK_VOLTOOID = [[/frees|frez/i, 'gefreesd'], [/schoffel|tref+ler|wied/i, 'geschoffeld'], [/\beg(gen)?\b|kopeg/i, 'geëgd'], [/spit|spaden/i, 'gespit'], [/ploeg/i, 'geploegd'],
+  [/maai/i, 'gemaaid'], [/\brol(len)?\b/i, 'gerold'], [/aanaard/i, 'aangeaard'], [/cultivat/i, 'gecultivatord'], [/woel/i, 'gewoeld'], [/bed(den)? maken/i, 'bedden gemaakt']];
+const werkVoltooid = t => (WERK_VOLTOOID.find(([r]) => r.test(t.tekst || '')) || WERK_VOLTOOID.find(([r]) => r.test(t.werktuig || '')) || [null, String(t.tekst || '').toLowerCase()])[1];
+const werkMachine = t => String(t.werktuig || '').split(' + ')[0].trim();
+const isBewerking = t => !!t?.perceel_id && !heeftWagens(t) && (haaltPlantenWeg(t) || BEWERKING.test(`${t.tekst || ''} ${t.werktuig || ''}`));
+const werkWanneer = t => t.klaar ? (t.klaar_op || t.voortgang?.bij) : (t.voortgang?.bij || t.bezig_sinds);
 function tekenAfStukken() {
   if (!overal('taken')) return;
-  const grens = Date.now() - 14 * 864e5;
-  S.taken.forEach(t => {
-    if (!t.perceel_id || !haaltPlantenWeg(t) || heeftWagens(t)) return;
-    if (t.klaar && new Date(t.klaar_op || t.voortgang?.bij || 0).getTime() < grens) return;
-    if (perceel(t.perceel_id) && !lagenVan(t.perceel_id).taken && t.id !== taakFocus) return;
-    const v = t.voortgang || {}, keys = new Set(v.sporen || []); if (!keys.size && !(v.gebieden || []).length) return;
-    const wanneer = datumKort(t.klaar_op || v.bij || new Date().toISOString()), tip = `✏️ ${esc(t.tekst)}: af${t.klaar ? '' : ' (bezig)'} · ${wanneer}${v.door ? ' · ' + esc(v.door) : ''}`;
-    const stijl = {color: '#00695c', weight: 1, fillColor: '#26a69a', fillOpacity: .45};
-    try { taakSporen(t).filter(k => keys.has(k.key)).forEach(k => L.geoJSON(k.geo, {style: stijl}).bindTooltip(tip, {sticky: true}).addTo(focusLaag)); } catch {}
-    (v.gebieden || []).forEach(g => { try { L.geoJSON(g.geo, {style: {color: '#00695c', weight: 3, dashArray: '8 5', fillColor: '#26a69a', fillOpacity: .35}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag); } catch {} });
-  });
+  const grens = Date.now() - 30 * 864e5, perP = new Map();
+  for (const t of S.taken) {
+    if (!isBewerking(t) || t.voortgang?.vervangen_door) continue;
+    const v = t.voortgang || {}, heeftAf = (v.sporen || []).length || (v.gebieden || []).length;
+    if (!t.klaar && !heeftAf) continue;
+    const w = new Date(werkWanneer(t) || 0).getTime(); if (!(w > grens)) continue;
+    if (perceel(t.perceel_id) && !lagenVan(t.perceel_id).taken && t.id !== taakFocus) continue;
+    if (!perP.has(t.perceel_id)) perP.set(t.perceel_id, []); perP.get(t.perceel_id).push({t, w, heeftAf});
+  }
+  for (const [pid, l] of perP) {
+    l.sort((a, b) => b.w - a.w);   // nieuwste eerst
+    const regel = ({t, w}) => { const m = werkMachine(t); return `${werkVoltooid(t)}${m ? ' (' + m + ')' : ''}${t.klaar ? '' : ' · bezig'} · ${datumKort(new Date(w).toISOString())}`; };
+    const tip = `<b>${esc(regel(l[0]).replace(/^./, c => c.toUpperCase()))}</b>${l.slice(1).map(x => `<br><small>${esc(regel(x))}</small>`).join('')}`;
+    // oudste eerst tekenen, zodat het nieuwste werk bovenop ligt
+    [...l].reverse().forEach(({t, heeftAf}, i, arr) => {
+      const v = t.voortgang || {}, nieuwste = i === arr.length - 1, keys = new Set(v.sporen || []);
+      const kl = haaltPlantenWeg(t) ? '#26a69a' : '#8d6e63', rand = haaltPlantenWeg(t) ? '#00695c' : '#5d4037', op = nieuwste ? 1 : .55;
+      if (heeftAf) {
+        try { taakSporen(t).filter(k => keys.has(k.key)).forEach(k => L.geoJSON(k.geo, {style: {color: rand, weight: 1, fillColor: kl, fillOpacity: .42 * op}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag)); } catch {}
+        (v.gebieden || []).forEach(g => { try { L.geoJSON(g.geo, {style: {color: rand, weight: nieuwste ? 3 : 2, dashArray: '8 5', opacity: op, fillColor: kl, fillOpacity: .32 * op}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag); } catch {} });
+      }
+    });
+    // het label op het perceel: laatste werk groot, eerder werk klein eronder
+    const p = perceel(pid); if (!p?.geo) continue;
+    try { const c = turf.pointOnFeature(p.geo).geometry.coordinates;
+      L.marker([c[1], c[0]], {interactive: false, icon: L.divIcon({className: 'werkLabel', iconSize: null, iconAnchor: [0, -14],
+        html: `<div><b>${esc(regel(l[0]).replace(/ · [^·]*$/, '').replace(/^./, ch => ch.toUpperCase()))}</b>${l.slice(1, 3).map(x => `<small>${esc(regel(x).replace(/ \(.*?\)/, ''))}</small>`).join('')}</div>`})}).addTo(focusLaag); } catch {}
+  }
 }
 function tekenVerplaatsingen() {
   if (!overal('taken')) return;
@@ -4943,7 +4969,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v157';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v159';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11368,13 +11394,66 @@ function tmAfOpp(t) {
   const tot = (() => { try { return turf.area(vlak); } catch { return 0; } })();
   return tot ? {pct: Math.min(100, Math.round(af / tot * 100)), ha: af / 1e4, tot: tot / 1e4} : null;
 }
+// getekende stukken samenvoegen tot één vorm (overlap valt samen)
+function afSamen(geos) {
+  let u = null;
+  for (const g of geos) { if (!g) continue; const f = g.type === 'Feature' ? g : {type: 'Feature', properties: {}, geometry: g}; try { u = u ? (turf.union(u, f) || u) : f; } catch {} }
+  return u?.geometry || null;
+}
+// vorig werk op hetzelfde perceel (bijv. al een stuk gefreesd): afmaken of opnieuw?
+const zelfdeWerk = (a, b) => werkVoltooid(a) === werkVoltooid(b);
+function vorigWerk(t) {
+  const grens = Date.now() - 30 * 864e5;
+  return S.taken.filter(x => x.id !== t.id && x.perceel_id === t.perceel_id && !x.voortgang?.vervangen_door && isBewerking(x) && zelfdeWerk(x, t)
+    && ((x.voortgang?.sporen || []).length || (x.voortgang?.gebieden || []).length)
+    && new Date(x.klaar_op || x.voortgang?.bij || x.created_at || 0).getTime() > grens);
+}
+async function vorigWerkVraag(t) {
+  if (!isBewerking(t) || t.voortgang?.vorige_gevraagd) return;
+  if ((t.voortgang?.sporen || []).length || (t.voortgang?.gebieden || []).length) return;
+  const vorig = vorigWerk(t); if (!vorig.length) return;
+  const kand = taakSporen(t), keys = new Set(kand.map(k => k.key)), afSp = [...new Set(vorig.flatMap(x => x.voortgang?.sporen || []))].filter(k => keys.has(k));
+  const vlak = t.gebied || perceel(t.perceel_id)?.geo;
+  let geb = afSamen(vorig.flatMap(x => (x.voortgang?.gebieden || []).map(g => g.geo))); try { if (geb && vlak) geb = turf.intersect({type: 'Feature', properties: {}, geometry: geb}, vlak)?.geometry || null; } catch {}
+  const pct = (() => { try { const a = turf.area(vlak), u = afSamen([geb, ...kand.filter(k => afSp.includes(k.key)).map(k => k.geo)]); const x = u && turf.intersect({type: 'Feature', properties: {}, geometry: u}, vlak); return x ? Math.min(100, Math.round(turf.area(x) / a * 100)) : 0; } catch { return 0; } })();
+  const k = await keuze(`✏️ Hier is al een stuk ${esc(String(t.tekst || '').toLowerCase())} gedaan`,
+    `Bij "${esc(vorig[0].tekst)}" (${datumKort(vorig[0].klaar_op || vorig[0].voortgang?.bij)}) is al ongeveer <b>${pct}%</b> van dit perceel af${afSp.length ? ` (${afSp.length} rijen)` : ''}. Wil je het perceel afmaken, of het hele perceel opnieuw doen?`,
+    [['opnieuw', '🔁 Hele perceel opnieuw'], ['afmaken', '✅ Afmaken (wat al af is blijft af)']]);
+  const v = {...(t.voortgang || {}), vorige_gevraagd: true};
+  if (k === 'afmaken') { v.sporen = afSp; v.totaal = kand.length; if (geb) v.gebieden = [{geo: geb, op: new Date().toISOString(), door: 'overgenomen van ' + vorig[0].tekst}]; v.overgenomen = vorig.map(x => x.id); }
+  if (k === 'afmaken' || k === 'opnieuw') for (const x of vorig) { x.voortgang = {...(x.voortgang || {}), vervangen_door: t.id}; await sb.from('taken').update({voortgang: x.voortgang}).eq('id', x.id); }
+  t.voortgang = v; await sb.from('taken').update({voortgang: v}).eq('id', t.id);
+  if (k) toast(k === 'afmaken' ? `✅ ${afSp.length ? afSp.length + ' rijen en ' : ''}het al gedane stuk staan al als af` : '🔁 Het hele perceel staat weer open');
+}
 // een stuk tekenen dat af is (bijv. bij frezen): rijen die er (bijna) helemaal in liggen worden klaar, de rest voor een deel
 function tmAfGebiedStart(id) { TM.prikTaak = id; tmPrikStart('afgebied'); }
 async function tmAfGebiedKlaar() {
   const l = TM.prikPunten || []; if (l.length < 3) { toast('Tik minstens 3 hoeken aan', 1); return; }
   const t = S.taken.find(x => x.id === TM.prikTaak); if (!t) { tmPrikStop(); return; }
-  const geo = {type: 'Feature', properties: {}, geometry: {type: 'Polygon', coordinates: [[...l, l[0]]]}};
+  let geo = {type: 'Feature', properties: {}, geometry: {type: 'Polygon', coordinates: [[...l, l[0]]]}};
+  // binnen het perceel (en het taakgebied) houden
+  for (const vlak of [perceel(t.perceel_id)?.geo, t.gebied].filter(Boolean)) { try { const x = turf.intersect(geo, vlak); if (!x) { toast('Dit stuk ligt niet op het perceel van de taak', 1); return; } geo = {type: 'Feature', properties: {}, geometry: x.geometry}; } catch {} }
   const kand = taakSporen(t), klaar = new Set(t.voortgang?.sporen || []), oudDeels = t.voortgang?.deels || {}, vol = [], deel = {};
+  // gaat het stuk over rijen waar nog planten staan? Vragen of die ook weg zijn; zo niet, de lijn langs die rijen trekken
+  if (haaltPlantenWeg(t)) {
+    const plant = k => { try { return rijStukken(t, k.key).some(x => !x.braak); } catch { return false; } };
+    const metPl = kand.filter(k => !klaar.has(k.key) && stukBinnen(k.geo, geo) > .02 && plant(k));
+    if (metPl.length) {
+      const nrs = metPl.map(k => k.nr), lijst = nrs.length > 12 ? nrs.slice(0, 12).join(', ') + ' …' : nrs.join(', ');
+      const k2 = await keuze('🌱 Er staan nog planten in dit stuk', `Je stuk gaat over <b>${metPl.length}</b> ${metPl.length === 1 ? 'rij' : 'rijen'} met planten (rij ${esc(lijst)}). Heb je die planten ook weggehaald?`,
+        [['nee', '✋ Nee, die staan er nog (lijn erlangs)'], ['ja', '✅ Ja, die zijn ook weg']]);
+      if (!k2) return;   // annuleren: je kunt de hoeken nog aanpassen
+      if (k2 === 'nee') {
+        for (const k of metPl) { try { const d = turf.difference(geo, k.geo); if (!d) { geo = null; break; } geo = {type: 'Feature', properties: {}, geometry: d.geometry}; } catch {} }
+        if (!geo) { toast('Zonder de rijen met planten blijft er van dit stuk niets over', 1); return; }
+        // heel smalle restjes tussen de rijen weglaten
+        try { if (geo.geometry.type === 'MultiPolygon') { const delen = geo.geometry.coordinates.map(c => ({type: 'Feature', properties: {}, geometry: {type: 'Polygon', coordinates: c}})).filter(f => turf.area(f) > 5);
+          if (!delen.length) { toast('Zonder de rijen met planten blijft er van dit stuk niets over', 1); return; }
+          geo = {type: 'Feature', properties: {}, geometry: delen.length === 1 ? delen[0].geometry : {type: 'MultiPolygon', coordinates: delen.map(f => f.geometry.coordinates)}}; } } catch {}
+        toast(`✋ ${metPl.length} ${metPl.length === 1 ? 'rij' : 'rijen'} met planten eruit gelaten`);
+      }
+    }
+  }
   for (const k of kand) { if (klaar.has(k.key)) continue;
     const f = stukBinnen(k.geo, geo); if (f >= .85) vol.push(k.key);
     else if (f > .05 && k.m) { const m = Math.round(f * k.m); if (m > n0(oudDeels[k.key])) deel[k.key] = m; } }
@@ -11388,7 +11467,8 @@ async function tmAfGebiedKlaar() {
   if (vol.length) await voortgangWijzig(t, vol, [], true);
   const v = {...(t.voortgang || {})};
   if (nDeel) v.deels = {...(v.deels || {}), ...deel};
-  v.gebieden = [...(v.gebieden || []), {geo: geo.geometry, op: new Date().toISOString(), door: TM.chauffeur?.naam || naamMe()}];
+  // alles wat af is samenvoegen tot één vorm: overlappende stukken vallen samen
+  v.gebieden = [{geo: afSamen([...(v.gebieden || []).map(g => g.geo), geo.geometry]) || geo.geometry, op: new Date().toISOString(), door: TM.chauffeur?.naam || naamMe()}];
   v.bij = new Date().toISOString(); v.door = naamMe(); t.voortgang = v;
   const {error} = await sb.from('taken').update({voortgang: v}).eq('id', t.id); if (error) { toast(foutTekst(error), 1); return; }
   // rooien: de meters van de deels geroide rijen naar de resultaten
