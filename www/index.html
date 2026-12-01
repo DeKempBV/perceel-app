@@ -5082,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v176';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v177';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -10632,7 +10632,10 @@ function tekenPlantInfo(p) {
   const teken = []; plantInfoCache.set(p.id, {sm, b: p.banen, v: p.vakken, s: p.spuit, w: p.sporen_weg, pa: S.partijen, teken});
   const groepen = [];
   alleZones(p).forEach(z => { let open = new Map();
-    banenVan(z).forEach(bn => { const nu = new Map(); const stk = stukkenVan(z, bn); if (stk.every(st => isSpuitStuk(z, bn.nr, st.idx))) { open = new Map(); return; }   // spuitsporen tellen niet mee; per vak een eigen regel
+    // spuitsporen en braak/lege sporen ertussen breken een groep niet: dezelfde partij aan beide kanten = één regel info.
+    // Pas als er een ándere partij of soort tussen staat, begint een nieuwe regel.
+    banenVan(z).forEach(bn => { const nu = new Map(); const stk = stukkenVan(z, bn); if (stk.every(st => isSpuitStuk(z, bn.nr, st.idx))) return;
+      if (!stk.some(st => { const t = teelt(st.id); return t && !vanTeelt(t) && !isSpuitStuk(z, bn.nr, st.idx); })) return;   // braak of leeg: groepen blijven open
       stk.forEach(st => { const t = teelt(st.id); if (!t || vanTeelt(t) || isSpuitStuk(z, bn.nr, st.idx)) return;
         const x = partijOpSpoor(z, bn.nr, st.idx), key = x ? 'p:' + x.id : 't:' + t.id;
         let g = open.get(key); if (!g) { g = {z, key, x, t, nrs: [], m: 0, m2: 0, pts: []}; groepen.push(g); }
