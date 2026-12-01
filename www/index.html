@@ -1118,7 +1118,8 @@ body.sleept #panel,body.sleept #map,body.sleept #kaartUI,body.sleept #paneelKnop
 .lpPartij{background:#1e3a26;border-radius:10px;padding:10px;margin:10px 0;line-height:1.5}.lpPartij select{font:inherit;padding:4px;border-radius:6px}.lpNu{color:#ffd54f;margin-top:4px}
 .lpZoek{margin:4px 0 8px}.lpRij{display:flex;align-items:center;gap:8px;margin:6px 0}.lpRij .lpKl{width:26px;height:26px;margin:0;flex:none}.lpNaam{width:56px;font-weight:700}.lpRij select{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px;border-radius:8px}
 .lpDag{display:flex;align-items:center;gap:8px;margin:10px 0 0}.lpDag label{font-weight:700;width:70px}.lpDag select{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px;border-radius:8px}.lpVers{border:2px solid #90caf9;background:transparent;color:#bbdefb;border-radius:10px;padding:8px 10px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}.lpNuGelijk{opacity:.75;margin-top:4px}.lpMelding{font-weight:400;font-size:13px;opacity:.8;margin-top:2px}
-.werkLabel{pointer-events:none}.werkLabel>div{transform:translateX(-50%);background:rgba(20,40,30,.82);color:#fff;border-radius:8px;padding:3px 8px;font:12px/1.25 system-ui,sans-serif;white-space:nowrap;text-align:center;box-shadow:0 1px 4px #0006}.werkLabel b{display:block;font-size:12.5px}.werkLabel small{display:block;opacity:.8;font-size:10.5px}
+.knopjesWeg .perceelKnopjes{display:none}.perceelKnopjes>div{display:flex;gap:3px}.perceelKnopjes button{width:28px;height:26px;border-radius:7px;border:1.5px solid #fff;background:rgba(40,40,40,.55);font-size:13px;line-height:1;cursor:pointer;opacity:.75;filter:grayscale(1);padding:0}.perceelKnopjes button.aan{background:rgba(27,94,32,.85);opacity:1;filter:none}
+.werkLabel>div.oud{opacity:.85;background:rgba(60,45,35,.75)}.werkLabel{pointer-events:none}.werkLabel>div{transform:translateX(-50%);background:rgba(20,40,30,.82);color:#fff;border-radius:8px;padding:3px 8px;font:12px/1.25 system-ui,sans-serif;white-space:nowrap;text-align:center;box-shadow:0 1px 4px #0006}.werkLabel b{display:block;font-size:12.5px}.werkLabel small{display:block;opacity:.8;font-size:10.5px}
 .lpLet{font-size:13px;opacity:.75;margin:10px 0}.lpStatus{margin:8px 0;font-weight:700}.lpKnoppen{display:grid;grid-template-columns:1fr 2fr;gap:8px}.lpKnoppen button{border:0;border-radius:12px;padding:14px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}.lpNee{background:#37474f;color:#fff}.lpJa{background:#2e7d32;color:#fff}.lpJa:disabled{opacity:.5}
 .kiepTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.kiepTabs button{border:2px solid #2e7d32;background:transparent;color:#fff;border-radius:12px;padding:12px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}.kiepTabs button.aan{background:#2e7d32}.kiepTabs small{background:#ffd54f;color:#222;border-radius:9px;padding:0 7px;font-size:12px;margin-left:4px}.kiepPlan.groot .kiepPlanRij{min-height:76px;font-size:18px}
 .psKaart.aan{border:2px solid #2e7d32;background:#f3faf3}.psKaart code{background:#eef;padding:1px 4px;border-radius:4px;word-break:break-all}.psUitleg summary{cursor:pointer;font-weight:600;margin-top:8px}.psLog{margin-top:8px}
@@ -2843,6 +2844,28 @@ const werkVoltooid = t => (WERK_VOLTOOID.find(([r]) => r.test(t.tekst || '')) ||
 const werkMachine = t => String(t.werktuig || '').split(' + ')[0].trim();
 const isBewerking = t => !!t?.perceel_id && !heeftWagens(t) && (haaltPlantenWeg(t) || BEWERKING.test(`${t.tekst || ''} ${t.werktuig || ''}`));
 const werkWanneer = t => t.klaar ? (t.klaar_op || t.voortgang?.bij) : (t.voortgang?.bij || t.bezig_sinds);
+// rechtsonder bij elk perceel: knopjes om taken en historie op dat perceel aan/uit te zetten
+const knopPlekCache = new Map();
+function perceelKnopPlek(p) {
+  const sl = JSON.stringify(p.geo?.geometry || p.geo || '').length, c = knopPlekCache.get(p.id); if (c && c.sl === sl) return c.ll;
+  let ll = null; try { const b = L.geoJSON(p.geo).getBounds(), se = turf.point([b.getEast(), b.getSouth()]);
+    const n = turf.nearestPoint(se, turf.explode(p.geo)); ll = [n.geometry.coordinates[1], n.geometry.coordinates[0]]; } catch {}
+  knopPlekCache.set(p.id, {sl, ll}); return ll;
+}
+function tekenPerceelKnopjes() {
+  if (!map || (typeof TM !== 'undefined' && TM.aan)) return;
+  // ver uitgezoomd verbergen (anders overal knopjes); dat gaat met een klasse op de kaart, zonder opnieuw te tekenen
+  if (!tekenPerceelKnopjes.zoom) { tekenPerceelKnopjes.zoom = true; const z = () => map.getContainer().classList.toggle('knopjesWeg', map.getZoom() < 15); map.on('zoomend', z); z(); }
+  for (const p of S.percelen || []) {
+    if (p.uitgeschakeld || p.type === 'pand' || !p.geo) continue;
+    const ll = perceelKnopPlek(p); if (!ll) continue;
+    const l = lagenVan(p.id);
+    const m = L.marker(ll, {zIndexOffset: 500, icon: L.divIcon({className: 'perceelKnopjes', iconSize: null, iconAnchor: [62, 30],
+      html: `<div><button data-l="taken" class="${l.taken ? 'aan' : ''}" title="Taken op dit perceel aan/uit">📋</button><button data-l="historie" class="${l.historie ? 'aan' : ''}" title="Historie (gefreesd, geschoffeld …) aan/uit">🕘</button></div>`})}).addTo(focusLaag);
+    m.on('add', () => m.getElement()?.querySelectorAll('button').forEach(bt => { L.DomEvent.disableClickPropagation(bt);
+      bt.onclick = ev => { ev.stopPropagation(); zetLaag(p.id, bt.dataset.l); toast(`${bt.dataset.l === 'taken' ? '📋 Taken' : '🕘 Historie'} op ${p.naam} ${lagenVan(p.id)[bt.dataset.l] ? 'aan' : 'uit'}`); }; }));
+  }
+}
 const afVormCache = new Map();
 // de vorm van wat er bij één taak af is: afgevinkte rijen + getekende stukken, samengevoegd en binnen het perceel
 function afVormTaak(t) {
@@ -2856,14 +2879,15 @@ function afVormTaak(t) {
   afVormCache.set(t.id, {sl, geo: u}); return u;
 }
 function tekenAfStukken() {
-  if (!overal('taken')) return;
+  tekenPerceelKnopjes();
+  if (!overal('historie')) return;
   const grens = Date.now() - 30 * 864e5, perP = new Map();
   for (const t of S.taken) {
     if (!isBewerking(t) || t.voortgang?.vervangen_door) continue;
     const v = t.voortgang || {}, heeftAf = (v.sporen || []).length || (v.gebieden || []).length;
     if (!t.klaar && !heeftAf) continue;
     const w = new Date(werkWanneer(t) || 0).getTime(); if (!(w > grens)) continue;
-    if (perceel(t.perceel_id) && !lagenVan(t.perceel_id).taken && t.id !== taakFocus) continue;
+    if (perceel(t.perceel_id) && !lagenVan(t.perceel_id).historie) continue;
     if (!perP.has(t.perceel_id)) perP.set(t.perceel_id, []); perP.get(t.perceel_id).push({t, w, heeftAf});
   }
   for (const [pid, l] of perP) {
@@ -2871,7 +2895,9 @@ function tekenAfStukken() {
     const groep = new Map();
     for (const x of l) { const dag = dKey(new Date(x.w)), k = `${werkVoltooid(x.t)}|${dag}`;
       const g = groep.get(k) || {werk: werkVoltooid(x.t), dag, w: 0, taken: [], machines: new Set(), bezig: false, weg: haaltPlantenWeg(x.t)};
-      g.w = Math.max(g.w, x.w); g.taken.push(x); if (werkMachine(x.t)) g.machines.add(werkMachine(x.t)); if (!x.t.klaar) g.bezig = true; groep.set(k, g); }
+      g.w = Math.max(g.w, x.w); g.taken.push(x);
+      // machine maar één keer (hoofdletters maken niet uit), en niet als hij hetzelfde zegt als het werk (Frees bij gefreesd)
+      const m = werkMachine(x.t), mk = m.toLowerCase(); if (m && !g.werk.toLowerCase().includes(mk) && ![...g.machines].some(y => y.toLowerCase() === mk)) g.machines.add(m.charAt(0).toUpperCase() + m.slice(1)); if (!x.t.klaar) g.bezig = true; groep.set(k, g); }
     const gs = [...groep.values()].sort((a, b) => b.w - a.w);   // nieuwste eerst
     const regel = g => `${g.werk}${g.machines.size ? ' (' + [...g.machines].join(', ') + ')' : ''}${g.bezig ? ' · bezig' : ''} · ${datumKort(new Date(g.w).toISOString())}`;
     const tip = `<b>${esc(regel(gs[0]).replace(/^./, c => c.toUpperCase()))}</b>${gs.slice(1).map(g => `<br><small>${esc(regel(g))}</small>`).join('')}`;
@@ -2888,11 +2914,12 @@ function tekenAfStukken() {
       const nieuwste = i === arr.length - 1, kl = g.weg ? '#26a69a' : '#8d6e63', rand = g.weg ? '#00695c' : '#5d4037';
       try { L.geoJSON(vorm, {style: {color: rand, weight: nieuwste ? 2.5 : 1.5, opacity: nieuwste ? 1 : .7, fillColor: kl, fillOpacity: nieuwste ? .4 : .22}}).bindTooltip(tip, {sticky: true}).addTo(focusLaag); } catch {}
     });
-    // het label op het perceel: laatste werk groot, eerder werk klein eronder
-    const p = perceel(pid); if (!p?.geo) continue;
-    try { const c = turf.pointOnFeature(p.geo).geometry.coordinates;
-      L.marker([c[1], c[0]], {interactive: false, icon: L.divIcon({className: 'werkLabel', iconSize: null, iconAnchor: [0, -14],
-        html: `<div><b>${esc(regel(gs[0]).replace(/ · [^·]*$/, '').replace(/^./, ch => ch.toUpperCase()))}</b>${gs.slice(1, 3).map(g => `<small>${esc(regel(g).replace(/ \(.*?\)/, ''))}</small>`).join('')}</div>`})}).addTo(focusLaag); } catch {}
+    // elk bewerkt stuk een eigen kopje op dat stuk: het werk (met machine) groot, de datum klein
+    for (const {g, vorm} of tekenen) {
+      try { if (turf.area(vorm) < 150) continue; const c = turf.pointOnFeature(vorm).geometry.coordinates;
+        L.marker([c[1], c[0]], {interactive: false, icon: L.divIcon({className: 'werkLabel', iconSize: null, iconAnchor: [0, g === gs[0] ? -14 : 0],
+          html: `<div class="${g === gs[0] ? '' : 'oud'}"><b>${esc(regel(g).replace(/ · [^·]*$/, '').replace(/^./, ch => ch.toUpperCase()))}</b><small>${esc(datumKort(new Date(g.w).toISOString()))}</small></div>`})}).addTo(focusLaag); } catch {}
+    }
   }
 }
 function tekenVerplaatsingen() {
@@ -2946,9 +2973,10 @@ function instelKoppel(werktuigSel = '[data-k="werktuig"]', trekkerSel = '[data-k
 }
 async function taakFormulier(id, direct, voor = {}) {
   if (id && isVerplaats(S.taken.find(x => x.id === id))) return verplaatsFormulier(id);
-  const t = id ? S.taken.find(x => x.id === id) : {...voor};
-  const pid = t.perceel_id || actief, p = perceel(pid);
-  if (!p) { kiesPerceelVoorTaak(direct, voor); return; }
+  const {kiesPerceel, ...voor2} = voor || {};   // kiesPerceel: niet het perceel nemen dat toevallig op de kaart open staat
+  const t = id ? S.taken.find(x => x.id === id) : {...voor2};
+  const pid = t.perceel_id || (kiesPerceel ? null : actief), p = perceel(pid);
+  if (!p) { kiesPerceelVoorTaak(direct, voor2); return; }
   const aantal = banenVan(p).length, vakken = perceelVakken(p);
   const vakVanTaak = vakken.findIndex(v => !v.z._vak && v.van === t.spoor_van && v.tot === t.spoor_tot);
   const vakLetters = t.gebied?.properties?.vakken || [];
@@ -3458,12 +3486,12 @@ function voegKnipToe(v, t) {
 
 /* ============ lagen per veld ============ */
 let weergave = {}; try { weergave = JSON.parse(localStorage.getItem('weergave') || '{}'); } catch {}
-const LAAG = ['sporen', 'spuit', 'grond', 'vlag', 'taken'];
+const LAAG = ['sporen', 'spuit', 'grond', 'vlag', 'taken', 'historie'];
 function lagenVan(id) {          // wat er bij dit veld aan staat
   const w = weergave[id] ?? weergave._alle ?? 'alles';
-  if (w === 'alles' || w === 'sporen') return {sporen: true, spuit: true, grond: true, vlag: true, taken: true, info: true};
-  if (w === 'blanco') return {sporen: false, spuit: false, grond: false, vlag: false, taken: false, info: false};
-  return {sporen: !!w.sporen, spuit: !!(w.spuit ?? w.sporen), grond: !!(w.grond ?? w.mark), vlag: !!(w.vlag ?? w.mark), taken: w.taken !== false, info: w.info !== false};
+  if (w === 'alles' || w === 'sporen') return {sporen: true, spuit: true, grond: true, vlag: true, taken: true, info: true, historie: true};
+  if (w === 'blanco') return {sporen: false, spuit: false, grond: false, vlag: false, taken: false, info: false, historie: false};
+  return {sporen: !!w.sporen, spuit: !!(w.spuit ?? w.sporen), grond: !!(w.grond ?? w.mark), vlag: !!(w.vlag ?? w.mark), taken: w.taken !== false, info: w.info !== false, historie: w.historie !== false};
 }
 const overal = k => (weergave._g || {})[k] !== false;   // in één keer voor alle velden
 function zichtbaar(id) { const l = lagenVan(id); return Object.fromEntries(LAAG.map(k => [k, l[k] && overal(k)])); }
@@ -3471,7 +3499,7 @@ const laagVanMark = m => m.soort === 'vlag' ? 'vlag' : 'grond';
 function bewaarWeergave() { try { localStorage.setItem('weergave', JSON.stringify(weergave)); } catch {} }
 function zetLaag(id, wat) {
   const l = lagenVan(id);
-  weergave[id] = wat === 'blanco' ? {sporen: false, spuit: false, grond: false, vlag: false, taken: false, info: false} : {...l, [wat]: !l[wat]};
+  weergave[id] = wat === 'blanco' ? {sporen: false, spuit: false, grond: false, vlag: false, taken: false, info: false, historie: false} : {...l, [wat]: !l[wat]};
   if (wat !== 'blanco' && weergave[id][wat] && !overal(wat)) toast('Let op: deze laag staat via 🗂️ voor alle velden uit');
   bewaarWeergave(); render(true);
 }
@@ -3486,6 +3514,7 @@ function alleLagen() {
     ${rij('kw_grond', '🟫 Grond (gebieden, kopeindes, lijnen)', overal('grond'))}
     ${rij('kw_vlag', '🚩 Vlaggen', overal('vlag'))}
     ${rij('kw_taken', '📋 Taken (de taak die je aantikt licht op)', overal('taken'))}
+    ${rij('kw_historie', '🕘 Historie (wat er de laatste 30 dagen is gefreesd, geschoffeld …)', overal('historie'))}
     ${rij('kwAlleTaken', '📋 Alle open taken tegelijk laten oplichten', !!weergave._alleTaken)}
     ${rij('kwNamen', '🏷️ Namen van velden', aan('_namen'))}
     ${rij('kwGewas', '🍓 Gewas-icoontjes onder de naam', aan('_gewasIcoon'))}
@@ -4826,7 +4855,7 @@ function renderKaart() {
     if (t.klaar || t.id === taakFocus || !perceel(t.perceel_id) || !zichtbaar(t.perceel_id).taken) return;
     const wie = S.profielen.find(u => u.id === t.toegewezen_aan);
     const kl = t.bezig_door ? '#ff9800' : '#ff00d4';
-    taakGebied(t).forEach(g => L.geoJSON(g, {style: {color: kl, weight: t.bezig_door ? 3 : 2, dashArray: t.bezig_door ? null : '4,6', fillColor: kl, fillOpacity: t.bezig_door ? .3 : .12}})
+    taakGebied(t).forEach(g => L.geoJSON(g, {style: {color: kl, weight: t.bezig_door ? 3 : 2, dashArray: t.bezig_door ? null : '4,6', fillColor: kl, fillOpacity: t.bezig_door ? .16 : .08}})
       .bindTooltip(`📋 ${esc(t.tekst)}${t.bezig_door ? '<br>' + bezigTekst(t) : wie ? ' · ' + esc(wie.naam) : ''}`, {sticky: true})
       .on('click', ev => { if (tekent()) return; L.DomEvent.stopPropagation(ev); if (tab === 'percelen') actief = t.perceel_id; focusTaak(t.id); })
       .addTo(focusLaag));
@@ -4834,7 +4863,7 @@ function renderKaart() {
   tekenVerplaatsingen(); try { tekenAfStukken(); } catch (e) { console.warn(e); }
   const ft = taakFocus && S.taken.find(x => x.id === taakFocus);
   if (ft && perceel(ft.perceel_id) && zichtbaar(ft.perceel_id).taken) taakGebied(ft).forEach(g => L.geoJSON(g, {interactive: false,
-    style: {color: '#ff00d4', weight: 3, dashArray: '8,5', fillColor: '#ff00d4', fillOpacity: .45}}).addTo(focusLaag));
+    style: {color: '#ff00d4', weight: 3, dashArray: '8,5', fillColor: '#ff00d4', fillOpacity: .18}}).addTo(focusLaag));
   tekenTractoren(); tekenVoertuigen(); tekenWaarnemingen();
   [focusLaag, tractorLaag, locatieLaag, pijlLaag].forEach(g => g.eachLayer(geenSnap));
   zetKaartSchaal();
@@ -4990,7 +5019,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v160';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v163';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5440,6 +5469,7 @@ function htmlDetail(p) {
     <button class="chip ${lagenVan(p.id).grond ? 'aan' : ''}" onclick="zetLaag('${p.id}','grond')">🟫 Grond</button>
     <button class="chip ${lagenVan(p.id).vlag ? 'aan' : ''}" onclick="zetLaag('${p.id}','vlag')">🚩 Vlaggen</button>
     <button class="chip ${lagenVan(p.id).taken ? 'aan' : ''}" onclick="zetLaag('${p.id}','taken')">📋 Taken</button>
+    <button class="chip ${lagenVan(p.id).historie ? 'aan' : ''}" onclick="zetLaag('${p.id}','historie')">🕘 Historie</button>
     ${p.type === 'pand' ? '' : `<button class="chip ${lagenVan(p.id).info ? 'aan' : ''}" onclick="zetLaag('${p.id}','info')">🏷️ Plantinfo</button>`}</div>`;
   let inhoud = '';
   if (perceelTab === 'info') inhoud = htmlInfo(p);
@@ -5746,7 +5776,7 @@ function taakHtml(t, metPerceel) {
 
 function nieuweTaakKnoppen(voor = '{}', perceelId) {
   if (!mag('taken_toevoegen')) return '';
-  const v = perceelId ? `{...${voor},perceel_id:'${perceelId}'}` : voor, vv = perceelId ? `{...${voor},naar_perceel:'${perceelId}'}` : voor;
+  const v = perceelId ? `{...${voor},perceel_id:'${perceelId}'}` : `{...${voor},kiesPerceel:1}`, vv = perceelId ? `{...${voor},naar_perceel:'${perceelId}'}` : voor;
   return `<div class="rij" style="margin:0 0 10px"><button class="knop" style="margin:0" onclick="taakFormulier(null,false,${v})">＋ Nieuwe taak</button>
     <button class="knop licht" style="margin:0" onclick="verplaatsFormulier(null,${vv})">🚚 Verplaatsen</button></div>`;
 }
