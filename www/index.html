@@ -5080,7 +5080,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v170';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v172';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20310,23 +20310,30 @@ function rooierSoort(t) {   // eerst wat er bij de taak staat (werk/machine), an
 function plantenrooierModel(kleur, tijd, plantKleur) {
   const v = [], x0 = -1.85, staal = '#8a8f93', pk = plantKleur || '#6aa84f';
   v.push(...kastje(x0 - .12, .45, -.5, x0, 1.15, .5, kleur, .03));                                        // bok
-  [-1, 1].forEach(s => v.push(...kastje(x0 - 2.5, .1, s * .78 - .04, x0 - .1, 1.35, s * .78 + .04, kleur, .02)));   // zijwanden
-  v.push(...kastje(x0 - .55, 0, -.75, x0 - .1, .05, .75, '#c9ced1'));                                    // rooimes
+  [-1, 1].forEach(s => { v.push(...kastje(x0 - 4.3, .55, s * .92 - .06, x0 - .1, .7, s * .92 + .06, kleur, .02));   // lange liggers
+    v.push(...kastje(x0 - 2.3, .3, s * .86 - .03, x0 - .2, 1.35, s * .86 + .03, kleur, .02)); });                         // zijwanden
+  v.push(...kastje(x0 - .55, 0, -.8, x0 - .1, .05, .8, '#c9ced1'));                                    // rooimes
   v.push(...draailichaam(x0 - .55, .22, 0, [[.16, -.72], [.16, .72]], '#6d7275', 14, -tijd * 6, {}, i => i % 2 ? '#5f6467' : '#7b8084'));   // rooirol
   // pennenband schuin omhoog naar achteren
-  const A = [x0 - .65, .3], Bp = [x0 - 2.25, 1.15];
+  const A = [x0 - .65, .3], Bp = [x0 - 3.6, 2.0];
   v.push(vl([[A[0], A[1], -.72], [Bp[0], Bp[1], -.72], [Bp[0], Bp[1], .72], [A[0], A[1], .72]], '#3b3b3b', {dubbel: true}));
+  [-1, 1].forEach(s => v.push(vl([[A[0], A[1], s * .78], [Bp[0], Bp[1], s * .78], [Bp[0], Bp[1] + .25, s * .78], [A[0], A[1] + .25, s * .78]], '#c62828', {dubbel: true})));   // rode zijkanten van de band
+  // platform achteraan met leuning en twee mensen die uitzoeken
+  v.push(...kastje(x0 - 3.7, .95, -1.05, x0 - 2.3, 1.0, 1.05, '#9aa0a4'));
+  [-1, 1].forEach(s => { v.push(...kastje(x0 - 3.7, 1.9, s * 1.05 - .02, x0 - 2.3, 1.94, s * 1.05 + .02, kleur)); [x0 - 2.33, x0 - 3.67].forEach(x => v.push(...kastje(x - .02, 1.0, s * 1.05 - .02, x + .02, 1.92, s * 1.05 + .02, kleur)));
+    const z = s * .55, x = x0 - 2.75, jas = s > 0 ? '#2e4a7d' : '#7b3f2b';
+    v.push(...kastje(x - .15, 1.0, z - .18, x + .15, 1.55, z + .18, jas, .05), ...kastje(x - .09, 1.55, z - .09, x + .09, 1.75, z + .09, '#e0b38c', .05)); });
   const lang = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
   for (let i = 0; i < 9; i++) { const f = ((tijd * .5 + i / 9) % 1), x = A[0] + (Bp[0] - A[0]) * f, y = A[1] + (Bp[1] - A[1]) * f + .03;
     v.push(...kastje(x - .015, y, -.7, x + .015, y + .05, .7, staal));                                    // pennen
     if (i % 2 === 0) [-.4, 0, .4].forEach(z => { v.push(...kastje(x - .05, y + .04, z - .05, x + .05, y + .1, z + .05, '#6d4c41', .02)); v.push(...kastje(x - .07, y + .1, z - .07, x + .07, y + .2, z + .07, pk, .04)); }); }
   // zijafvoerband dwars naar links (naar de wagen van de bijrijder)
-  const zy = 1.22, za = .2, zb = 3.2, xb = x0 - 2.45;
+  const zy = 1.35, za = .9, zb = 3.9, xb = x0 - 3.0;
   v.push(vl([[xb - .25, zy, za], [xb + .25, zy, za], [xb + .25, zy + .45, zb], [xb - .25, zy + .45, zb]], '#3b3b3b', {dubbel: true}));
   v.push(...kastje(xb - .28, zy - .05, za, xb - .24, zy + .55, zb, kleur), ...kastje(xb + .24, zy - .05, za, xb + .28, zy + .55, zb, kleur));
   for (let i = 0; i < 6; i++) { const f = ((tijd * .6 + i / 6) % 1), z = za + (zb - za) * f, y = zy + .45 * f + .03;
     v.push(...kastje(xb - .05, y, z - .05, xb + .05, y + .06, z + .05, '#6d4c41', .02), ...kastje(xb - .07, y + .06, z - .07, xb + .07, y + .16, z + .07, pk, .04)); }
-  [-1, 1].forEach(s => v.push(...wielCompleet(x0 - 1.6, .32, s * .95, .32, .18, -tijd * 3, '#cfcfcf', s, false)));   // steunwielen
+  [-1, 1].forEach(s => v.push(...wielCompleet(x0 - 2.9, .45, s * 1.12, .45, .3, -tijd * 2.2, '#cfcfcf', s, false)));   // grote wielen onder het platform
   return {vlakken: v, deeltjes: {soort: 'stof', x: x0 - .5}};
 }
 // Bomen- en struikenrooier: U-vormige rooischaar met trilkast; gerooide bomen blijven achter op de rij
@@ -20352,10 +20359,10 @@ function machineVlakken(t, tijd) {
   const pk = teeltVanTaak(t)?.kleur;
   const wt = soort === 'plantenrooier' ? plantenrooierModel(werktuigKleur(t.werktuig), tijd, pk) : soort === 'bomenrooier' ? bomenrooierModel(werktuigKleur(t.werktuig), tijd, pk) : werktuigModel2(soort, werktuigKleur(t.werktuig), tijd);
   const vlakken = [...trekkerModel2(kl, t, tijd), ...wt.vlakken], deeltjes = wt.deeltjes ? [wt.deeltjes] : [];
-  let achter = soort === 'kar' || soort === 'tank' ? 7.2 : soort === 'rooier' ? 6.5 : soort === 'ploeg' ? 5.6 : soort === 'bomenrooier' ? 7 : soort ? 4.2 : 1.9, zij = soort === 'spuit' ? 6.2 : 1.6, zijL = soort === 'plantenrooier' ? 3.3 : zij;
+  let achter = soort === 'kar' || soort === 'tank' ? 7.2 : soort === 'rooier' ? 6.5 : soort === 'ploeg' ? 5.6 : soort === 'bomenrooier' ? 7 : soort === 'plantenrooier' ? 5.2 : soort ? 4.2 : 1.9, zij = soort === 'spuit' ? 6.2 : 1.6, zijL = soort === 'plantenrooier' ? 3.3 : zij;
   if (metBijrijder(t)) {   // bijrijder rijdt links naast de rooier, iets naar achteren, onder de afvoerband
-    const dx = soort === 'plantenrooier' ? -.4 : -2.6, dz = 4.3, mee = v => ({...v, p: v.p.map(([x, y, z]) => [x + dx, y, z + dz])});
-    vlakken.push(...trekkerModel2(merkKleuren(t.trekker), t, tijd).map(mee), ...werktuigModel2('kar', '#9e9e9e', tijd).vlakken.map(mee));
+    const dx = soort === 'plantenrooier' ? -1.0 : -2.6, dz = 4.3, mee = v => ({...v, p: v.p.map(([x, y, z]) => [x + dx, y, z + dz])});
+    vlakken.push(...trekkerModel2(merkKleuren(t.trekker), t, tijd).map(mee), ...werktuigModel2(soort === 'plantenrooier' ? 'rooiwagen' : 'kar', soort === 'plantenrooier' ? '#2f8fb8' : '#9e9e9e', tijd).vlakken.map(mee));
     // afvoerband van de rooier naar de aanhanger, met rollende knollen/planten (de plantenrooier heeft zijn eigen zijband)
     if (soort === 'rooier') vlakken.push(...buis([-5.6, 2.3, .2], [-4.9, 2.9, 3.1], .09, werktuigKleur(t.werktuig), 8));
     if (soort === 'rooier') for (let i = 0; i < 6; i++) { const f = ((tijd * .8 + i / 6) % 1), x = -5.6 + f * .7, y = 2.38 + f * .6, z = .2 + f * 2.9;
@@ -20777,6 +20784,17 @@ function werktuigModel2(soort, kleur, tijd) {
   } else if (soort === 'maaier') {
     bok(); v.push(...kastje(x0 - 1.0, .1, -1.6, x0 - .1, .5, 1.6, kleur, .08));
     for (let i = 0; i < 6; i++) v.push(...kastje(x0 - 1.05, .05, -1.5 + i * .6, x0 - .05, .12, -1.2 + i * .6, '#444444'));
+  } else if (soort === 'rooiwagen') {   // platte rooiwagen met houten bakken: draaischamel voor, tandemas achter
+    const blauw = kleur || '#2f8fb8', hout = '#e2c48f', x1 = x0 - 1.3, x2 = x0 - 8.9;
+    v.push(...buis([x0, .55, 0], [x1 + .1, .55, 0], .05, blauw, 8));                                   // dissel
+    for (let i = 0; i < 6; i++) { const xa = x2 + i * (x1 - x2) / 6; v.push(...kastje(xa, .85, -1.2, xa + (x1 - x2) / 6, .98, 1.2, blauw, .01)); }   // laadvloer in stukken (tekent netter)
+    [-1, 1].forEach(s => v.push(...kastje(x2, .7, s * .55 - .07, x1, .85, s * .55 + .07, d, .01)));    // chassisbalken
+    [[x1 - .4], [x2 + 1.6], [x2 + .7]].forEach(([x]) => [-1, 1].forEach(s => v.push(...wielCompleet(x, .45, s * .95, .45, .28, -tijd * 3.4, '#cfcfcf', s, false))));
+    const n = 6, L0 = (x1 - x2 - .2) / n;
+    for (let i = 0; i < n; i++) [-1, 1].forEach(s => { const xa = x2 + .1 + i * L0, xb2 = xa + L0 - .06, za = s > 0 ? .03 : -1.15, zb = s > 0 ? 1.15 : -.03;
+      v.push(...kastje(xa, 1.0, za, xb2, 1.85, zb, hout, .02));                                       // bak
+      v.push(...kastje(xa, 1.12, za - .01, xb2, 1.2, zb + .01, tintHex(hout, .82)), ...kastje(xa, 1.62, za - .01, xb2, 1.7, zb + .01, tintHex(hout, .82)));   // latten
+      if (i < 4) v.push(...kastje(xa + .05, 1.8, za + .05, xb2 - .05, 1.9, zb - .05, '#6aa84f', .04)); });   // al gevuld
   } else if (soort === 'kar' || soort === 'tank') {
     v.push(...buis([x0, .6, 0], [x0 - 1.2, .85, 0], .06, d, 8));
     if (soort === 'tank') {
@@ -21395,26 +21413,38 @@ function maakM3D(T, mergeGeo) {
         }
         break;
       }
-      case 'plantenrooier': {   // aardbei-/aspergeplantenrooier: rooimes, rooirol, opvoerband en zijband naar de wagen ernaast
-        breedte = 1.6; lengte = 2.6; bok(g, km); aftakas(g, -.25, .7);
-        [-1, 1].forEach(s => voeg(g, rblok(2.4, 1.0, .05, .015), km, -1.4, .78, s * .78));
-        plankRicht(g, doos(.46, .03, 1.5), blank, [-.25, .02, 0], [-.6, .12, 0]);
-        const rol = draaiend(new T.Group()); rol.position.set(-.55, .24, 0); g.add(rol); voeg(rol, cil(.16, .16, 1.44, 16), st, 0, 0, 0, Math.PI / 2);
+      case 'plantenrooier': {   // aardbei-/aspergeplantenrooier: rooimes, rooirol, lange opvoerband naar achteren, platform met mensen, zijband naar de wagen
+        breedte = 2.0; lengte = 4.6; bok(g, km); aftakas(g, -.25, .7);
+        const rood = mat('lak', '#c62828');
+        // chassis: twee lange liggers en zijwanden
+        [-1, 1].forEach(s => { voeg(g, rblok(4.2, .16, .12, .03), km, -2.3, .62, s * .92); voeg(g, rblok(2.0, .9, .05, .015), km, -1.3, .9, s * .86); });
+        voeg(g, rblok(.25, .9, 1.9, .04), km, -.35, .95, 0);                                                    // voorbok
+        plankRicht(g, doos(.5, .03, 1.6), blank, [-.25, .02, 0], [-.65, .12, 0]);                               // rooimes
+        const rol = draaiend(new T.Group()); rol.position.set(-.6, .26, 0); g.add(rol); voeg(rol, cil(.17, .17, 1.6, 16), st, 0, 0, 0, Math.PI / 2);
         add(t => { rol.rotation.z = -t * 6; });
-        const A = [-.65, .3], Bp = [-2.25, 1.15], bnd = mat('band');
-        plankRicht(g, doos(Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), .03, 1.44), bnd, [A[0], A[1], 0], [Bp[0], Bp[1], 0]);
-        const zy = 1.22, xb = -2.45;
-        voeg(g, doos(.5, .03, 3.0), bnd, xb, zy + .22, -1.7, -.15, 0, 0);
-        [-1, 1].forEach(s => voeg(g, doos(.04, .16, 3.02), km, xb + s * .27, zy + .3, -1.7, -.15, 0, 0));
-        const nP = 16, pl = new T.InstancedMesh(puf(), mat('mat', opt.plant || '#5c9e3c'), nP), wortel = new T.InstancedMesh(puf(), mat('mat', '#6d4c41'), nP);
+        // lange opvoerband (rood) van het mes schuin omhoog naar achteren
+        const A = [-.75, .32], Bp = [-3.6, 2.05], bnd = mat('band');
+        plankRicht(g, doos(Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), .03, 1.5), bnd, [A[0], A[1], 0], [Bp[0], Bp[1], 0]);
+        [-1, 1].forEach(s => plankRicht(g, doos(Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), .22, .05), rood, [A[0], A[1] + .1, s * .78], [Bp[0], Bp[1] + .1, s * .78]));
+        [[-2.2, 1.2], [-3.3, 1.85]].forEach(([x, h]) => [-1, 1].forEach(s => voeg(g, rblok(.08, h, .08, .02), km, x, h / 2 + .55, s * .8)));   // poten van de band
+        // platform achteraan met leuning en twee mensen die uitzoeken
+        voeg(g, rblok(1.4, .06, 2.1, .02), mat('staal', '#9aa0a4'), -3.0, 1.0, 0);
+        [-1, 1].forEach(s => { voeg(g, rblok(1.4, .04, .04, .01), km, -3.0, 1.95, s * 1.05); [-2.35, -3.65].forEach(x => voeg(g, rblok(.04, .95, .04, .01), km, x, 1.5, s * 1.05)); });
+        mens(g, -2.75, 1.0, .55, '#2e4a7d', Math.PI / 2); mens(g, -2.75, 1.0, -.55, '#7b3f2b', -Math.PI / 2);
+        // zijband naar de wagen ernaast
+        const zy = 1.35, xb = -3.0, bnd2 = mat('band');
+        voeg(g, doos(.5, .03, 3.0), bnd2, xb, zy + .22, -2.4, -.12, 0, 0);
+        [-1, 1].forEach(s => voeg(g, doos(.04, .16, 3.02), rood, xb + s * .27, zy + .3, -2.4, -.12, 0, 0));
+        const nP = 18, pl = new T.InstancedMesh(puf(), mat('mat', opt.plant || '#5c9e3c'), nP), wortel = new T.InstancedMesh(puf(), mat('mat', '#6d4c41'), nP);
         [pl, wortel].forEach(m => { m.frustumCulled = false; m.castShadow = true; g.add(m); });
-        add(t => { for (let i = 0; i < nP; i++) { const f = (t * .45 + i / nP) % 1; let p;
-          if (i < 9) { const ff = (f + i / 9) % 1; p = [A[0] + (Bp[0] - A[0]) * ff, A[1] + (Bp[1] - A[1]) * ff + .06, ((i * 37) % 9 / 9 - .5) * 1.1]; }
-          else { const ff = (f + i / 7) % 1; p = [xb + ((i * 13) % 5 / 5 - .5) * .3, zy + .26 + .45 * ff, -.2 - 3.0 * ff]; }
-          zetVeel(pl, i, [p[0], p[1] + .1, p[2]], [i, i * 2, 0], [.09, .08, .09]); zetVeel(wortel, i, p, [0, 0, 0], [.06, .05, .06]); }
+        add(t => { for (let i = 0; i < nP; i++) { const f = (t * .4 + i / nP) % 1; let q;
+          if (i < 11) { const ff = (f + i / 11) % 1; q = [A[0] + (Bp[0] - A[0]) * ff, A[1] + (Bp[1] - A[1]) * ff + .06, ((i * 37) % 9 / 9 - .5) * 1.2]; }
+          else { const ff = (f + i / 7) % 1; q = [xb + ((i * 13) % 5 / 5 - .5) * .3, zy + .26 + .3 * ff, -.9 - 3.0 * ff]; }
+          zetVeel(pl, i, [q[0], q[1] + .1, q[2]], [i, i * 2, 0], [.09, .08, .09]); zetVeel(wortel, i, q, [0, 0, 0], [.06, .05, .06]); }
           pl.instanceMatrix.needsUpdate = wortel.instanceMatrix.needsUpdate = true; });
-        [-1, 1].forEach(s => { const w = wiel(.64, .18, '#cfcfcf', s, true); w.position.set(-1.6, .32, s * .98); g.add(w); add((t, a) => { w.userData.wiel.draai.rotation.z = -a / .32; }); });
-        add(stofWolk(g, -.6, 1.4, opt.grond, .45));
+        // grote wielen onder het platform
+        [-1, 1].forEach(s => { const w = wiel(.9, .32, '#cfcfcf', s, true); w.position.set(-2.9, .45, s * 1.12); g.add(w); add((t, a) => { w.userData.wiel.draai.rotation.z = -a / .45; }); });
+        add(stofWolk(g, -.65, 1.5, opt.grond, .45));
         break;
       }
       case 'bomenrooier': {   // U-vormige rooischaar met trilkast; gerooide bomen blijven achter op de rij
@@ -21464,6 +21494,25 @@ function maakM3D(T, mergeGeo) {
           add(t => val(t, 1.3));
         }
         add(stofWolk(g, -3.4, 1.8, opt.grond, .7));
+        break;
+      }
+      case 'rooiwagen': {   // platte rooiwagen (Maupu-achtig): dissel met draaischamel, tandemas achter, twee rijen houten bakken
+        getrokken = true; lengte = 8.6; breedte = 2.45;
+        const hout = mat('mat', '#e2c48f'), latK = mat('mat', '#c9a66f');
+        buis(g, [0, .5, 0], [-1.3, .55, 0], .06, km, 10);
+        voeg(g, rblok(7.6, .14, 2.4, .02), km, -4.72, 1.0, 0);                                          // laadvloer
+        [-1, 1].forEach(s => voeg(g, rblok(7.6, .2, .12, .02), zw, -4.72, .84, s * .55));
+        voeg(g, cil(.45, .45, .08, 20), zw, -1.6, .78, 0);                                               // draaischamel
+        const wielen = [];
+        [-1.6, -7.0, -7.95].forEach(x => [-1, 1].forEach(s => { const w = wiel(.9, .3, '#c8c8c8', s); w.position.set(x, .45, s * .95); g.add(w); wielen.push(w); }));
+        add((t, a) => wielen.forEach(w => { w.userData.wiel.draai.rotation.z = -a / .45; }));
+        const n = 6, L0 = 7.4 / n, bakken = [], latten = [], vul = [];
+        for (let i = 0; i < n; i++) [-1, 1].forEach(s => { const x = -1.02 - L0 / 2 - i * L0, z = s * .59;
+          bakken.push({p: [x, 1.5, z]}); [1.2, 1.75].forEach(y => latten.push({p: [x, y, z]}));
+          if (i < 4) vul.push({p: [x, 1.92, z], s: [1, 1, 1]}); });
+        veel(g, rblok(L0 - .08, .85, 1.12, .02), hout, bakken); veel(g, doos(L0 - .06, .07, 1.14), latK, latten);
+        if (vul.length) veel(g, rblok(L0 - .2, .1, 1.0, .04), mat('mat', opt.lading || '#5c9e3c'), vul);
+        [-1, 1].forEach(s => voeg(g, rblok(.05, .14, .14, .02), mat('licht', '#d50000'), -8.55, .9, s * 1.05));
         break;
       }
       case 'kar': {   // tandemkipper, eventueel geladen
@@ -21556,11 +21605,11 @@ function maakM3D(T, mergeGeo) {
     }
     schaduwVlak(combo, tr.voor, achterste, breed);
     // waar de laadbak van een bijrijder moet rijden (t.o.v. de achteras van deze trekker)
-    const bijPlek = soort === 'rooier' ? {x: tr.koppel - .15 - 6.0, z: -4.6} : soort === 'plantenrooier' ? {x: tr.koppel - 2.45, z: -3.2} : {x: tr.koppel - 3.5, z: -((wt?.breedte || 2) / 2 + 2.4)};
+    const bijPlek = soort === 'rooier' ? {x: tr.koppel - .15 - 6.0, z: -4.6} : soort === 'plantenrooier' ? {x: tr.koppel - 3.0, z: -3.9} : {x: tr.koppel - 3.5, z: -((wt?.breedte || 2) / 2 + 2.4)};
     let bij = null, bijTr = null, bijKar = null;
     if (bijr) {
       bij = new T.Group(); bijTr = trekker(t.trekker || ''); bij.add(bijTr.groep);
-      bijKar = werktuig('kar', '#a3a5a1', {lading: soort === 'plantenrooier' ? pk : soort === 'bomenrooier' ? '#795548' : '#d2b07a'}); bijKar.groep.position.x = bijTr.koppel - .15; bij.add(bijKar.groep);
+      bijKar = soort === 'plantenrooier' ? werktuig('rooiwagen', '#2f8fb8', {lading: pk}) : werktuig('kar', '#a3a5a1', {lading: soort === 'bomenrooier' ? '#795548' : '#d2b07a'}); bijKar.groep.position.x = bijTr.koppel - .15; bij.add(bijKar.groep);
       schaduwVlak(bij, bijTr.voor, bijTr.koppel - 8, 2.6);
       const karMidden = bijKar.groep.position.x - 4.72;   // midden van de laadbak t.o.v. de bijrijder
       bij.position.set(bijPlek.x - karMidden, 0, bijPlek.z);   // laadbak onder de elevator / zijband
