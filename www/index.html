@@ -5094,7 +5094,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v185';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v186';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11429,7 +11429,7 @@ function tmRender() {
   const kop = `<div class="tmKop"><div><div class="tmPerceel">${p ? esc(p.naam) : TM.pos ? 'Niet op een perceel' : '📡 GPS zoeken…'}</div>
       <div class="tmGps">${(() => { const tid = mijnProfiel()?.trekker_id, tr = S.tractoren.find(t => t.id === (rijdt || tid));
         const kastje = isApparaat() && mijnKastje();
-        if (kastje) return `🛰️ Positie van het trekkerkastje (${esc(kastjeGpsTekst(kastje))})${aangekoppeldTekst(kastje) ? ` · ⚙️ ${esc(aangekoppeldTekst(kastje))}` : ''}`;
+        if (kastje) return `🛰️ Positie van het trekkerkastje (${esc(kastjeGpsTekst(kastje))})${aangekoppeldTekst(kastje) ? ` · ⚙️ ${esc(aangekoppeldTekst(kastje))}` : ''}${hefTekst(kastje) ? ` · ${esc(hefTekst(kastje))}` : ''}`;
         return rijdt ? `📡 Op de kaart als <b>${esc(tr?.naam || 'trekker')}</b>${aangekoppeldTekst(tr) ? ` · ⚙️ ${esc(aangekoppeldTekst(tr))}` : ''}` : isApparaat() ? (tid ? '📡 Locatie wordt niet gedeeld (tablet niet aan de stroom?)' : '⚠️ Deze tablet is nog niet aan een trekker gekoppeld') : ''; })()}</div>
       <div class="tmSpoor">${sp ? `Spoor <b>${sp.spoor}</b>${sp.vak ? ` · vak ${sp.vak}` : ''}${sp.zoneNaam ? ` · ${esc(sp.zoneNaam)}` : ''}` : p ? 'naast de sporen' : ''}${TM.pos?.properties?.acc ? ` <small>(±${Math.round(TM.pos.properties.acc)} m)</small>` : ''}</div></div>
     <div class="tmRechts">${isApparaat() ? `<span class="tmTabletNaam" title="Op deze tablet ingelogd als">🚜 ${esc(tabletNaam())}</span>` : ''}${TM.chauffeur ? `<button class="tmWie" onclick="tmAfmelden()" title="Iemand anders rijdt">👤 ${esc(TM.chauffeur.naam)}</button>` : ''}<span id="tmKlok">${new Date().toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}</span><button class="tmX" onclick="tmUitloggen()" title="Uitloggen (wachtwoord nodig)">🔒</button>${isApparaat() ? '' : '<button class="tmX" onclick="trekkerModus(false)">✕</button>'}</div></div>`;
@@ -11621,6 +11621,88 @@ async function bakenAntwoord(ja, vanzelf) {
   setTimeout(bakenControle, 300);
 }
 setInterval(bakenControle, 2000);
+/* ============ AUTOMATISCH ROOIEN (trekkerkastje): hef omlaag + aftakas aan = bezig met een rij ============
+   Hef onder 50 % én de aftakas draait: de rij waar de trekker op dat moment in rijdt komt op "bezig".
+   Gaat de hef weer boven 50 %, dan vraagt hij of de rij uitgerooid is: helemaal, een deel (de gereden meters) of nog niet.
+   Gaat de hef in dezelfde rij weer omlaag voordat je antwoordt (even omhoog voor een obstakel), dan verdwijnt de vraag vanzelf. */
+const HEF_WERK = 50, PTO_AAN = 100;
+const HR = {werk: false, sinds: 0, key: null, taakId: null, m: 0, vorige: null, begin: null, vraag: null, gemeld: 0, stamp: ''};
+const hefMeters = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[1] - a[1]) * r / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin((b[0] - a[0]) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
+const hefKoers = (a, b) => { const r = Math.PI / 180, dl = (b[0] - a[0]) * r, y = Math.sin(dl) * Math.cos(b[1] * r), x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos(dl); return (Math.atan2(y, x) / r + 360) % 360; };
+function hefRooiTaak() { const t = mijnBezig(); try { return t && t.perceel_id && !isRolTaak(t) && (isRooiTaak(t) || haaltPlantenWeg(t)) ? t : null; } catch { return null; } }
+const hefTrekker = () => mijnKastje() || (kastjeActief(tmTrekker()) ? tmTrekker() : null);
+function hefTekst(tr) {
+  if (!tr || tr.hef == null) return '';
+  const werk = +tr.hef < HEF_WERK && +tr.aftakas >= PTO_AAN;
+  return `hef ${Math.round(tr.hef)} %${tr.aftakas != null ? ` · aftakas ${Math.round(tr.aftakas)} tpm` : ''}${werk ? ' · ⛏️ aan het werk' : ''}`;
+}
+function hefControle() {
+  if (!TM.aan) return;
+  const tr = hefTrekker(); if (!tr || tr.hef == null || tr.lat == null) return;
+  const stamp = `${tr.bijgewerkt}|${tr.hef}|${tr.aftakas}|${tr.lat}|${tr.lng}`; if (stamp === HR.stamp) return; HR.stamp = stamp;   // alleen bij nieuwe gegevens van het kastje
+  const pos = [+tr.lng, +tr.lat], omlaag = +tr.hef < HEF_WERK, pto = +tr.aftakas >= PTO_AAN;
+  if (!HR.werk) { if (omlaag && pto) hefStart(pos); return; }
+  const t = S.taken.find(x => x.id === HR.taakId);
+  if (!t || t.klaar || t.bezig_door !== naamMe()) { HR.werk = false; return; }   // taak gestopt of gewisseld
+  if (HR.vorige) { const d = hefMeters(HR.vorige, pos); if (d < 60) HR.m += d; } HR.vorige = pos;   // (grote sprong = GPS-fout, niet meetellen)
+  if (!HR.key) hefRij(t, pos);   // op de kopakker omlaag gegaan: de rij pas vastleggen zodra hij er echt in rijdt
+  if (!omlaag) hefEind(t, pos);  // aftakas even uit met de hef nog omlaag = gewoon pauze, geen einde
+}
+function hefStart(pos) {
+  const t = hefRooiTaak();
+  if (!t) { if (Date.now() - HR.gemeld > 300e3) { HR.gemeld = Date.now(); toast('⛏️ Hef omlaag en aftakas aan, maar je bent niet met een rooitaak bezig. Start de rooitaak, dan houdt de tablet de rijen vanzelf bij.'); } return; }
+  const verder = HR.vraag && HR.vraag.taakId === t.id ? HR.vraag : null;
+  Object.assign(HR, {werk: true, sinds: Date.now(), taakId: t.id, key: null, m: 0, vorige: pos, begin: pos});
+  hefRij(t, pos, verder);
+}
+async function hefRij(t, pos, verder) {
+  const sp = spoorOpPunt(t.perceel_id, puntGeo(pos)); if (!sp) return;
+  const key = `${sp.zone}:${sp.spoor}`, k = taakSporen(t).find(x => x.key === key);
+  if (!k || (t.voortgang?.sporen || []).includes(key)) return;
+  HR.key = key;
+  if (HR.vraag && HR.vraag.key === key && HR.vraag.taakId === t.id) {   // in dezelfde rij weer omlaag: hij was alleen even omhoog
+    HR.m = HR.vraag.m; HR.begin = HR.vraag.begin; hefVraagWeg(); toast(`⛏️ Hef weer omlaag in rij ${k.nr}: verder met rooien`); return; }
+  if (t.voortgang?.bezig === key) return;
+  t.voortgang = {...(t.voortgang || {}), bezig: key};
+  const {error} = await sb.from('taken').update({voortgang: t.voortgang}).eq('id', t.id); if (error) toast(foutTekst(error), 1);
+  const p = perceel(t.perceel_id), pp = p ? partijenOpRij(p, sp.zone, k.nr) : [];
+  toast(`🟡 Hef omlaag + aftakas aan: bezig met rij ${k.nr}${pp.length ? ' · ' + pp.map(partijTekst).join(', ') : ''}`);
+  tmTaakTeken.sleutel = ''; tmRender();
+}
+function hefEind(t, pos) {
+  HR.werk = false;
+  if (!HR.key) return;
+  if (Date.now() - HR.sinds < 15000 && HR.m < 10) return;   // heel kort omlaag geweest: niks vragen
+  const p = perceel(t.perceel_id), zid = HR.key.slice(0, HR.key.lastIndexOf(':')), z = p && zoneVan(p.id, zid), r = +(z?.richting ?? p?.richting) || 0;
+  const verschil = Math.abs(((hefKoers(HR.begin, pos) - r) % 360 + 540) % 360 - 180);   // 0 = met de rijrichting mee
+  HR.vraag = {taakId: t.id, key: HR.key, m: Math.round(HR.m), kant: verschil < 90 ? 'a' : 'b', begin: HR.begin};
+  hefVraagToon();
+}
+function hefVraagWeg() { HR.vraag = null; document.getElementById('hefVraag')?.remove(); }
+function hefVraagToon() {
+  const v = HR.vraag, t = v && S.taken.find(x => x.id === v.taakId), k = t && taakSporen(t).find(x => x.key === v.key); if (!k) { hefVraagWeg(); return; }
+  const oud = n0(t.voortgang?.deels?.[v.key]), deelKan = v.m >= 5 && (!k.m || oud + v.m < k.m - 2);
+  let el = document.getElementById('hefVraag'); if (!el) { el = document.createElement('div'); el.id = 'hefVraag'; document.body.appendChild(el); }
+  el.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px';
+  const kn = 'font-size:23px;padding:18px;border-radius:12px;border:0;color:#fff;font-weight:800;width:100%';
+  el.innerHTML = `<div style="background:#1e2a1e;color:#fff;border-radius:18px;padding:24px;max-width:560px;width:100%;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.5)">
+    <div style="font-size:46px">⛏️</div>
+    <div style="font-size:27px;font-weight:800;margin:6px 0">Is rij ${k.nr} uitgerooid?</div>
+    <div style="font-size:17px;opacity:.85;margin-bottom:14px">De hef ging omhoog. Met de hef omlaag ± <b>${v.m} m</b> gereden${k.m ? ` (de rij is ${k.m} m${oud ? `, al ${Math.round(oud)} m af` : ''})` : ''}.</div>
+    <div style="display:grid;gap:10px">
+      <button onclick="hefAntwoord('ja')" style="${kn};background:#2e7d32;min-height:80px;font-size:26px">✔ Ja, rij ${k.nr} is helemaal uitgerooid</button>
+      ${deelKan ? `<button onclick="hefAntwoord('deel')" style="${kn};background:#f9a825;color:#222">📏 Nee, ± ${v.m} m gerooid (rest staat er nog)</button>` : ''}
+      <button onclick="hefAntwoord('nee')" style="${kn};background:#546e7a">✖ Nee, alleen even omhoog</button></div></div>`;
+}
+async function hefAntwoord(a) {
+  const v = HR.vraag; hefVraagWeg(); if (!v) return;
+  const t = S.taken.find(x => x.id === v.taakId); if (!t) return;
+  if (a === 'ja') await tmSporenKlaar(t.id, [v.key]);
+  else if (a === 'deel') await tmRijDeel(t.id, v.key, n0(t.voortgang?.deels?.[v.key]) + v.m, v.kant);
+  else toast('Oké, de rij blijft op bezig staan');
+  if (HR.key === v.key && !HR.werk) HR.key = null;
+}
+setInterval(hefControle, 2000);
 async function tmVlag() {
   if (!TM.pid || !TM.pos) { toast(TM.pos ? 'Je staat niet op een perceel' : 'Nog geen GPS-plek', 1); return; }
   actief = TM.pid; await nieuweMarkering('vlag', JSON.parse(JSON.stringify(TM.pos))); tmRender();
