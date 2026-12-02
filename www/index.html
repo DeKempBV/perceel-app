@@ -5114,7 +5114,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v204';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v206';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7083,6 +7083,14 @@ function achterasPlek(tr, p) {
   const k = (p[2] || 0) * Math.PI / 180, de = -v * Math.sin(k) - z * Math.cos(k), dn = -v * Math.cos(k) + z * Math.sin(k);
   return [p[0] + dn / 111320, p[1] + de / (111320 * Math.cos(p[0] * Math.PI / 180))];
 }
+const trPerceelCache = {};
+function perceelVanTrekker(id, p) {
+  const c = trPerceelCache[id], nu = Date.now();
+  if (c && nu - c.t < 2000) return c.p;
+  let pc = null; try { pc = p ? perceelOpPunt(puntGeo([p[1], p[0]])) : null; } catch {}
+  trPerceelCache[id] = {t: nu, p: pc}; return pc;
+}
+let kaartBeweegt = false, kaartBeweegtAan = false;   // tijdens schuiven/zoomen geen kleine updates doen (scheelt haperen)
 const hoekMix = (a, b, f) => a == null ? b : b == null ? a : (a + ((((b - a) % 360) + 540) % 360 - 180) * f + 360) % 360;
 const hoekVerschil = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
 function animStand(id, nu = Date.now()) {
@@ -7103,17 +7111,19 @@ function animStand(id, nu = Date.now()) {
 }
 setInterval(() => {
   if (document.hidden) return; const nu = Date.now();
+  if (map && !kaartBeweegtAan) { kaartBeweegtAan = true; map.on('movestart zoomstart', () => { kaartBeweegt = true; }); map.on('moveend zoomend', () => { kaartBeweegt = false; }); }
   for (const id in TA) {
     const a = TA[id]; if (!a.bij || nu - a.bij > 600e3) continue;
-    const p = animStand(id, nu); if (!p) continue;
+    const vorig = a.pos, p = animStand(id, nu); if (!p) continue;
+    const bewoog = !vorig || vorig[0] !== p[0] || vorig[1] !== p[1] || Math.abs(vorig[2] - p[2]) > .5;
     const mk = trMarkers[id], t = S.tractoren.find(x => x.id === id);
-    if (mk && tractorLaag?.hasLayer(mk) && !mk._sleep && t) {
+    if (mk && tractorLaag?.hasLayer(mk) && !mk._sleep && t && !(kaartBeweegt && volgId !== id) && (bewoog || mk._live3d !== !!V2.live3d?.has(id))) {
       mk.setLatLng(achterasPlek(t, p));
       const in3d = !!V2.live3d?.has(id);
       if (in3d !== mk._live3d) { mk._live3d = in3d; mk.setIcon(in3d ? trLeegIcoon() : tractorIcoon({...t, richting: p[2]})); mk._kop = p[2]; }
       else if (!in3d && hoekVerschil(p[2], mk._kop ?? p[2]) > 6) { mk.setIcon(tractorIcoon({...t, richting: p[2]})); mk._kop = p[2]; }
     }
-    if (volgId === id && map && !routeTerug) map.panTo([p[0], p[1]], {animate: false});
+    if (volgId === id && map && !routeTerug && bewoog) map.panTo([p[0], p[1]], {animate: false});
     // trekkertablet: de blauwe stip loopt precies met het trekkertje mee
     if (TM.aan && isApparaat() && t && id === mijnProfiel()?.trekker_id && kastjeActief(t) && !nepTrekker()) {
       TM.pos = {type: 'Feature', properties: {acc: t.nauwkeurigheid ?? 2}, geometry: {type: 'Point', coordinates: [p[1], p[0]]}};
@@ -22396,8 +22406,9 @@ function baanPunt(b, x) {
 function vlootTaken() {
   if (!overal('taken')) return [];
   // alleen de taak die je aanklikt rijdt als 3D-trekkertje; een echte trekker die het werk doet staat er via GPS al
-  const echtOp = new Set(S.tractoren.filter(x => isEchtLive(x) && x.lat != null).map(x => { const ap = TA[x.id]?.pos; return perceelOpPunt(puntGeo(ap ? [ap[1], ap[0]] : [+x.lng, +x.lat]))?.id; }).filter(Boolean));
-  return S.taken.filter(t => !echtOp.has(t.perceel_id) && (t.id === taakFocus || (t.bezig_door && !(t.trekker && S.tractoren.some(x => isLive(x) && normTekst(x.naam) === normTekst(t.trekker))))) && !t.klaar && !isVerplaats(t) && perceel(t.perceel_id) && zichtbaar(t.perceel_id)?.taken && (t.trekker || t.werktuig || werktuigSoort(t)))
+  const echtOp = new Set(S.tractoren.filter(x => isEchtLive(x) && x.lat != null).map(x => perceelVanTrekker(x.id, TA[x.id]?.pos || [+x.lat, +x.lng, 0])?.id).filter(Boolean));
+  // alleen de taak die je zelf aanklikt rijdt als nagespeeld trekkertje (niet meer elke taak waar iemand mee bezig is)
+  return S.taken.filter(t => t.id === taakFocus && !echtOp.has(t.perceel_id) && !t.klaar && !isVerplaats(t) && perceel(t.perceel_id) && zichtbaar(t.perceel_id)?.taken && (t.trekker || t.werktuig || werktuigSoort(t)))
     .sort((a, b) => (b.id === taakFocus) - (a.id === taakFocus) || (!!b.bezig_door) - (!!a.bezig_door)).slice(0, 14);
 }
 // echte trekkers met hun machine als 3D-combinatie. Rijdt er een trekker met een kar (of zonder machine) vlak naast een rooier
@@ -22415,7 +22426,7 @@ function liveCombis() {
     const r = l.find(r => r !== k && !r.bij && rooier(r) && hefMeters([r.p[1], r.p[0]], [k.p[1], k.p[0]]) < 16 && hoekVerschil(r.p[2], k.p[2]) < 40 && (+r.tr.snelheid > .5 || isWerk(r.tr)));
     if (r) { r.bij = k; k.volgt = r; }
   }
-  return l.filter(x => !x.volgt && x.wnaam).map(x => { const pc = perceelOpPunt(puntGeo([x.p[1], x.p[0]]));
+  return l.filter(x => !x.volgt && x.wnaam).map(x => { const pc = perceelVanTrekker(x.tr.id, x.p);
     return {id: 'live:' + x.tr.id, trId: x.tr.id, bijId: x.bij?.tr.id, p: x.p, werk: isWerk(x.tr), bijTrekker: x.bij?.tr.naam,
       t: {id: 'live:' + x.tr.id, trekker: x.tr.naam, werktuig: x.wnaam, tekst: rooier(x) ? 'Rooien ' + x.wnaam : x.wnaam, omschrijving: x.bij ? 'met bijrijder' : '', perceel_id: pc?.id || null}}; });
 }
@@ -22480,7 +22491,7 @@ function startVloot2d() {
   map.on('zoomstart', () => { if (V2.cv) V2.cv.style.opacity = 0; });
   map.on('zoomend', () => { if (V2.cv) V2.cv.style.opacity = 1; });
   if ('WebGLRenderingContext' in window && !lichtModus) laadM3D().then(M => { V2.M = M; }).catch(() => { V2.fout = true; }); else V2.fout = true;
-  const lus = nu => { V2.raf = requestAnimationFrame(lus); if (nu - V2.laatst < (V2.M ? 33 : 66)) return; V2.laatst = nu; try { tekenVloot2d(nu); } catch (e) { console.warn(e); V2.fout = true; V2.M = null; } };
+  const lus = nu => { V2.raf = requestAnimationFrame(lus); if (nu - V2.laatst < (V2.M ? (V2.rustig ? 250 : 40) : 66)) return; V2.laatst = nu; try { tekenVloot2d(nu); } catch (e) { console.warn(e); V2.fout = true; V2.M = null; } };
   V2.raf = requestAnimationFrame(lus);
 }
 function vloot2dCanvas(soort) {
@@ -22551,6 +22562,8 @@ function tekenVloot2d(nu) {
       it.m.combo.visible = zicht; if (it.m.aan) it.m.aan.visible = zicht;
     }
     V2.live3d = in3d;
+    // alleen echte trekkers die stilstaan en niet werken (en geen nagespeelde taken): 4x per seconde is genoeg
+    V2.rustig = !lijst.length && live.every(c => !c.werk && !(+S.tractoren.find(x => x.id === c.trId)?.snelheid > .5)) && !kaartBeweegt;
     V2.items.forEach((it, id) => { if (!zien.has(id)) { V2.M.opruimen(it.m.combo); if (it.m.aan) V2.M.opruimen(it.m.aan); V2.items.delete(id); } });
     V2.r.render(V2.sc, V2.cam);
   } else {
