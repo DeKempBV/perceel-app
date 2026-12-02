@@ -5094,7 +5094,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v187';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v188';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6842,14 +6842,14 @@ function tekenTractoren() {
   if (!tekenTractoren.zoom && map) { tekenTractoren.zoom = true; map.on('zoomend', () => tekenTractoren()); }
   tractorLaag.clearLayers();
   if (weergave._tractoren === false || !ziet('tractoren_volgen')) return;
-  if (volgId && routes[volgId]?.length > 1)
-    L.polyline(routes[volgId], {color: '#ff6d00', weight: 4, opacity: .85, interactive: false}).addTo(tractorLaag);
+  if (volgId && routes[volgId]?.length > 1) routeTekenen(routes[volgId], tractorLaag);
+  if (routeTerug?.pts?.length > 1) routeTekenen(routeTerug.pts, tractorLaag);
   S.tractoren.forEach(t => {
     if (t.lat == null || t.lng == null) return;
     const info = `<b>${esc(t.naam)}</b>${aangekoppeldTekst(t) ? `<br><small>⚙️ ${esc(aangekoppeldTekst(t))}</small>` : ''}<br>${isLive(t) ? `🟢 live${t.snelheid != null ? ' · ' + Math.round(t.snelheid) + ' km/u' : ''}` : '⚪ ' + geleden(t.bijgewerkt)}${t.bestuurder && isLive(t) ? '<br>👤 ' + esc(t.bestuurder) : ''}`;
     const beh = mag('tractoren_beheren'), sleep = beh && trSlepen && !isEchtLive(t);
     const mk = L.marker([t.lat, t.lng], {icon: tractorIcoon(t), zIndexOffset: 1000, draggable: sleep, autoPan: true})
-      .bindPopup(info + `${t.nep_live && beh ? '<br><small>🎭 nep-live (door een beheerder aangezet)</small>' : ''}<div class="rij" style="margin-top:8px;flex-wrap:wrap">${t.kastje_gezien ? `<button class="knop klein" onclick="map.closePopup();trekkerGegevens('${t.id}')">📊 Live gegevens</button>` : ''}<button class="knop klein" onclick="volgTractor('${t.id}')">${volgId === t.id ? 'Stop volgen' : 'Volgen'}</button>
+      .bindPopup(info + `${t.nep_live && beh ? '<br><small>🎭 nep-live (door een beheerder aangezet)</small>' : ''}<div class="rij" style="margin-top:8px;flex-wrap:wrap">${t.kastje_gezien ? `<button class="knop klein" onclick="map.closePopup();trekkerGegevens('${t.id}')">📊 Live gegevens</button>` : ''}<button class="knop klein" onclick="volgTractor('${t.id}')">${volgId === t.id ? 'Stop volgen' : 'Volgen'}</button><button class="knop klein licht" onclick="routeTerugKies('${t.id}')">🕘 Route</button>
         ${beh ? `<button class="knop klein licht" onclick="nepLive('${t.id}')">${t.nep_live ? '🎭 Nep-live uit' : '🎭 Nep-live aan'}</button>${isEchtLive(t) ? '<small class="hint">Echte live locatie: niet te verslepen</small>' : `<button class="knop klein licht" onclick="map.closePopup();zetTrSlepen(${!trSlepen})">${trSlepen ? '✋ Klaar met slepen' : '✋ Verslepen'}</button>`}` : ''}</div>`)
       .addTo(tractorLaag);
     if (sleep) mk.bindTooltip(esc(t.naam) + ' ✋', {permanent: true, direction: 'bottom', offset: [0, 18], className: 'tractor-label'});   // naam alleen bij verslepen; anders pas bij aantikken
@@ -6941,8 +6941,57 @@ function tractorBewogen(t) {
     const oud = S.tractoren.find(x => x.id === t.id); const tr = oud ? Object.assign(oud, t) : t;
     if (kastjeActief(tr)) { if (rijdt === t.id || TM.watch != null) apparaatGpsPas?.(); else kastjeNaarTablet(tr); }
   }
-  if (routes[t.id]) { const r = routes[t.id], l = r[r.length - 1]; if (!l || l[0] !== t.lat || l[1] !== t.lng) r.push([t.lat, t.lng]); }
+  if (routes[t.id]) { const r = routes[t.id], l = r[r.length - 1]; if (!l || l[0] !== t.lat || l[1] !== t.lng) r.push([t.lat, t.lng, t.hef != null && +t.hef < HEF_WERK && +t.aftakas >= PTO_AAN ? 1 : 0]); }
   if (volgId === t.id && map) map.panTo([t.lat, t.lng], {animate: true});
+}
+// ---- de gereden route: staat in de database (elk punt van het kastje of de telefoon), dus altijd terug te kijken ----
+// punten: [lat, lng, werk (1 = hef omlaag + aftakas aan), tijd]
+async function routeLaden(id, van, tot) {
+  const {data, error} = await sb.rpc('trekker_route', {p_tractor: id, p_van: van.toISOString(), p_tot: tot.toISOString()});
+  if (!error && Array.isArray(data)) return data;
+  // zonder de functie (SQL nog niet gedraaid): in stukken van 1000 punten ophalen (meer geeft Supabase niet in één keer)
+  const uit = [];
+  for (let i = 0; i < 60; i++) {
+    const {data: d} = await sb.from('tractor_posities').select('lat,lng,hef,aftakas').eq('tractor_id', id).gte('tijd', van.toISOString()).lt('tijd', tot.toISOString()).order('tijd').range(i * 1000, i * 1000 + 999);
+    if (!d?.length) break; uit.push(...d.map(x => [x.lat, x.lng, x.hef != null && +x.hef < HEF_WERK && +x.aftakas >= PTO_AAN ? 1 : 0])); if (d.length < 1000) break;
+  }
+  return uit;
+}
+// dik oranje = hef omlaag en aftakas aan (aan het werk), dun = rijden met de hef omhoog. Grote sprong (geen ontvangst) = geen lijn
+function routeTekenen(pts, laag) {
+  const metWerk = pts.some(x => x[2]); let stuk = [], w = null;
+  const weg = () => { if (stuk.length > 1) L.polyline(stuk, metWerk ? (w ? {color: '#ff6d00', weight: 6, opacity: .95, interactive: false} : {color: '#ffab40', weight: 3, opacity: .75, interactive: false}) : {color: '#ff6d00', weight: 4, opacity: .85, interactive: false}).addTo(laag); };
+  for (let i = 0; i < pts.length; i++) {
+    const x = pts[i], v = pts[i - 1], ww = metWerk ? !!x[2] : null;
+    if (v && hefMeters([v[1], v[0]], [x[1], x[0]]) > 150) { weg(); stuk = []; }
+    else if (ww !== w && stuk.length) { stuk.push([x[0], x[1]]); weg(); stuk = [[x[0], x[1]]]; w = ww; continue; }
+    w = ww; stuk.push([x[0], x[1]]);
+  }
+  weg();
+}
+let routeTerug = null;
+async function routeTerugKies(id) {
+  map?.closePopup();
+  const t = S.tractoren.find(x => x.id === id), w = await formulier(`🕘 Route van ${t?.naam || 'de trekker'} terugkijken`, [
+    {k: 'dag', label: 'Dag', type: 'date', waarde: routeTerug?.id === id ? routeTerug.dag : dKey(new Date())},
+    {k: 'van', label: 'Van', type: 'time', waarde: '00:00'}, {k: 'tot', label: 'Tot', type: 'time', waarde: '23:59'},
+    {type: 'uitleg', waarde: 'Dik oranje = hef omlaag en aftakas aan (aan het werk), dun = rijden met de hef omhoog. Routes blijven 30 dagen bewaard.'}], '🕘 Laten zien');
+  if (!w?.dag) return;
+  routeTerugToon(id, w.dag, w.van || '00:00', w.tot || '23:59');
+}
+async function routeTerugToon(id, dag, van = '00:00', tot = '23:59') {
+  const t = S.tractoren.find(x => x.id === id), a = new Date(`${dag}T${van}:00`), b = new Date(`${dag}T${tot}:59`);
+  toast('Route laden…');
+  const pts = await routeLaden(id, a, b);
+  routeTerug = {id, dag, pts};
+  if (zetTab && tab !== 'percelen' && tab !== 'tractoren') zetTab('percelen');
+  if (weergave._tractoren === false) { weergave._tractoren = true; bewaarWeergave(); }
+  tekenTractoren();
+  let km = 0, kmW = 0; for (let i = 1; i < pts.length; i++) { const d = hefMeters([pts[i - 1][1], pts[i - 1][0]], [pts[i][1], pts[i][0]]); if (d < 150) { km += d; if (pts[i][2]) kmW += d; } }
+  if (pts.length > 1 && map) map.fitBounds(L.latLngBounds(pts.map(x => [x[0], x[1]])), {padding: [40, 40]});
+  const dagNaar = n => { const d = new Date(dag + 'T12:00'); d.setDate(d.getDate() + n); return dKey(d); };
+  banner(`🕘 <b>${esc(t?.naam || 'Trekker')}</b> · ${datumKort(dag + 'T12:00')}${van !== '00:00' || tot !== '23:59' ? ` ${van}–${tot}` : ''}: ${pts.length > 1 ? `${getal(Math.round(km / 100) / 10, 1)} km gereden${kmW ? `, waarvan <b>${getal(Math.round(kmW / 100) / 10, 1)} km aan het werk</b> (dik oranje)` : ''}` : 'geen route op deze dag'}`,
+    [['◀ Dag eerder', () => routeTerugToon(id, dagNaar(-1))], ['Dag later ▶', () => routeTerugToon(id, dagNaar(1))], ['✕ Sluiten', () => { routeTerug = null; banner(); tekenTractoren(); }]]);
 }
 async function volgTractor(id) {
   map?.closePopup();
@@ -6950,8 +6999,7 @@ async function volgTractor(id) {
   volgId = id; const t = S.tractoren.find(x => x.id === id);
   if (weergave._tractoren === false) { weergave._tractoren = true; bewaarWeergave(); }
   const vandaagStart = new Date(); vandaagStart.setHours(0, 0, 0, 0);
-  const {data} = await sb.from('tractor_posities').select('lat,lng').eq('tractor_id', id).gte('tijd', vandaagStart.toISOString()).order('tijd').limit(20000);
-  routes[id] = (data || []).map(x => [x.lat, x.lng]);
+  routes[id] = await routeLaden(id, vandaagStart, new Date(vandaagStart.getTime() + 864e5));
   if (t?.lat != null) map.setView([t.lat, t.lng], Math.max(map.getZoom(), 17));
   paneelKlein(); render(true);
   toast(`Je volgt ${t?.naam || 'de tractor'}. De oranje lijn is de route van vandaag.`);
@@ -7080,7 +7128,7 @@ function htmlTractoren() {
         <small>${t.nep_live && !isEchtLive(t) ? '🎭 ' : ''}${isLive(t) ? `🟢 live${t.snelheid != null ? ' · ' + Math.round(t.snelheid) + ' km/u' : ''}${t.bestuurder ? ' · 👤 ' + esc(t.bestuurder) : ''}` : '⚪ ' + geleden(t.bijgewerkt)}</small>
         ${(() => { const m = (S.machines || []).find(x => x.tractor_id === t.id); if (!m) return ''; const st = machineStatus(m);
           return `<small>${[m.kenteken ? esc(m.kenteken) : '', m.draaiuren != null ? '⏱️ ' + getal(m.draaiuren) + ' u' : '', m.stoffen ? {mest: '🌾 mest', spuit: '🧪 spuit', beide: '🌾🧪'}[m.stoffen] : ''].filter(Boolean).join(' · ')}</small>${st.map(x => `<small class="mst ${x.niveau}">${x.tekst}</small>`).join('')}`; })()}</div>
-      ${t.kastje_gezien ? `<button class="icoon" title="Live gegevens (trekkerkastje)" onclick="trekkerGegevens('${t.id}')">📊</button>` : ''}
+      ${t.kastje_gezien ? `<button class="icoon" title="Live gegevens (trekkerkastje)" onclick="trekkerGegevens('${t.id}')">📊</button>` : ''}<button class="icoon" title="Gereden route terugkijken" onclick="routeTerugKies('${t.id}')">🕘</button>
       ${t.lat != null ? `<button class="icoon" title="${volgId === t.id ? 'Stop volgen' : 'Volgen op de kaart'}" onclick="volgTractor('${t.id}')">${volgId === t.id ? '⏹️' : '🎯'}</button>` : ''}
       ${beh ? `<button class="icoon ${t.nep_live ? 'aan' : ''}" title="${t.nep_live ? 'Nep-live uitzetten' : 'Nep-live aanzetten (om te laten zien)'}" onclick="nepLive('${t.id}')">🎭</button>` : ''}
       ${mag('tractor_rijden') && rijdt !== t.id && !isApparaat() ? `<button class="icoon" title="Ik rijd met deze tractor" onclick="startRijden('${t.id}')">📱</button>` : ''}
@@ -11675,13 +11723,17 @@ function hefEind(t, pos) {
   if (Date.now() - HR.sinds < 15000 && HR.m < 10) return;   // heel kort omlaag geweest: niks vragen
   const p = perceel(t.perceel_id), zid = HR.key.slice(0, HR.key.lastIndexOf(':')), z = p && zoneVan(p.id, zid), r = +(z?.richting ?? p?.richting) || 0;
   const verschil = Math.abs(((hefKoers(HR.begin, pos) - r) % 360 + 540) % 360 - 180);   // 0 = met de rijrichting mee
-  HR.vraag = {taakId: t.id, key: HR.key, m: Math.round(HR.m), kant: verschil < 90 ? 'a' : 'b', begin: HR.begin};
+  // het stuk van de rij tussen waar de hef omlaag en weer omhoog ging (dicht bij het begin of eind van de rij = vanaf daar)
+  const ri = rijMeta(t, HR.key); let bereik = null;
+  if (ri?.langs) { const a = ri.langs(HR.begin), b = ri.langs(pos); let van = Math.max(0, Math.min(a, b)), tot = Math.min(ri.L, Math.max(a, b));
+    if (van < RIJ_RAND) van = 0; if (ri.L - tot < RIJ_RAND) tot = ri.L; if (tot - van > 1) bereik = [Math.round(van * 10) / 10, Math.round(tot * 10) / 10]; }
+  HR.vraag = {taakId: t.id, key: HR.key, m: Math.round(bereik ? bereik[1] - bereik[0] : HR.m), kant: verschil < 90 ? 'a' : 'b', begin: HR.begin, bereik};
   hefVraagToon();
 }
 function hefVraagWeg() { HR.vraag = null; document.getElementById('hefVraag')?.remove(); }
 function hefVraagToon() {
   const v = HR.vraag, t = v && S.taken.find(x => x.id === v.taakId), k = t && taakSporen(t).find(x => x.key === v.key); if (!k) { hefVraagWeg(); return; }
-  const oud = n0(t.voortgang?.deels?.[v.key]), deelKan = v.m >= 5 && (!k.m || oud + v.m < k.m - 2);
+  const oud = n0(t.voortgang?.deels?.[v.key]), deelKan = v.m >= 5 && (!k.m || (v.bereik ? v.m < k.m - 2 : oud + v.m < k.m - 2));
   let el = document.getElementById('hefVraag'); if (!el) { el = document.createElement('div'); el.id = 'hefVraag'; document.body.appendChild(el); }
   el.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px';
   const kn = 'font-size:23px;padding:18px;border-radius:12px;border:0;color:#fff;font-weight:800;width:100%';
@@ -11691,14 +11743,14 @@ function hefVraagToon() {
     <div style="font-size:17px;opacity:.85;margin-bottom:14px">De hef ging omhoog. Met de hef omlaag ± <b>${v.m} m</b> gereden${k.m ? ` (de rij is ${k.m} m${oud ? `, al ${Math.round(oud)} m af` : ''})` : ''}.</div>
     <div style="display:grid;gap:10px">
       <button onclick="hefAntwoord('ja')" style="${kn};background:#2e7d32;min-height:80px;font-size:26px">✔ Ja, rij ${k.nr} is helemaal uitgerooid</button>
-      ${deelKan ? `<button onclick="hefAntwoord('deel')" style="${kn};background:#f9a825;color:#222">📏 Nee, ± ${v.m} m gerooid (rest staat er nog)</button>` : ''}
+      ${deelKan ? `<button onclick="hefAntwoord('deel')" style="${kn};background:#f9a825;color:#222">📏 Nee, ± ${v.m} m gerooid (rest staat er nog)${v.bereik ? `<small style="display:block;font-size:15px;font-weight:600">${v.bereik[0] < 1 ? 'vanaf het begin' : `van ${Math.round(v.bereik[0])} m`} tot ${k.m && v.bereik[1] >= rijMeta(t, v.key)?.L - .5 ? 'het eind' : Math.round(v.bereik[1]) + ' m'} van de rij</small>` : ''}</button>` : ''}
       <button onclick="hefAntwoord('nee')" style="${kn};background:#546e7a">✖ Nee, alleen even omhoog</button></div></div>`;
 }
 async function hefAntwoord(a) {
   const v = HR.vraag; hefVraagWeg(); if (!v) return;
   const t = S.taken.find(x => x.id === v.taakId); if (!t) return;
   if (a === 'ja') await tmSporenKlaar(t.id, [v.key]);
-  else if (a === 'deel') await tmRijDeel(t.id, v.key, n0(t.voortgang?.deels?.[v.key]) + v.m, v.kant);
+  else if (a === 'deel') await (v.bereik ? tmRijDeel(t.id, v.key, null, null, v.bereik) : tmRijDeel(t.id, v.key, n0(t.voortgang?.deels?.[v.key]) + v.m, v.kant));
   else toast('Oké, de rij blijft op bezig staan');
   if (HR.key === v.key && !HR.werk) HR.key = null;
 }
@@ -12215,23 +12267,28 @@ async function tmRijStuk(id, key, idx) {
   if (!rest.length) await voortgangWijzig(t, [key], [], true);
   toast(`✅ Rij ${nr}: ${q.naam} gerooid${rest.length ? ` · ${rest.map(x => x.naam).join(', ')} staat er nog` : ' · rij helemaal af'}`); tmTaakTeken.sleutel = ''; tmRender();
 }
-async function tmRijDeel(id, key, waarde, kant) {   // een deel van de rij is af (aantal meter, vanaf een kant); de rij blijft verder staan
-  const t = S.taken.find(x => x.id === id); if (!t) return; const m = parseFloat(String(waarde ?? '').replace(',', '.')) || 0;
-  const k = taakSporen(t).find(x => x.key === key); if (k?.m && m >= k.m) { TM.rijKeuze = null; return tmSporenKlaar(id, [key]); }
+// een deel van de rij is af: een aantal meter vanaf een kant (met de hand), of een stuk ergens in de rij (bereik [van, tot] in
+// meters vanaf het begin, van de hef). De rij blijft verder staan; bij rooien/frezen wordt alleen dat stuk braak.
+async function tmRijDeel(id, key, waarde, kant, bereik) {
+  const t = S.taken.find(x => x.id === id); if (!t) return;
+  const k = taakSporen(t).find(x => x.key === key), db = {...(t.voortgang?.deelBraak || {})}, ri = rijMeta(t, key), L = ri?.L || k?.m || 0, vorigSt = deelStukken(db[key], L);
+  let m, stukken;
+  if (bereik) { stukken = stukkenSamen([...vorigSt, bereik]); m = Math.round(stukken.reduce((x, [a, b]) => x + b - a, 0) * 10) / 10; kant = null; }
+  else { m = parseFloat(String(waarde ?? '').replace(',', '.')) || 0; stukken = m > 0 ? [kant === 'b' ? [Math.max(0, L - m), L] : [0, Math.min(m, L)]] : []; }
+  if (k?.m && m >= k.m - (bereik ? 2 : 0)) { TM.rijKeuze = null; return tmSporenKlaar(id, [key]); }
   const deels = {...(t.voortgang?.deels || {})}, oud = n0(deels[key]); if (m > 0) deels[key] = m; else delete deels[key];
   const kanten = {...(t.voortgang?.deelsKant || {})}; if (m > 0 && kant) kanten[key] = kant; else delete kanten[key];
-  // rooien/frezen: het stuk dat gerooid is wordt ook echt braak (vanaf de kant waar je begon), de rest blijft staan
+  // rooien/frezen: het stuk dat gerooid is wordt ook echt braak, de rest blijft staan
   const st = rijStukken(t, key).filter(x => !x.braak);   // (vóór het braak zetten: welke soorten staan waar op de rij)
-  const db = {...(t.voortgang?.deelBraak || {})};
-  if (haaltPlantenWeg(t) && (m !== oud || (m > 0 && kanten[key] !== t.voortgang?.deelsKant?.[key]))) {
-    const r = await rijDeelBraak(t, key, m, kanten[key] || 'a', db[key]);
+  if (haaltPlantenWeg(t) && JSON.stringify(stukken) !== JSON.stringify(vorigSt)) {
+    const r = await rijDeelBraak(t, key, stukken, db[key]);
     if (r === false) return;
     if (r) db[key] = r; else delete db[key];
   }
   t.voortgang = {...(t.voortgang || {}), deels, deelsKant: kanten, deelBraak: db};
   const {error} = await sb.from('taken').update({voortgang: t.voortgang}).eq('id', id); if (error) { toast(foutTekst(error), 1); return; }
   if (m - oud && st.length > 1 && S.resKlaar && (S.rooiplanning || []).some(r => r.taak_id === t.id)) {   // gesplitste rij: de meters gaan naar de soort(en) aan die kant
-    const L0 = st.reduce((a, x) => Math.max(a, x.tot), 0), van = kant === 'b' ? L0 - Math.max(m, oud) : Math.min(m, oud), tot = kant === 'b' ? L0 - Math.min(m, oud) : Math.max(m, oud);
+    const L0 = st.reduce((a, x) => Math.max(a, x.tot), 0), van = bereik ? bereik[0] : kant === 'b' ? L0 - Math.max(m, oud) : Math.min(m, oud), tot = bereik ? Math.min(bereik[1], bereik[0] + (m - oud)) : kant === 'b' ? L0 - Math.min(m, oud) : Math.max(m, oud);
     for (const x of st) { const d = Math.max(0, Math.min(tot, x.tot) - Math.max(van, x.van)); if (d > .05 && x.partij) await resOpslaan({soort: 'rooien', partij_id: x.partij.id, meters: Math.round(d * (m > oud ? 1 : -1) * 10) / 10, vak: `rij ${k?.nr ?? ''} (deel, ${x.naam})`, bron: 'trekker', door: naamMe()}, true); }
   } else if (m - oud) rooiResultaat(t, {[key]: Math.abs(m - oud)}, m > oud ? 1 : -1, `rij ${k?.nr ?? ''} (deel)`);
   TM.rijKeuze = null; tmTaakTeken.sleutel = ''; tmRender(); toast(m > 0 ? `📏 Rij ${k?.nr ?? ''}: ${Math.round(m)} m af` : 'Deel gewist');
@@ -12245,15 +12302,27 @@ function braakTussen(v, van, tot, L, B) {
   n.s.forEach((w, j) => { const mid = (g[j] + g[j + 1]) / 2; if (mid > van && mid < tot) { n.s[j] = B; if (n.h && j in n.h) n.h[j] = B; } });
   return n;
 }
-async function rijDeelBraak(t, key, m, kant, vorige) {
-  const p = perceel(t.perceel_id), B = braakSoort()?.id; if (!p || !B) return vorige || null;
-  const i = key.lastIndexOf(':'), zid = key.slice(0, i), nr = +key.slice(i + 1), z = zoneVan(p.id, zid), bn = z && banenVan(z)[nr - 1]; if (!bn) return vorige || null;
+// waar ligt een rij: lengte (meters vanaf het begin) en hoe ver een punt [lng, lat] langs de rij ligt
+const RIJ_RAND = 10;   // zo dicht bij het begin of eind van de rij (m) = vanaf daar tellen
+function rijMeta(t, key) {
+  const p = perceel(t.perceel_id); if (!p) return null;
+  const i = key.lastIndexOf(':'), zid = key.slice(0, i), nr = +key.slice(i + 1), z = zoneVan(p.id, zid), bs = z && banenVan(z), bn = bs?.[nr - 1];
+  if (!bn) return null;
+  return {p, z, zid, nr, bn, L: bn.t1 - bn.t0, langs: bs.meta ? pt => langs(bs.meta, {lng: pt[0], lat: pt[1]}) - bn.t0 : null};
+}
+// stukken samenvoegen die overlappen of tegen elkaar aan liggen
+const stukkenSamen = l => l.map(x => [...x]).sort((a, b) => a[0] - b[0]).reduce((u, x) => { const v = u[u.length - 1]; if (v && x[0] <= v[1] + 1) v[1] = Math.max(v[1], x[1]); else u.push(x); return u; }, []);
+const deelStukken = (d, L) => !d ? [] : d.stukken || (d.m ? [d.kant === 'b' ? [Math.max(0, L - d.m), L] : [0, d.m]] : []);
+async function rijDeelBraak(t, key, stukken, vorige) {
+  const B = braakSoort()?.id, ri = rijMeta(t, key); if (!ri || !B) return vorige || null;
+  const {p, z, nr, L} = ri;
   const banen = [...(p.banen || [])], vakken = (p.vakken || []).map(v => ({...v, banen: [...(v.banen || [])]})), arr = z._vak ? vakken.find(v => v.id === z._vak.id).banen : banen;
-  const oorspr = vorige ? vorige.oud : arr[nr - 1] ?? null, L = bn.t1 - bn.t0;
-  arr[nr - 1] = m > 0 ? braakTussen(oorspr, kant === 'b' ? L - m : 0, kant === 'b' ? L : m, L, B) : oorspr;
+  const oorspr = vorige ? vorige.oud : arr[nr - 1] ?? null;
+  let w = oorspr; for (const [a, b] of stukken) w = braakTussen(w, a, b, L, B);
+  arr[nr - 1] = w;
   if (!await plantenOpslaan(p, banen, vakken, p.gewas ?? null)) return false;
   stukCache.delete(p.id + ':' + nr);
-  return m > 0 ? {oud: oorspr, m, kant} : null;
+  return stukken.length ? {oud: oorspr, m: stukken.reduce((x, [a, b]) => x + b - a, 0), stukken} : null;
 }
 async function tmRijBezig(id, key) {   // "met deze rij ben ik nu bezig"
   const t = S.taken.find(x => x.id === id); if (!t) return;
