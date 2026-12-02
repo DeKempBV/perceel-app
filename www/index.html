@@ -5094,7 +5094,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v189';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v191';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6781,7 +6781,8 @@ function initPaneel() {
 }
 /* ============ tractoren ============ */
 const LIVE_MS = 2 * 60 * 1000;
-const isEchtLive = t => !!t.bijgewerkt && Date.now() - new Date(t.bijgewerkt).getTime() < LIVE_MS;   // echte GPS
+// echte GPS. Trekker met een kastje: alleen live als het kastje de laatste 2 minuten iets stuurde (servertijd), wat een tablet of telefoon ook doet
+const isEchtLive = t => !!t.bijgewerkt && (heeftKastje(t) ? Date.now() - new Date(t.kastje_gezien).getTime() < LIVE_MS : Date.now() - new Date(t.bijgewerkt).getTime() < LIVE_MS);
 const isLive = t => isEchtLive(t) || !!t.nep_live;   // nep-live: door een beheerder aangezet om te laten zien
 let trSlepen = false;   // beheerder: trekkers op de kaart verslepen
 let volgId = null, routes = {}, rijdt = null, watchId = null, wakeLock = null, laatste = {t: 0}, laatstVerstuurd = 0;
@@ -6993,8 +6994,14 @@ async function routeTerugToon(id, dag, van = '00:00', tot = '23:59') {
   if (pts.length > 1 && map) map.fitBounds(L.latLngBounds(pts.map(x => [x[0], x[1]])), {padding: [40, 40]});
   const dagNaar = n => { const d = new Date(dag + 'T12:00'); d.setDate(d.getDate() + n); return dKey(d); };
   banner(`🕘 <b>${esc(t?.naam || 'Trekker')}</b> · ${datumKort(dag + 'T12:00')}${van !== '00:00' || tot !== '23:59' ? ` ${van}–${tot}` : ''}: ${pts.length > 1 ? `${getal(Math.round(km / 100) / 10, 1)} km gereden${kmW ? `, waarvan <b>${getal(Math.round(kmW / 100) / 10, 1)} km aan het werk</b> (dik oranje)` : ''}` : 'geen route op deze dag'}`,
-    [['◀ Dag eerder', () => routeTerugToon(id, dagNaar(-1))], ['Dag later ▶', () => routeTerugToon(id, dagNaar(1))], ['✕ Sluiten', () => { routeTerug = null; banner(); tekenTractoren(); }]]);
+    [['◀ Dag eerder', () => routeTerugToon(id, dagNaar(-1))], ['Dag later ▶', () => routeTerugToon(id, dagNaar(1))], ['✕ Sluiten', routeTerugUit]]);
+  // altijd zichtbare knop om de route weer weg te halen (ook op de trekkertablet, waar de balk bovenin niet te zien is)
+  let k = document.getElementById('routeUit');
+  if (!k) { k = document.createElement('button'); k.id = 'routeUit'; k.onclick = routeTerugUit; document.body.appendChild(k); }
+  k.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom, 0px));z-index:99990;font-size:20px;font-weight:800;padding:14px 22px;border-radius:30px;border:0;background:#ff6d00;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.4)';
+  k.textContent = `✕ Route uit (${t?.naam || 'trekker'}, ${datumKort(dag + 'T12:00')})`;
 }
+function routeTerugUit() { routeTerug = null; banner(); document.getElementById('routeUit')?.remove(); tekenTractoren(); }
 async function volgTractor(id) {
   map?.closePopup();
   if (volgId === id) { volgId = null; render(true); toast('Je volgt de tractor niet meer'); return; }
