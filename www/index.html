@@ -442,6 +442,7 @@ section[data-vbcel].over{outline:3px dashed #2e7d32}
 #modal.open{display:flex}
 .dialoog{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px}
 .dialoog.trGeg{max-width:640px;max-height:90vh;overflow:auto}
+.teamDicht{padding-top:10px;padding-bottom:10px}.teamDicht:hover{background:#f6f8f4}.teamPijl{color:#78909c;font-size:13px;margin-left:auto;padding:0 6px}
 body.routeKijken .leaflet-tooltip:not(.routeTip):not(.tractor-label){display:none!important}
 .routeTip{padding:0;border:0;border-radius:12px;box-shadow:0 4px 16px #0005;background:#1e2a1e;color:#fff}.routeTip:before{border-top-color:#1e2a1e!important}
 .routeTipIn{padding:8px 12px;font-size:13px;line-height:1.5;white-space:nowrap}.rtWerk{color:#ffb74d;font-weight:700}.rtWat{font-size:15px;margin:2px 0}.rtWat small{opacity:.75}.rtGrid{display:grid;grid-template-columns:auto auto;gap:0 14px}
@@ -5112,7 +5113,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v198';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v201';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6519,9 +6520,11 @@ async function slaMailOp(wis) {
   await laadInstellingen(); renderPaneel(); toast('Mail-instellingen opgeslagen');
 }
 
+const teamOpen = new Set(); let nieuwOpen = false;
+function teamKlap(id) { if (teamOpen.has(id)) { teamOpen.delete(id); if (openRechten === id) openRechten = undefined; } else teamOpen.add(id); render(true); }
 function htmlTeam() {
   const lijst = [...S.profielen].sort((a, b) => (a.rol === b.rol ? a.naam.localeCompare(b.naam, 'nl') : a.rol === 'beheerder' ? -1 : 1));
-  return `<section class="kaartje"><h4>Nieuwe medewerker</h4>
+  return `<section class="kaartje">${!nieuwOpen ? `<button class="knop" style="width:100%" onclick="nieuwOpen=true;render(true)">＋ Nieuwe medewerker</button></section>` : `<h4 style="cursor:pointer;display:flex;justify-content:space-between" onclick="nieuwOpen=false;render(true)">Nieuwe medewerker <span class="teamPijl">▴ inklappen</span></h4>
       <label>Naam</label><input class="veld" id="tNaam" placeholder="bijv. Jan de Vries" autocomplete="off">
       <label>E-mail (hiermee logt hij in)</label><input class="veld" id="tMail" type="email" placeholder="jan@voorbeeld.nl" autocomplete="off">
       <label>Wachtwoord (minimaal 6 tekens)</label><input class="veld" id="tWw" type="text" placeholder="bijv. Trekker2026" autocomplete="off">
@@ -6532,17 +6535,19 @@ function htmlTeam() {
       ${isBeheerder() ? '<label class="vinkje"><input type="checkbox" id="tApparaat"> 📱 Dit is een trekker-tablet (gedeeld apparaat): start in de trekker-modus en kan geen persoonlijke gegevens zien</label>' : ''}
       <button class="knop" id="tKnop" onclick="maakMedewerker()">Account aanmaken</button>
       <p class="hint">Geef de medewerker zijn e-mail en wachtwoord door. Hij kan het wachtwoord daarna zelf wijzigen met 🔑.</p>
-    </section>
+    </section>`}
     <section class="kaartje"><h4>Team (${lijst.length})</h4>
-      ${lijst.map(u => `<div class="soort">
-        <div class="t"><b>${esc(u.naam)}</b> ${u.rol === 'beheerder' ? '<span class="badge">Beheerder</span>' : ''}${u.prikklok ? '<span class="badge">⏰ Prikklok</span>' : u.werkplek === 'kiep' ? '<span class="badge">🧺 Kieplijst</span>' : u.werkplek === 'koelcel' ? '<span class="badge">❄️ Koelcel</span>' : u.apparaat ? '<span class="badge">📱 Trekker-tablet</span>' : ''}${u.id === me.id ? ' <small>(jij)</small>' : ''}<br><small>${esc(u.email || '')}</small>
+      ${lijst.map(u => { const open = teamOpen.has(u.id); const kop = `<b>${esc(u.naam)}</b> ${u.rol === 'beheerder' ? '<span class="badge">Beheerder</span>' : ''}${u.prikklok ? '<span class="badge">⏰ Prikklok</span>' : u.werkplek === 'kiep' ? '<span class="badge">🧺 Kieplijst</span>' : u.werkplek === 'koelcel' ? '<span class="badge">❄️ Koelcel</span>' : u.apparaat ? '<span class="badge">📱 Trekker-tablet</span>' : ''}${u.chauffeur ? ' <small title="Chauffeur">🚜</small>' : ''}${u.id === me.id ? ' <small>(jij)</small>' : ''}`;
+        if (!open) return `<div class="soort teamDicht" style="cursor:pointer" onclick="teamKlap('${u.id}')"><div class="t">${kop}</div><span class="teamPijl">▾</span></div>`;
+        return `<div class="soort">
+        <div class="t"><span style="cursor:pointer" onclick="teamKlap('${u.id}')">${kop} <span class="teamPijl">▴</span></span><br><small>${esc(u.email || '')}</small>
           ${!u.apparaat && (isBeheerder() || (u.rol !== 'beheerder' && u.id !== me.id)) ? `<label class="vinkje klein" style="margin:2px 0 0"><input type="checkbox" ${u.chauffeur ? 'checked' : ''} onchange="zetVlag('${u.id}',{p_chauffeur:this.checked})"> 🚜 Chauffeur (staat op de trekker-tablets)</label>${u.chauffeur && isBeheerder() && u.id !== me.id ? ` <button class="knop klein licht" onclick="pinInstellen('${u.id}')">🔢 Pincode</button>` : ''}` : ''}
           ${isBeheerder() && u.id !== me.id && u.rol !== 'beheerder' ? `<label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.apparaat ? 'checked' : ''} onchange="zetVlag('${u.id}',{p_apparaat:this.checked})"> 📱 Gedeeld apparaat (trekker-tablet)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.prikklok ? 'checked' : ''} onchange="zetPrikklok('${u.id}',this.checked)"> ⏰ Prikklok (iPad in de kantine om in te klokken)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'kiep' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'kiep':null)"> 🧺 Kieplijst (telefoon van de heftruck bij de sorteerlijn)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'koelcel' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'koelcel':null)"> 🚜 Heftruck / koelcel (scannen, koelcellen en kiepen; mag op meerdere tablets tegelijk ingelogd zijn)</label>` : ''}
           ${u.apparaat && isBeheerder() ? `<div class="aiVelden"><span>🚜 Zit in trekker</span><select class="veld" onchange="zetTrekker('${u.id}',this.value)"><option value="">— geen —</option>${S.tractoren.map(t => `<option value="${t.id}" ${u.trekker_id === t.id ? 'selected' : ''}>${esc(t.naam)}</option>`).join('')}</select></div>` : ''}</div>
-        ${isBeheerder() || (u.rol !== 'beheerder' && u.id !== me.id) ? `<button class="icoon" title="Naam wijzigen" onclick="teamNaam('${u.id}')">✏️</button>
+        ${isBeheerder() || (u.rol !== 'beheerder' && u.id !== me.id) ? `<button class="icoon" title="Naam, e-mail, wachtwoord en rol aanpassen" onclick="teamBewerk('${u.id}')">✏️</button>
         <button class="icoon" title="Wachtwoord opnieuw instellen" onclick="teamWachtwoord('${u.id}')">🔑</button>` : ''}
         ${u.rol !== 'beheerder' && (isBeheerder() || u.id !== me.id) ? `<button class="icoon" title="Rechten" onclick="openRechten=openRechten==='${u.id}'?undefined:'${u.id}';render(true)">🛡️</button>` : ''}
         ${u.id !== me.id && isBeheerder() ? `<button class="icoon" title="Rol wisselen" onclick="teamRol('${u.id}')">⭐</button>` : ''}
@@ -6551,8 +6556,8 @@ function htmlTeam() {
       ${openRechten === u.id && u.rol !== 'beheerder' ? `<div class="rechten"><b>Wat mag ${esc(u.naam)}?</b>
         ${sjabloonKnoppen('sjabloonVoor', u.id)}${rechtenLijst(k => ({...STANDAARD, ...(u.rechten || {})})[k],
         k => `onchange="zetRecht('${u.id}','${k}',this.checked)" ${isBeheerder() || recht(k) ? '' : 'disabled title="Dit recht heb je zelf niet"'}`, u.id)}
-        <p class="hint">Wijzigingen gelden meteen.</p></div>` : ''}`).join('')}
-      <p class="hint">✏️ naam · 🔑 nieuw wachtwoord · 🛡️ rechten${isBeheerder() ? ' · ⭐ beheerder/medewerker' : ''} · × verwijderen. Beheerders mogen alles.${isBeheerder() ? '' : ' Je kunt alleen rechten geven die je zelf hebt, en geen beheerders aanpassen.'}</p>
+        <p class="hint">Wijzigingen gelden meteen.</p></div>` : ''}`; }).join('')}
+      <p class="hint">Tik op een naam om alles van die persoon te zien. ✏️ naam, e-mail, wachtwoord en rol · 🔑 nieuw wachtwoord · 🛡️ rechten${isBeheerder() ? ' · ⭐ beheerder/medewerker' : ''} · × verwijderen. Beheerders mogen alles.${isBeheerder() ? '' : ' Je kunt alleen rechten geven die je zelf hebt, en geen beheerders aanpassen.'}</p>
     </section>`;
 }
 const foutTekst = e => { const t = (e?.message || String(e)).replace(/^.*?ERROR:\s*/, ''), k = t.match(/NIET_INGEKLOKT:\s*(.*)/), b = t.match(/BEZIG_ANDER:\s*(.*)/);
@@ -6573,7 +6578,7 @@ async function maakMedewerker() {
   const ch = $('#tChauffeur')?.checked, ap = $('#tApparaat')?.checked;
   if (ch || ap) { await laadTeam(); const u = S.profielen.find(x => (x.email || '').toLowerCase() === email.toLowerCase());
     if (u) { const {error: e2} = await sb.rpc('zet_profiel_vlag', {p_id: u.id, p_chauffeur: ch ? true : null, p_apparaat: ap ? true : null}); if (e2) toast(foutTekst(e2), 1); } }
-  await laadTeam();
+  nieuwOpen = false; await laadTeam();
 }
 // snel de rechten instellen voor een soort account
 const RECHT_SJABLONEN = {
@@ -6653,6 +6658,26 @@ async function zetRecht(id, sleutel, waarde) {
   u.rechten = rechten;
   const {error} = await sb.rpc('zet_rechten', {p_id: id, p_rechten: rechten});
   if (error) { toast(foutTekst(error), 1); laadTeam(); } else toast('Rechten opgeslagen');
+}
+// alles van een medewerker in één keer: naam, e-mail (inlognaam), nieuw wachtwoord en rol
+async function teamBewerk(id) {
+  const u = S.profielen.find(x => x.id === id); if (!u) return;
+  const rolMag = isBeheerder() && u.id !== me.id;
+  const w = await formulier(`✏️ ${u.naam} aanpassen`, [
+    {k: 'naam', label: 'Naam', waarde: u.naam},
+    {k: 'email', label: 'E-mail (hiermee logt hij in)', type: 'email', waarde: u.email || ''},
+    ...(u.id === me.id ? [] : [{k: 'ww', label: 'Nieuw wachtwoord (leeg laten = blijft hetzelfde)', waarde: '', placeholder: 'minimaal 6 tekens'}]),
+    ...(rolMag ? [{k: 'rol', label: 'Rol', type: 'select', waarde: u.rol, opties: [['medewerker', 'Medewerker (rechten per persoon)'], ['beheerder', 'Beheerder (mag alles)']]}] : [])], 'Opslaan');
+  if (!w) return;
+  const fouten = [], gedaan = [];
+  const naam = (w.naam || '').trim() || u.naam, rol = rolMag ? w.rol : u.rol;
+  if (naam !== u.naam || rol !== u.rol) { const {error} = await sb.rpc('wijzig_medewerker', {p_id: id, p_naam: naam, p_rol: rol}); if (error) fouten.push(foutTekst(error)); else gedaan.push(naam !== u.naam ? 'naam' : '', rol !== u.rol ? 'rol' : ''); }
+  const mail = (w.email || '').trim().toLowerCase();
+  if (mail && mail !== (u.email || '').toLowerCase()) { const {error} = await sb.rpc('zet_email', {p_id: id, p_email: mail}); if (error) fouten.push(/zet_email|function/i.test(error.message || '') ? 'Voer eerst team-email.sql uit in Supabase' : foutTekst(error)); else gedaan.push('e-mail'); }
+  if (w.ww) { if (w.ww.length < 6) fouten.push('Wachtwoord moet minimaal 6 tekens zijn'); else { const {error} = await sb.rpc('zet_wachtwoord', {p_id: id, p_wachtwoord: w.ww}); if (error) fouten.push(foutTekst(error)); else gedaan.push('wachtwoord'); } }
+  const g = gedaan.filter(Boolean);
+  if (fouten.length) toast(fouten.join(' · '), 1); else toast(g.length ? `Opgeslagen: ${g.join(', ')}${g.includes('wachtwoord') || g.includes('e-mail') ? '. Geef het door aan ' + naam.split(' ')[0] + '.' : ''}` : 'Niets veranderd');
+  laadTeam();
 }
 async function teamNaam(id) {
   const u = S.profielen.find(x => x.id === id);
@@ -7345,8 +7370,6 @@ function htmlTractoren() {
           return `<small>${[m.kenteken ? esc(m.kenteken) : '', m.draaiuren != null ? '⏱️ ' + getal(m.draaiuren) + ' u' : '', m.stoffen ? {mest: '🌾 mest', spuit: '🧪 spuit', beide: '🌾🧪'}[m.stoffen] : ''].filter(Boolean).join(' · ')}</small>${st.map(x => `<small class="mst ${x.niveau}">${x.tekst}</small>`).join('')}`; })()}</div>
       ${t.kastje_gezien ? `<button class="icoon" title="Live gegevens (trekkerkastje)" onclick="trekkerGegevens('${t.id}')">📊</button>` : ''}${isApparaat() ? '' : `<button class="icoon" title="Gereden route terugkijken" onclick="routeTerugKies('${t.id}')">🕘</button>`}
       ${t.lat != null ? `<button class="icoon" title="${volgId === t.id ? 'Stop volgen' : 'Volgen op de kaart'}" onclick="volgTractor('${t.id}')">${volgId === t.id ? '⏹️' : '🎯'}</button>` : ''}
-      ${beh ? `<button class="icoon ${t.nep_live ? 'aan' : ''}" title="${t.nep_live ? 'Nep-live uitzetten' : 'Nep-live aanzetten (om te laten zien)'}" onclick="nepLive('${t.id}')">🎭</button>` : ''}
-      ${mag('tractor_rijden') && rijdt !== t.id && !isApparaat() ? `<button class="icoon" title="Ik rijd met deze tractor" onclick="startRijden('${t.id}')">📱</button>` : ''}
       ${mag('machines_beheren') || mag('tractor_rijden') ? (() => { const m = (S.machines || []).find(x => x.tractor_id === t.id); return m ? `<button class="icoon" title="Draaiuren of onderhoud noteren" onclick="machineNoteren('${m.id}')">📝</button>` : ''; })() : ''}
       ${beh ? `<button class="icoon" title="Gegevens" onclick="${mag('machines_beheren') ? `trekkerFormulier('${t.id}')` : `tractorNaam('${t.id}')`}">✏️</button>
         <button class="icoon" title="Geheime sleutel (voor later)" onclick="tractorSleutel('${t.id}')">🔐</button>
@@ -7355,7 +7378,7 @@ function htmlTractoren() {
     ${beh ? `<div class="rij" style="margin-top:8px;flex-wrap:wrap"><button class="knop licht" onclick="trekkersOpKaart()">📍 Alle trekkers op de kaart</button><button class="knop licht ${trSlepen ? 'aan' : ''}" onclick="zetTrSlepen(${!trSlepen})">${trSlepen ? '✋ Klaar met slepen' : '✋ Trekkers verslepen'}</button></div>` : ''}
     ${beh ? (mag('machines_beheren') ? `<button class="knop" style="margin-top:8px" onclick="trekkerFormulier()">＋ Trekker toevoegen</button>` : `<label>Nieuwe tractor</label><div class="rij"><input id="trNaam" class="veld" placeholder="bijv. Fendt 724" onkeydown="if(event.key==='Enter')tractorErbij()">
       <button class="knop klein" onclick="tractorErbij()">Toevoegen</button></div>`) : ''}
-    <p class="hint">🎯 volgen op de kaart (met de route van vandaag) · 📱 deze telefoon gebruiken als GPS in de tractor${beh ? ' · 🎭 nep-live (laten zien alsof hij rijdt) · ✋ verslepen (niet bij een echte live locatie) · 🔐 sleutel voor een GPS-kastje later' : ''}</p>
+    <p class="hint">🎯 volgen op de kaart (met de route van vandaag) · 🕘 route terugkijken · 📊 live gegevens${beh ? ' · ✋ verslepen (niet bij een echte live locatie) · 🔐 sleutel voor het trekkerkastje' : ''}</p>
     </section>${htmlVoertuigen()}`;
 }
 
