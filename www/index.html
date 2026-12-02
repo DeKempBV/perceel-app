@@ -5094,7 +5094,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v188';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v189';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6581,6 +6581,8 @@ async function zetTrekker(id, trekker) {
 // … én het kastje moet zelf een GPS-fix hebben (anders gewoon de GPS van de tablet blijven gebruiken)
 const kastjeActief = t => !!(t && t.kastje_gezien && Date.now() - new Date(t.kastje_gezien).getTime() < 120e3 && t.lat != null &&
   (!t.kastje_info?.gps || t.kastje_info.gps !== 'geen fix') && (!t.bijgewerkt || Date.now() - new Date(t.bijgewerkt).getTime() < 180e3));
+// zit er een kastje in deze trekker (de laatste 2 weken iets van gehoord)? Dan is het kastje de baas: stuurt het niks, dan staat de trekker uit
+const heeftKastje = t => !!(t?.kastje_gezien && Date.now() - new Date(t.kastje_gezien).getTime() < 14 * 864e5);
 const mijnKastje = () => { const t = S.tractoren.find(x => x.id === mijnProfiel()?.trekker_id); return kastjeActief(t) ? t : null; };
 function kastjeGpsTekst(t) { const g = t?.kastje_info?.gps; return g && g !== 'geen fix' ? g : 'GPS'; }
 // zonder toast en zonder de bestuurder te wissen: alleen de eigen GPS van de tablet niet meer versturen
@@ -6596,10 +6598,10 @@ let apparaatGpsPas = null;
 async function apparaatGPS() {
   const tid = mijnProfiel()?.trekker_id; if (!isApparaat() || !tid || !S.tractoren.find(t => t.id === tid)) return;
   let accu = null; try { accu = await navigator.getBattery?.(); } catch {}
-  const pas = () => { const kastje = mijnKastje(), aan = (!accu || accu.charging) && !nepTrekker() && !kastje;   // nep-live of kastje: geen eigen GPS versturen
+  const pas = () => { const kastje = mijnKastje(), tr = S.tractoren.find(t => t.id === tid), aan = (!accu || accu.charging) && !nepTrekker() && !kastje && !heeftKastje(tr);   // nep-live of kastje: geen eigen GPS versturen
     if (kastje) { if (rijdt === tid) stopRijdenStil(); if (TM.watch != null) { navigator.geolocation.clearWatch(TM.watch); TM.watch = null; } kastjeNaarTablet(kastje); return; }
     if (aan && rijdt !== tid) { if (TM.watch != null) { navigator.geolocation.clearWatch(TM.watch); TM.watch = null; } startRijden(tid, true); }
-    else if (!aan && rijdt === tid) { stopRijden(); }
+    else if (!aan && rijdt === tid) { if (heeftKastje(tr)) stopRijdenStil(); else stopRijden(); }   // kastje zwijgt = trekker uit (niet de tablet laten overnemen)
     if (!rijdt && TM.aan && TM.watch == null && navigator.geolocation) TM.watch = navigator.geolocation.watchPosition(tmPositie, () => {}, {enableHighAccuracy: true, maximumAge: 3000, timeout: 20000}); };
   apparaatGpsPas = pas;
   if (accu) accu.addEventListener('chargingchange', pas);
