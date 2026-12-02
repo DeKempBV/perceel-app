@@ -441,6 +441,18 @@ section[data-vbcel].over{outline:3px dashed #2e7d32}
 #modal{position:fixed;inset:0;background:rgba(10,20,10,.45);z-index:5300;display:none;align-items:center;justify-content:center;padding:20px}
 #modal.open{display:flex}
 .dialoog{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px}
+.dialoog.trGeg{max-width:640px;max-height:90vh;overflow:auto}
+.trGegStatus{margin:10px 0 6px;font-size:14px;color:#455a64}
+.trGegWerktuig{font-weight:700;margin-bottom:8px}
+.trGegTegels{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:10px 0}
+.trGegTegel{background:#f1f8e9;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.trGegTegel.leeg{background:#f5f5f5;opacity:.65}
+.trGegTegel small{color:#546e7a;font-size:12px}
+.trGegTegel b{font-size:30px;line-height:1.1;color:#1b5e20}
+.trGegTegel b span{font-size:14px;font-weight:600;color:#558b2f;margin-left:2px}
+.trGegKastje{background:#eceff1;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;flex-wrap:wrap;gap:4px 12px}
+.trGegKastje b{width:100%}
+body:has(#modal.open) #aiKnop{display:none}
 .dialoog h3{margin-bottom:10px;font-size:18px}
 .dialoog p{color:var(--grijs);font-size:14px;margin-bottom:6px}
 #updateBalk{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6000;border:0;
@@ -5082,7 +5094,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v184';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v185';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6837,12 +6849,52 @@ function tekenTractoren() {
     const info = `<b>${esc(t.naam)}</b>${aangekoppeldTekst(t) ? `<br><small>⚙️ ${esc(aangekoppeldTekst(t))}</small>` : ''}<br>${isLive(t) ? `🟢 live${t.snelheid != null ? ' · ' + Math.round(t.snelheid) + ' km/u' : ''}` : '⚪ ' + geleden(t.bijgewerkt)}${t.bestuurder && isLive(t) ? '<br>👤 ' + esc(t.bestuurder) : ''}`;
     const beh = mag('tractoren_beheren'), sleep = beh && trSlepen && !isEchtLive(t);
     const mk = L.marker([t.lat, t.lng], {icon: tractorIcoon(t), zIndexOffset: 1000, draggable: sleep, autoPan: true})
-      .bindPopup(info + `${t.nep_live && beh ? '<br><small>🎭 nep-live (door een beheerder aangezet)</small>' : ''}<div class="rij" style="margin-top:8px;flex-wrap:wrap"><button class="knop klein" onclick="volgTractor('${t.id}')">${volgId === t.id ? 'Stop volgen' : 'Volgen'}</button>
+      .bindPopup(info + `${t.nep_live && beh ? '<br><small>🎭 nep-live (door een beheerder aangezet)</small>' : ''}<div class="rij" style="margin-top:8px;flex-wrap:wrap">${t.kastje_gezien ? `<button class="knop klein" onclick="map.closePopup();trekkerGegevens('${t.id}')">📊 Live gegevens</button>` : ''}<button class="knop klein" onclick="volgTractor('${t.id}')">${volgId === t.id ? 'Stop volgen' : 'Volgen'}</button>
         ${beh ? `<button class="knop klein licht" onclick="nepLive('${t.id}')">${t.nep_live ? '🎭 Nep-live uit' : '🎭 Nep-live aan'}</button>${isEchtLive(t) ? '<small class="hint">Echte live locatie: niet te verslepen</small>' : `<button class="knop klein licht" onclick="map.closePopup();zetTrSlepen(${!trSlepen})">${trSlepen ? '✋ Klaar met slepen' : '✋ Verslepen'}</button>`}` : ''}</div>`)
       .addTo(tractorLaag);
     if (sleep) mk.bindTooltip(esc(t.naam) + ' ✋', {permanent: true, direction: 'bottom', offset: [0, 18], className: 'tractor-label'});   // naam alleen bij verslepen; anders pas bij aantikken
     if (sleep) mk.on('dragend', () => { const ll = mk.getLatLng(); trekkerVerplaatst(t.id, ll.lat, ll.lng); });
   });
+}
+// ---- 📊 live gegevens van een trekker met kastje: toerental, aftakas, hef, brandstof … (werkt vanzelf bij) ----
+function trekkerGegevens(tid) {
+  const t0 = S.tractoren.find(x => x.id === tid); if (!t0) return;
+  const m = $('#modal'); m.dataset.trekker = tid;
+  m.innerHTML = `<div class="dialoog trGeg"><div class="rij" style="justify-content:space-between;align-items:center"><h3 style="margin:0">📊 ${esc(t0.naam)}</h3>
+    <button class="knop licht klein" onclick="trekkerGegevensDicht()">✕ Sluiten</button></div><div id="trGegInhoud"></div></div>`;
+  m.classList.add('open'); m.onclick = e => { if (e.target === m) trekkerGegevensDicht(); };
+  trekkerGegevensTeken(); clearInterval(trekkerGegevens.tik); trekkerGegevens.tik = setInterval(trekkerGegevensTeken, 2000);
+}
+function trekkerGegevensDicht() { clearInterval(trekkerGegevens.tik); const m = $('#modal'); m.classList.remove('open'); m.onclick = null; delete m.dataset.trekker; }
+function trekkerGegevensTeken() {
+  const m = $('#modal'), tid = m?.dataset.trekker, el = $('#trGegInhoud');
+  if (!tid || !el || !m.classList.contains('open')) { clearInterval(trekkerGegevens.tik); return; }
+  const t = S.tractoren.find(x => x.id === tid); if (!t) return;
+  const ki = t.kastje_info || {}, oud = ms => !ms || Date.now() - new Date(ms).getTime() > 3 * 60e3;
+  const live = !oud(t.bijgewerkt), kastjeAan = !oud(t.kastje_gezien);
+  const g = (v, d = 0) => v == null || v === '' || isNaN(v) ? null : Number(v).toLocaleString('nl-NL', {maximumFractionDigits: d, minimumFractionDigits: d});
+  const tegel = (ico, label, waarde, eenheid, extra = '') => `<div class="trGegTegel ${waarde == null ? 'leeg' : ''}"><small>${ico} ${label}</small><b>${waarde ?? '–'}<span>${waarde == null ? '' : eenheid}</span></b>${extra ? `<small>${extra}</small>` : ''}</div>`;
+  const motorAan = t.toeren != null && t.toeren > 300;
+  const werk = t.hef != null && t.hef < 40 || t.aftakas != null && t.aftakas > 100;
+  el.innerHTML = `
+    <div class="trGegStatus">${kastjeAan ? (live ? '🟢 live' : '🟡 kastje aan, geen nieuwe plek') : '⚪ kastje niet actief'} · bijgewerkt ${geleden(t.bijgewerkt)}${motorAan ? ' · 🔊 motor draait' : t.toeren != null ? ' · motor uit' : ''}${werk && live ? ' · 🛠️ aan het werk' : ''}</div>
+    ${aangekoppeldTekst(t) ? `<div class="trGegWerktuig">⚙️ ${esc(aangekoppeldTekst(t))}</div>` : ''}
+    <div class="trGegTegels">
+      ${tegel('⚙️', 'Toerental', g(t.toeren), ' tpm')}
+      ${tegel('🏎️', 'Snelheid', g(t.snelheid, 1), ' km/u')}
+      ${tegel('🔄', 'Aftakas', g(t.aftakas), ' tpm', t.aftakas != null ? (t.aftakas > 100 ? 'draait' : 'stil') : '')}
+      ${tegel('↕️', 'Hefinrichting', g(t.hef), ' %', t.hef != null ? (t.hef < 40 ? 'omlaag (in het werk)' : 'omhoog') : '')}
+      ${tegel('⛽', 'Verbruik', g(t.brandstof_lh, 1), ' l/u')}
+      ${tegel('🛢️', 'Tank', g(t.brandstof_pct), ' %')}
+      ${tegel('🌡️', 'Koelvloeistof', g(t.koelvloeistof), ' °C')}
+      ${tegel('⏱️', 'Motoruren', g(t.motoruren, 1), ' u')}
+    </div>
+    <div class="trGegKastje"><b>🛰️ Trekkerkastje</b>
+      ${[ki.gps ? 'GPS: ' + esc(ki.gps) + (t.nauwkeurigheid != null ? ` (±${g(t.nauwkeurigheid < 1 ? t.nauwkeurigheid * 100 : t.nauwkeurigheid, 0)} ${t.nauwkeurigheid < 1 ? 'cm' : 'm'})` : '') : '',
+         ki.ntrip ? 'RTK: ' + esc(ki.ntrip) : '', ki.sig != null ? `4G: signaal ${ki.sig}/31` : '', ki.can != null ? `CAN: ${g(ki.can)} berichten` : '',
+         ki.accu != null ? `accu ${g(ki.accu, 2)} V` : '', ki.op != null ? `aan sinds ${Math.round(ki.op / 60)} min` : '', ki.rst ? 'laatste start: ' + esc(ki.rst) : '',
+         ki.fw ? 'versie ' + esc(ki.fw) : '', 'laatst gemeld ' + geleden(t.kastje_gezien)].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>
+    ${t.toeren == null && t.aftakas == null && t.hef == null ? '<p class="hint">Nog geen trekkergegevens: het kastje leest ze via de ISOBUS-stekker zodra die is aangesloten en de motor draait.</p>' : ''}`;
 }
 // ---- beheerder: trekkers op de kaart zetten, verslepen en nep-live ----
 // elke paar seconden de nepplek doorgeven alsof het GPS is (ook na verslepen door een beheerder)
@@ -7028,6 +7080,7 @@ function htmlTractoren() {
         <small>${t.nep_live && !isEchtLive(t) ? '🎭 ' : ''}${isLive(t) ? `🟢 live${t.snelheid != null ? ' · ' + Math.round(t.snelheid) + ' km/u' : ''}${t.bestuurder ? ' · 👤 ' + esc(t.bestuurder) : ''}` : '⚪ ' + geleden(t.bijgewerkt)}</small>
         ${(() => { const m = (S.machines || []).find(x => x.tractor_id === t.id); if (!m) return ''; const st = machineStatus(m);
           return `<small>${[m.kenteken ? esc(m.kenteken) : '', m.draaiuren != null ? '⏱️ ' + getal(m.draaiuren) + ' u' : '', m.stoffen ? {mest: '🌾 mest', spuit: '🧪 spuit', beide: '🌾🧪'}[m.stoffen] : ''].filter(Boolean).join(' · ')}</small>${st.map(x => `<small class="mst ${x.niveau}">${x.tekst}</small>`).join('')}`; })()}</div>
+      ${t.kastje_gezien ? `<button class="icoon" title="Live gegevens (trekkerkastje)" onclick="trekkerGegevens('${t.id}')">📊</button>` : ''}
       ${t.lat != null ? `<button class="icoon" title="${volgId === t.id ? 'Stop volgen' : 'Volgen op de kaart'}" onclick="volgTractor('${t.id}')">${volgId === t.id ? '⏹️' : '🎯'}</button>` : ''}
       ${beh ? `<button class="icoon ${t.nep_live ? 'aan' : ''}" title="${t.nep_live ? 'Nep-live uitzetten' : 'Nep-live aanzetten (om te laten zien)'}" onclick="nepLive('${t.id}')">🎭</button>` : ''}
       ${mag('tractor_rijden') && rijdt !== t.id && !isApparaat() ? `<button class="icoon" title="Ik rijd met deze tractor" onclick="startRijden('${t.id}')">📱</button>` : ''}
