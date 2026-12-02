@@ -5094,7 +5094,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v186';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v187';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12131,13 +12131,15 @@ async function voortgangWijzig(t, plus, min, stap) {
   v.laatste = stap && erbij.length ? {keys: erbij} : null;
   if (v.bezig && erbij.includes(v.bezig)) v.bezig = null;
   if (v.deels) { v.deels = {...v.deels}; erbij.forEach(k => delete v.deels[k]); }
+  // een rij die eerst deels gerooid was (en dat deel braak) en weer open gaat: dan is dat deel nog steeds gerooid
+  if (v.deelBraak) eraf.forEach(k => { if (v.deelBraak[k]) v.deels = {...(v.deels || {}), [k]: v.deelBraak[k].m}; });
   t.voortgang = v;
   const {error} = await sb.from('taken').update({voortgang: v}).eq('id', t.id);
   if (error) toast(/voortgang/i.test(error.message || '') ? 'Voer eerst het nieuwe beheer.sql uit in Supabase' : foutTekst(error), 1);
   // resultaten: meters gerooid per partij (rij klaar = de hele rij, minus wat al als deel was geboekt)
   else if (typeof rooiResultaat === 'function') { const lengte = k => { const r = (S.rooiplanning || []).find(x => x.taak_id === t.id); return (r?.regels || []).reduce((s, g) => s + n0(g.rijen?.[k]), 0) || kand.find(c => c.key === k)?.m || 0; };
     if (erbij.length) rooiResultaat(t, Object.fromEntries(erbij.map(k => [k, Math.max(0, lengte(k) - n0(deelsVoor[k]))])), 1);
-    if (eraf.length) rooiResultaat(t, Object.fromEntries(eraf.map(k => [k, lengte(k)])), -1); }
+    if (eraf.length) rooiResultaat(t, Object.fromEntries(eraf.map(k => [k, Math.max(0, lengte(k) - n0(v.deelBraak?.[k]?.m))])), -1); }
   render(true); return {erbij, eraf, snap};
 }
 async function tmSporenKlaar(id, keys) {
@@ -12218,14 +12220,40 @@ async function tmRijDeel(id, key, waarde, kant) {   // een deel van de rij is af
   const k = taakSporen(t).find(x => x.key === key); if (k?.m && m >= k.m) { TM.rijKeuze = null; return tmSporenKlaar(id, [key]); }
   const deels = {...(t.voortgang?.deels || {})}, oud = n0(deels[key]); if (m > 0) deels[key] = m; else delete deels[key];
   const kanten = {...(t.voortgang?.deelsKant || {})}; if (m > 0 && kant) kanten[key] = kant; else delete kanten[key];
-  t.voortgang = {...(t.voortgang || {}), deels, deelsKant: kanten};
+  // rooien/frezen: het stuk dat gerooid is wordt ook echt braak (vanaf de kant waar je begon), de rest blijft staan
+  const st = rijStukken(t, key).filter(x => !x.braak);   // (vóór het braak zetten: welke soorten staan waar op de rij)
+  const db = {...(t.voortgang?.deelBraak || {})};
+  if (haaltPlantenWeg(t) && (m !== oud || (m > 0 && kanten[key] !== t.voortgang?.deelsKant?.[key]))) {
+    const r = await rijDeelBraak(t, key, m, kanten[key] || 'a', db[key]);
+    if (r === false) return;
+    if (r) db[key] = r; else delete db[key];
+  }
+  t.voortgang = {...(t.voortgang || {}), deels, deelsKant: kanten, deelBraak: db};
   const {error} = await sb.from('taken').update({voortgang: t.voortgang}).eq('id', id); if (error) { toast(foutTekst(error), 1); return; }
-  const st = rijStukken(t, key).filter(x => !x.braak);
   if (m - oud && st.length > 1 && S.resKlaar && (S.rooiplanning || []).some(r => r.taak_id === t.id)) {   // gesplitste rij: de meters gaan naar de soort(en) aan die kant
     const L0 = st.reduce((a, x) => Math.max(a, x.tot), 0), van = kant === 'b' ? L0 - Math.max(m, oud) : Math.min(m, oud), tot = kant === 'b' ? L0 - Math.min(m, oud) : Math.max(m, oud);
     for (const x of st) { const d = Math.max(0, Math.min(tot, x.tot) - Math.max(van, x.van)); if (d > .05 && x.partij) await resOpslaan({soort: 'rooien', partij_id: x.partij.id, meters: Math.round(d * (m > oud ? 1 : -1) * 10) / 10, vak: `rij ${k?.nr ?? ''} (deel, ${x.naam})`, bron: 'trekker', door: naamMe()}, true); }
   } else if (m - oud) rooiResultaat(t, {[key]: Math.abs(m - oud)}, m > oud ? 1 : -1, `rij ${k?.nr ?? ''} (deel)`);
   TM.rijKeuze = null; tmTaakTeken.sleutel = ''; tmRender(); toast(m > 0 ? `📏 Rij ${k?.nr ?? ''}: ${Math.round(m)} m af` : 'Deel gewist');
+}
+// een deel van een rij braak zetten: knippen op de gerooide meters en dat stuk braak. Altijd vanaf de oorspronkelijke
+// indeling van de rij (bewaard in deelBraak), zodat je het aantal meters later nog kunt aanpassen of wissen.
+function braakTussen(v, van, tot, L, B) {
+  let n = isGeknipt(v) ? {k: [...v.k], s: [...v.s], ...(v.h ? {h: {...v.h}} : {})} : {k: [], s: [v ?? null]};
+  for (const x of [van, tot]) if (x > 1 && x < L - 1) { const m = voegKnipToe(n, x); if (m) n = m; }
+  const g = [0, ...n.k, L];
+  n.s.forEach((w, j) => { const mid = (g[j] + g[j + 1]) / 2; if (mid > van && mid < tot) { n.s[j] = B; if (n.h && j in n.h) n.h[j] = B; } });
+  return n;
+}
+async function rijDeelBraak(t, key, m, kant, vorige) {
+  const p = perceel(t.perceel_id), B = braakSoort()?.id; if (!p || !B) return vorige || null;
+  const i = key.lastIndexOf(':'), zid = key.slice(0, i), nr = +key.slice(i + 1), z = zoneVan(p.id, zid), bn = z && banenVan(z)[nr - 1]; if (!bn) return vorige || null;
+  const banen = [...(p.banen || [])], vakken = (p.vakken || []).map(v => ({...v, banen: [...(v.banen || [])]})), arr = z._vak ? vakken.find(v => v.id === z._vak.id).banen : banen;
+  const oorspr = vorige ? vorige.oud : arr[nr - 1] ?? null, L = bn.t1 - bn.t0;
+  arr[nr - 1] = m > 0 ? braakTussen(oorspr, kant === 'b' ? L - m : 0, kant === 'b' ? L : m, L, B) : oorspr;
+  if (!await plantenOpslaan(p, banen, vakken, p.gewas ?? null)) return false;
+  stukCache.delete(p.id + ':' + nr);
+  return m > 0 ? {oud: oorspr, m, kant} : null;
 }
 async function tmRijBezig(id, key) {   // "met deze rij ben ik nu bezig"
   const t = S.taken.find(x => x.id === id); if (!t) return;
