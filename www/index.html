@@ -5082,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v181';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v182';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11468,7 +11468,10 @@ function tmSuggesties() {
   tmSuggesties.taak = tk; return l;
 }
 const keuzeNaarTrekker = keuze => ({werktuig: keuze.filter(k => k.plek !== 'voor').map(k => k.naam).join(' + '), werktuig_voor: keuze.filter(k => k.plek === 'voor').map(k => k.naam).join(' + ')});
-const aangekoppeldTekst = t => [t?.werktuig_voor ? '▲ ' + t.werktuig_voor : '', t?.werktuig ? '▼ ' + t.werktuig : ''].filter(Boolean).join(' · ');
+// wat er aan de trekker hangt: zelf ingesteld, of (zonder dat) wat het trekkerkastje via het baken ziet
+const bakenWerktuig = t => { if (!t?.werktuig_id || !t.kastje_gezien || Date.now() - new Date(t.kastje_gezien).getTime() > 5 * 60e3) return '';
+  const m = (S.machines || []).find(x => x.id === t.werktuig_id); return m ? '📡 ' + m.naam : ''; };
+const aangekoppeldTekst = t => [t?.werktuig_voor ? '▲ ' + t.werktuig_voor : '', t?.werktuig ? '▼ ' + t.werktuig : bakenWerktuig(t)].filter(Boolean).join(' · ');
 function tmMachineOpen() {
   const tr = tmTrekker() || {werktuig: TM.werktuig, werktuig_voor: TM.werktuigVoor};
   TM.keuze = [...String(tr.werktuig_voor || '').split(' + ').filter(Boolean).map(naam => ({naam, plek: 'voor'})), ...String(tr.werktuig || '').split(' + ').filter(Boolean).map(naam => ({naam, plek: 'achter'}))];
@@ -13225,6 +13228,26 @@ function machineStatus(m) {
   }
   return uit;
 }
+// Bluetooth-bakens die de trekkerkastjes de laatste 10 minuten zagen (sterkste signaal eerst), voor het koppelen aan een machine
+function gezieneBakens() {
+  const l = {};
+  for (const t of S.tractoren || []) {
+    if (!t.kastje_gezien || Date.now() - new Date(t.kastje_gezien).getTime() > 10 * 60e3) continue;
+    for (const b of t.kastje_info?.bakens || []) if (b?.id && (!l[b.id] || b.rssi > l[b.id].rssi)) l[b.id] = {id: b.id, rssi: b.rssi, trekker: t.naam};
+  }
+  return Object.values(l).sort((a, b) => b.rssi - a.rssi);
+}
+function bakenOpties(huidig, eigenId) {
+  const al = id => (S.machines || []).find(x => x.baken && x.baken.toLowerCase() === id.toLowerCase() && x.id !== eigenId);
+  const o = [['', '— geen baken —']];
+  if (huidig) o.push([huidig, `${huidig} (nu gekoppeld)`]);
+  for (const b of gezieneBakens()) {
+    if (b.id === huidig) continue;
+    const afst = b.rssi > -60 ? 'dichtbij' : b.rssi > -75 ? 'een paar meter' : 'ver weg', ander = al(b.id);
+    o.push([b.id, `📡 ${b.id} · ${afst} bij ${b.trekker}${ander ? ` · ⚠️ al aan ${ander.naam}` : ''}`]);
+  }
+  return o;
+}
 async function machineFormulier(id, voor = {}) {
   if (!mag('machines_beheren')) return;
   const m = id ? machine(id) : {...voor}, isTr = voor.trekker || isTrekkerMachine(m);
@@ -13242,7 +13265,9 @@ async function machineFormulier(id, voor = {}) {
     {k: 'onderhoud_interval', label: 'Onderhoud elke … draaiuren', type: 'number', waarde: m.onderhoud_interval ?? '', placeholder: 'bijv. 500'},
     {k: 'onderhoud_bij', label: 'Laatste beurt bij … draaiuren', type: 'number', waarde: m.onderhoud_bij ?? ''},
     {k: 'keuring_datum', label: 'Keuring / APK geldig tot', type: 'date', waarde: m.keuring_datum || ''},
-    ...(isTr ? [] : [{k: 'tractor_id', label: 'Gekoppeld aan GPS-trekker', type: 'select', waarde: m.tractor_id || '', opties: [['', '— geen —'], ...S.tractoren.map(t => [t.id, t.naam])]}]),
+    ...(isTr ? [] : [{k: 'tractor_id', label: 'Gekoppeld aan GPS-trekker', type: 'select', waarde: m.tractor_id || '', opties: [['', '— geen —'], ...S.tractoren.map(t => [t.id, t.naam])]},
+      {k: 'baken', label: '📡 Bluetooth-baken op deze machine', type: 'select', waarde: m.baken || '', opties: bakenOpties(m.baken, m.id)},
+      {k: '_bakenuitleg', type: 'uitleg', waarde: gezieneBakens().length ? 'Leg het baken vlak bij de trekker met het kastje: het baken met "dichtbij" is het goede. Hangt de machine aan de trekker, dan ziet de app dat vanzelf.' : 'Nog geen baken gezien. Zet het baken aan en leg het bij een trekker met een kastje, wacht een minuut en open dit scherm opnieuw.'}]),
     {k: 'notitie', label: 'Aantekeningen', type: 'textarea', waarde: m.notitie || '', placeholder: 'bijv. olie 15W40, filternummers, dealer'},
     fotoVeld(m.fotos || [], "📷 Foto's (zie je bij elke taak met deze machine)")], id ? 'Opslaan' : 'Toevoegen');
   if (!w) return;
@@ -13259,6 +13284,12 @@ async function machineFormulier(id, voor = {}) {
     onderhoud_bij: n('onderhoud_bij'), keuring_datum: w.keuring_datum || null, tractor_id: w.tractor_id || null, notitie: w.notitie || null};
   const res = id ? await sb.from('machines').update(rij).eq('id', id).select().single() : await sb.from('machines').insert(rij).select().single();
   if (res.error) { toast('Opslaan mislukt: ' + foutTekst(res.error), 1); return; }
+  if (!isTr && (w.baken || '') !== (m.baken || '')) {   // baken apart opslaan (oud beheer.sql zonder kolom 'baken' blijft zo werken)
+    const ander = w.baken && (S.machines || []).find(x => x.baken && x.baken.toLowerCase() === w.baken.toLowerCase() && x.id !== res.data.id);
+    if (ander) { await sb.from('machines').update({baken: null}).eq('id', ander.id); ander.baken = null; }
+    const {error: eb} = await sb.from('machines').update({baken: w.baken || null}).eq('id', res.data.id);
+    if (eb) toast('Baken opslaan mislukt: ' + foutTekst(eb), 1); else { res.data.baken = w.baken || null; if (w.baken) toast(`📡 Baken gekoppeld${ander ? ` (los van ${ander.naam})` : ''}`); }
+  }
   const i = S.machines.findIndex(x => x.id === res.data.id); if (i >= 0) S.machines[i] = res.data; else S.machines.push(res.data);
   const tr = rij.tractor_id && S.tractoren.find(t => t.id === rij.tractor_id);
   if (tr && isTr && tr.naam !== rij.naam && mag('tractoren_beheren')) { tr.naam = rij.naam; await sb.from('tractoren').update({naam: rij.naam}).eq('id', tr.id); }
