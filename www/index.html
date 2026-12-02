@@ -5082,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v183';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v184';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11418,6 +11418,9 @@ function tmRender() {
     const vk = n => keuze.find(k => normTekst(k.naam) === normTekst(n)), tekst = aangekoppeldTekst(keuzeNaarTrekker(keuze));
     body = `<div class="rij" style="gap:10px"><button class="tmTerug" onclick="TM.scherm='start';tmRender()">◀ Terug</button><button class="tmTerug" style="background:#2e7d32;flex:1" onclick="tmWerktuigOpslaan()">✔ Klaar: ${esc(tekst || 'niets aangekoppeld')}</button></div>
     <div class="tmVraag">Wat zit er aangekoppeld? <small style="font-size:18px;font-weight:600">Tik om aan te koppelen (machines die voor én achter kunnen: nog een keer tikken = andere kant) · meerdere kan</small></div>
+    ${(() => { const tr = tmTrekker(), bm = kastjeActief(tr) ? bakenMachines(tr) : []; if (!bm.length) return '';
+      return `<div class="tmVraag" style="font-size:20px">📡 In de buurt (bakens):</div><div class="tmTegels tmMachines">${bm.map(({m, rssi, gekoppeld}) => { const k = vk(m.naam);
+        return `<button class="tmTegel ${k ? 'aan' : ''}" style="outline:3px solid #42a5f5" onclick="tmKeuzeWissel(${esc(JSON.stringify(m.naam))})">${(m.fotos || []).length ? `<img data-foto="${esc(m.fotos[0])}" alt="">` : '<span>📡</span>'}${esc(m.naam)}<small class="tmKlein2">${k ? (k.plek === 'voor' ? '▲ voor' : '▼ achter') + ' · ' : ''}${gekoppeld ? '🔗 rijdt mee' : rssi > -60 ? 'heel dichtbij' : rssi > -75 ? 'dichtbij' : 'verder weg'}</small></button>`; }).join('')}</div>`; })()}
     ${(() => { const sug = tmSuggesties().filter(n => !vk(n)); return sug.length ? `<div class="tmVraag" style="font-size:20px">📋 Nodig voor je taken:</div><div class="tmTegels tmMachines">${sug.map(n => { const x = machineOpNaam(n); return `<button class="tmTegel" style="outline:3px dashed #fb8c00" onclick="tmKeuzeWissel(${esc(JSON.stringify(x?.naam || n))})">${(x?.fotos || []).length ? `<img data-foto="${esc(x.fotos[0])}" alt="">` : '<span>⚙️</span>'}${esc(x?.naam || n)}<small class="tmKlein2">${tmSuggesties.taak[normTekst(n)] || ''}</small></button>`; }).join('')}</div><div class="tmVraag" style="font-size:20px">Alle machines:</div>` : ''; })()}
     <div class="tmTegels tmMachines"><button class="tmTegel ${!keuze.length ? 'aan' : ''}" onclick="TM.keuze=[];tmRender()"><span>🚫</span>Niets</button>
     ${ms.map(x => { const k = vk(x.naam); return `<button class="tmTegel ${k ? 'aan' : ''}" onclick="tmKeuzeWissel(${esc(JSON.stringify(x.naam))})">${(x.fotos || []).length ? `<img data-foto="${esc(x.fotos[0])}" alt="">` : '<span>⚙️</span>'}${esc(x.naam)}${k ? `<small class="tmKlein2">${k.plek === 'voor' ? '▲ voor' : '▼ achter'}</small>` : ''}</button>`; }).join('')}</div>
@@ -11500,6 +11503,71 @@ async function tmWerktuig(naam) {
     if (error) toast(/zet_werktuig|function/i.test(error.message || '') ? 'Voer eerst het nieuwe beheer.sql uit in Supabase' : foutTekst(error), 1); else { tr.werktuig = naam || null; tekenTractoren(); } }
   TM.scherm = 'start'; tmRender(); toast(naam ? `⚙️ ${naam} ${naam.includes(' + ') ? 'zitten' : 'zit'} erachter` : 'Niets aangekoppeld');
 }
+// ---------- trekkerkastje + bakens op de tablet: wat staat er in de buurt, en vragen bij aan- en afkoppelen ----------
+function bakenMachines(t) {   // machines waarvan het kastje nu het baken ziet (sterkste signaal eerst)
+  const l = [];
+  for (const b of t?.kastje_info?.bakens || []) {
+    const m = (S.machines || []).find(x => x.baken && x.baken.toLowerCase() === String(b.id).toLowerCase());
+    if (m && !l.some(y => y.m.id === m.id)) l.push({m, rssi: b.rssi, gekoppeld: !!b.gekoppeld});
+  }
+  return l;
+}
+const handKeuze = tr => [...String(tr?.werktuig_voor || '').split(' + ').filter(Boolean).map(naam => ({naam, plek: 'voor'})), ...String(tr?.werktuig || '').split(' + ').filter(Boolean).map(naam => ({naam, plek: 'achter'}))];
+const kastjeIds = tr => new Set([tr?.werktuig_id, tr?.werktuig_voor_id, ...(tr?.werktuig_ids || [])].filter(Boolean));
+async function zetKeuze(keuze) {   // aangekoppeld opslaan zonder van scherm te wisselen
+  const {werktuig, werktuig_voor} = keuzeNaarTrekker(keuze), tr = tmTrekker(); TM.werktuig = werktuig; TM.werktuigVoor = werktuig_voor;
+  if (!tr) return;
+  const {error} = await sb.rpc('zet_werktuig', {p_tractor: tr.id, p_werktuig: werktuig || null, p_voor: werktuig_voor || null});
+  if (error) { toast(foutTekst(error), 1); return; }
+  tr.werktuig = werktuig || null; tr.werktuig_voor = werktuig_voor || null; tekenTractoren(); if (TM.aan) tmRender();
+}
+// nee: niet nog eens vragen zolang het kastje hem blijft zien · houd: niet afkoppelen tot hij weer gezien wordt
+// gezien: alleen vragen of iets is afgekoppeld als het kastje hem deze keer echt heeft zien meerijden (niet na een herstart)
+const BK = {nee: new Set(), houd: new Set(), gezien: new Set(), rij: [], open: null, tik: null};
+function bakenControle() {
+  if (!TM.aan || !isApparaat()) return;
+  const tr = mijnKastje(); if (!tr) return;
+  const ids = kastjeIds(tr), hand = handKeuze(tr), handIds = new Set(hand.map(k => machineOpNaam(k.naam)?.id).filter(Boolean));
+  for (const id of ids) BK.gezien.add(id);
+  for (const id of [...BK.nee]) if (!ids.has(id)) BK.nee.delete(id);
+  for (const id of [...BK.houd]) if (ids.has(id)) BK.houd.delete(id);
+  const nodig = v => v.soort === 'aan' ? ids.has(v.id) && !handIds.has(v.id) && !BK.nee.has(v.id) && !!machine(v.id)
+                                       : !ids.has(v.id) && handIds.has(v.id) && BK.gezien.has(v.id) && !BK.houd.has(v.id);
+  const kandidaten = [...[...ids].map(id => ({soort: 'aan', id})), ...[...handIds].map(id => ({soort: 'af', id}))].filter(nodig);
+  for (const v of kandidaten) if (BK.open?.id !== v.id && !BK.rij.some(x => x.id === v.id)) BK.rij.push(v);
+  BK.rij = BK.rij.filter(nodig);
+  if (BK.open && !nodig(BK.open)) { clearInterval(BK.tik); BK.open = null; document.getElementById('bakenVraag')?.remove(); }   // klopt niet meer: vraag weg
+  if (!BK.open && BK.rij.length) bakenVraagToon(BK.rij.shift());
+}
+function bakenVraagToon(v) {
+  const tr = tmTrekker(), m = machine(v.id); if (!m) return;
+  const kant = v.soort === 'aan' ? (tr?.werktuig_voor_id === v.id ? 'voor' : 'achter') : null;
+  BK.open = {...v, kant, tot: Date.now() + 10000};
+  let el = document.getElementById('bakenVraag'); if (!el) { el = document.createElement('div'); el.id = 'bakenVraag'; document.body.appendChild(el); }
+  el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px';
+  el.innerHTML = `<div style="background:#1e2a1e;color:#fff;border-radius:18px;padding:24px;max-width:560px;width:100%;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.5)">
+    <div style="font-size:46px">${v.soort === 'aan' ? '🔗' : '↩️'}</div>
+    <div style="font-size:26px;font-weight:800;margin:6px 0">${esc(m.naam)} ${v.soort === 'aan' ? `aangekoppeld (${kant === 'voor' ? '▲ voor' : '▼ achter'})?` : 'afgekoppeld?'}</div>
+    <div style="font-size:17px;opacity:.85">${v.soort === 'aan' ? 'Het kastje ziet het baken van deze machine meerijden.' : 'Het kastje ziet het baken van deze machine niet meer meerijden.'}<br>Geen antwoord = <b>ja</b> over <b id="bakenTel">10</b> s</div>
+    <div style="height:8px;background:#455a64;border-radius:4px;margin:14px 0;overflow:hidden"><div id="bakenBalk" style="height:100%;width:100%;background:#66bb6a;transition:width .25s linear"></div></div>
+    <div style="display:flex;gap:12px"><button onclick="bakenAntwoord(false)" style="flex:1;font-size:24px;padding:18px;border-radius:12px;border:0;background:#c62828;color:#fff;font-weight:800">✖ Nee</button>
+    <button onclick="bakenAntwoord(true)" style="flex:1;font-size:24px;padding:18px;border-radius:12px;border:0;background:#2e7d32;color:#fff;font-weight:800">✔ Ja</button></div></div>`;
+  clearInterval(BK.tik);
+  BK.tik = setInterval(() => { if (!BK.open) return; const ms = Math.max(0, BK.open.tot - Date.now()), t = document.getElementById('bakenTel'), b = document.getElementById('bakenBalk');
+    if (t) t.textContent = Math.ceil(ms / 1000); if (b) b.style.width = (ms / 100) + '%'; if (ms <= 0) bakenAntwoord(true, true); }, 250);
+}
+async function bakenAntwoord(ja, vanzelf) {
+  const v = BK.open; if (!v) return; clearInterval(BK.tik); BK.open = null; document.getElementById('bakenVraag')?.remove();
+  const tr = tmTrekker(), m = machine(v.id); if (!m) return;
+  const zonder = handKeuze(tr).filter(k => normTekst(k.naam) !== normTekst(m.naam));
+  if (v.soort === 'aan') {
+    if (ja) { await zetKeuze([...zonder, {naam: m.naam, plek: v.kant}]); toast(`🔗 ${m.naam} aangekoppeld${vanzelf ? ' (geen antwoord)' : ''}`); } else BK.nee.add(v.id);
+  } else {
+    if (ja) { await zetKeuze(zonder); BK.gezien.delete(v.id); toast(`↩️ ${m.naam} afgekoppeld${vanzelf ? ' (geen antwoord)' : ''}`); } else BK.houd.add(v.id);
+  }
+  setTimeout(bakenControle, 300);
+}
+setInterval(bakenControle, 2000);
 async function tmVlag() {
   if (!TM.pid || !TM.pos) { toast(TM.pos ? 'Je staat niet op een perceel' : 'Nog geen GPS-plek', 1); return; }
   actief = TM.pid; await nieuweMarkering('vlag', JSON.parse(JSON.stringify(TM.pos))); tmRender();
