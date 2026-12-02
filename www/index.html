@@ -5112,7 +5112,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v196';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v198';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6956,17 +6956,19 @@ function trekkerGegevensTeken() {
   const ki = t.kastje_info || {}, oud = ms => !ms || Date.now() - new Date(ms).getTime() > 3 * 60e3;
   const live = !oud(t.bijgewerkt), kastjeAan = !oud(t.kastje_gezien);
   const g = (v, d = 0) => v == null || v === '' || isNaN(v) ? null : Number(v).toLocaleString('nl-NL', {maximumFractionDigits: d, minimumFractionDigits: d});
-  const tegel = (ico, label, waarde, eenheid, extra = '') => `<div class="trGegTegel ${waarde == null ? 'leeg' : ''}"><small>${ico} ${label}</small><b>${waarde ?? '–'}<span>${waarde == null ? '' : eenheid}</span></b>${extra ? `<small>${extra}</small>` : ''}</div>`;
-  const motorAan = t.toeren != null && t.toeren > 300;
-  const werk = t.hef != null && t.hef < 40 || t.aftakas != null && t.aftakas > 100;
+  const tegel = (ico, label, waarde, eenheid, extra = '') => `<div class="trGegTegel ${waarde == null || !kastjeAan ? 'leeg' : ''}"><small>${ico} ${label}</small><b>${waarde ?? '–'}<span>${waarde == null ? '' : eenheid}</span></b>${extra ? `<small>${extra}</small>` : ''}</div>`;
+  const motorAan = kastjeAan && t.toeren != null && t.toeren > 300;
+  const werk = kastjeAan && isWerk(t);
   el.innerHTML = `
-    <div class="trGegStatus">${kastjeAan ? (live ? '🟢 live' : '🟡 kastje aan, geen nieuwe plek') : '⚪ kastje niet actief'} · bijgewerkt ${geleden(t.bijgewerkt)}${motorAan ? ' · 🔊 motor draait' : t.toeren != null ? ' · motor uit' : ''}${werk && live ? ' · 🛠️ aan het werk' : ''}</div>
+    <div class="trGegStatus">${kastjeAan ? (live ? '🟢 live' : '🟡 kastje aan, geen nieuwe plek') : '⚪ trekker staat uit (kastje stuurt niks)'} · bijgewerkt ${geleden(t.bijgewerkt)}${motorAan ? ' · 🔊 motor draait' : kastjeAan && t.toeren != null ? ' · motor uit' : ''}${werk && live ? ' · 🛠️ aan het werk' : ''}</div>
+    ${!kastjeAan && t.kastje_gezien ? `<p class="hint" style="margin:0 0 6px">De waarden hieronder zijn de laatst gemeten waarden, van ${geleden(t.kastje_gezien)}. Zonder accu in het kastje is dat het moment dat de stroom eraf ging.</p>` : ''}
+    ${t.bestuurder && kastjeAan ? `<div class="trGegWerktuig">👤 ${esc(t.bestuurder)}</div>` : ''}
     ${aangekoppeldTekst(t) ? `<div class="trGegWerktuig">⚙️ ${esc(aangekoppeldTekst(t))}</div>` : ''}
     <div class="trGegTegels">
       ${tegel('⚙️', 'Toerental', g(t.toeren), ' tpm')}
       ${tegel('🏎️', 'Snelheid', g(t.snelheid, 1), ' km/u')}
-      ${tegel('🔄', 'Aftakas', g(t.aftakas), ' tpm', t.aftakas != null ? (t.aftakas > 100 ? 'draait' : 'stil') : '')}
-      ${tegel('↕️', 'Hefinrichting', g(t.hef), ' %', t.hef != null ? (t.hef < 40 ? 'omlaag (in het werk)' : 'omhoog') : '')}
+      ${tegel('🔄', 'Aftakas', g(t.aftakas), ' tpm', t.aftakas != null ? (!kastjeAan ? 'laatst gemeten' : t.aftakas > 100 ? 'draait' : 'stil') : '')}
+      ${tegel('↕️', 'Hefinrichting', g(t.hef), ' %', t.hef != null ? (!kastjeAan ? 'laatst gemeten' : t.hef < werkRegel(t).hef ? 'omlaag (in de grond)' : 'omhoog') : '')}
       ${tegel('⛽', 'Verbruik', g(t.brandstof_lh, 1), ' l/u')}
       ${tegel('🛢️', 'Tank', g(t.brandstof_pct), ' %')}
       ${tegel('🌡️', 'Koelvloeistof', g(t.koelvloeistof), ' °C')}
@@ -7189,7 +7191,7 @@ function routeInfoToon(i) {
     const pp = pc && sp ? partijenOpRij(pc, sp.zone, sp.spoor) : [], plant = [...new Set(pp.map(y => [soort(y.soort_id)?.naam, partijRas(y)].filter(Boolean).join(' – ')).filter(Boolean))].join(', ');
     const werkwoord = doen || (tk ? String(tk.tekst).split(':')[0].trim() : '') || 'Aan het werk';
     const wat = x[2] ? `${werkwoord}${plant ? ': ' + plant : tk && tk.tekst.includes(':') ? ':' + tk.tekst.split(':').slice(1).join(':') : ''}` : (pc && sp ? 'Rijden, machine eruit' : pc ? 'Keren op het kopeinde' : 'Rijden');
-    waar = `<div class="rtWat">🛠️ <b>${esc(wat)}</b>${x[10] ? ` <small>(${esc(x[10])})</small>` : ''}</div>` + (waar ? `<div>${waar}</div>` : ''); } catch {}
+    waar = `<div class="rtWat">🛠️ <b>${esc(wat)}</b>${x[10] ? ` <small>(${esc(x[10])})</small>` : ''}</div>` + (waar ? `<div>${waar}</div>` : '') + (x[11] ? `<div>👤 ${esc(x[11])}</div>` : ''); } catch {}
   const html = `<div class="routeTipIn"><b>🕘 ${t}</b>${x[2] ? ' <span class="rtWerk">⛏️ machine in de grond</span>' : ''}
     ${waar}<div class="rtGrid"><span>🏎️ ${g(x[4], 1)} km/u</span><span>⚙️ ${g(x[5])} tpm</span><span>⛽ ${g(x[6], 1)} l/u</span><span>↕️ hef ${g(x[7])} %</span><span>🔄 aftakas ${g(x[8])} tpm</span></div></div>`;
   if (!routeInfoToon.p) { routeInfoToon.p = L.circleMarker(ll, {radius: 7, color: '#fff', weight: 3, fillColor: '#ff6d00', fillOpacity: 1, interactive: false}); routeInfoToon.tip = L.tooltip({permanent: true, direction: 'top', offset: [0, -10], className: 'routeTip', interactive: false}); }
@@ -11642,9 +11644,16 @@ async function zetBio(id, aan) { await wijzig(id, {bio: aan}); render(true); toa
    en snel iets registreren. Start vanzelf als dat op dit apparaat is aangezet (of met ?trekker=1 in de link). */
 const TM = {aan: false, watch: null, pos: null, pid: null, handmatig: false, scherm: 'start', wake: null, klok: null, chauffeur: null, weg: 0};
 const chauffeursLijst = () => S.profielen.filter(u => u.chauffeur && !u.apparaat).sort((a, b) => (a.naam || '').localeCompare(b.naam || '', 'nl'));
-function tmKiesChauffeur(id) { const u = S.profielen.find(x => x.id === id); TM.chauffeur = u ? {id: u.id, naam: u.naam} : null; TM.scherm = 'start'; tmRender(); if (u) toast(`👋 Hoi ${u.naam.split(' ')[0]}`);
+// de trekkertablet meldt wie er op de trekker zit (voor de route: wie reed er op dat moment). Elke 5 min opnieuw zolang hij ingelogd is.
+async function chauffeurMelden() {
+  const tid = mijnProfiel()?.trekker_id; if (!isApparaat() || !tid) return;
+  const uid = TM.aan ? TM.chauffeur?.id || null : null; chauffeurMelden.vorige = uid; chauffeurMelden.t = Date.now();
+  try { await sb.rpc('trekker_bestuurder', {p_tractor: tid, p_user: uid}); } catch {}
+}
+setInterval(() => { if (isApparaat() && (TM.chauffeur?.id || chauffeurMelden.vorige) && (Date.now() - (chauffeurMelden.t || 0) > 300e3 || (TM.chauffeur?.id || null) !== chauffeurMelden.vorige)) chauffeurMelden(); }, 15000);
+function tmKiesChauffeur(id) { const u = S.profielen.find(x => x.id === id); TM.chauffeur = u ? {id: u.id, naam: u.naam} : null; chauffeurMelden(); TM.scherm = 'start'; tmRender(); if (u) toast(`👋 Hoi ${u.naam.split(' ')[0]}`);
   if (!rijdt) apparaatGPS(); else laatste = {t: 0}; }   // meteen de nieuwe chauffeur doorgeven
-function tmAfmelden() { TM.chauffeur = null; TM.scherm = 'wie'; tmRender(); }
+function tmAfmelden() { TM.chauffeur = null; chauffeurMelden(); TM.scherm = 'wie'; tmRender(); }
 // tablet een tijd uit of weggelegd: de volgende keer opnieuw kiezen wie er rijdt
 document.addEventListener('visibilitychange', () => { if (document.hidden) TM.weg = Date.now(); else if (TM.weg && Date.now() - TM.weg > 10 * 60e3 && TM.chauffeur) { TM.chauffeur = null; if (TM.aan) { TM.scherm = 'wie'; tmRender(); } } });
 const tmAltijd = () => { try { return localStorage.getItem('trekker_start') === '1'; } catch { return false; } };
