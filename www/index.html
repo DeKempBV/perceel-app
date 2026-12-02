@@ -5082,7 +5082,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v182';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v183';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11469,9 +11469,18 @@ function tmSuggesties() {
 }
 const keuzeNaarTrekker = keuze => ({werktuig: keuze.filter(k => k.plek !== 'voor').map(k => k.naam).join(' + '), werktuig_voor: keuze.filter(k => k.plek === 'voor').map(k => k.naam).join(' + ')});
 // wat er aan de trekker hangt: zelf ingesteld, of (zonder dat) wat het trekkerkastje via het baken ziet
-const bakenWerktuig = t => { if (!t?.werktuig_id || !t.kastje_gezien || Date.now() - new Date(t.kastje_gezien).getTime() > 5 * 60e3) return '';
-  const m = (S.machines || []).find(x => x.id === t.werktuig_id); return m ? '📡 ' + m.naam : ''; };
-const aangekoppeldTekst = t => [t?.werktuig_voor ? '▲ ' + t.werktuig_voor : '', t?.werktuig ? '▼ ' + t.werktuig : bakenWerktuig(t)].filter(Boolean).join(' · ');
+// (kastje + bakens: voor = fronthef, achter, en eventueel nog meer machines, bijv. een kar)
+const bakenRecent = t => !!(t?.kastje_gezien && Date.now() - new Date(t.kastje_gezien).getTime() < 5 * 60e3);
+const machNaam = id => (S.machines || []).find(x => x.id === id)?.naam || '';
+const bakenWerktuig = (t, kant) => { if (!bakenRecent(t)) return '';
+  if (kant === 'voor') return t.werktuig_voor_id ? machNaam(t.werktuig_voor_id) : '';
+  const rest = (t.werktuig_ids || []).filter(id => id !== t.werktuig_voor_id && id !== t.werktuig_id).map(machNaam).filter(Boolean);
+  return [t.werktuig_id ? machNaam(t.werktuig_id) : '', ...rest].filter(Boolean).join(' + '); };
+const aangekoppeldTekst = t => {
+  const v = t?.werktuig_voor || bakenWerktuig(t, 'voor'), a = t?.werktuig || bakenWerktuig(t, 'achter');
+  const viaBaken = !t?.werktuig_voor && !t?.werktuig && (v || a);
+  return [v ? '▲ ' + v : '', a ? '▼ ' + a : ''].filter(Boolean).join(' · ') + (viaBaken ? ' 📡' : '');
+};
 function tmMachineOpen() {
   const tr = tmTrekker() || {werktuig: TM.werktuig, werktuig_voor: TM.werktuigVoor};
   TM.keuze = [...String(tr.werktuig_voor || '').split(' + ').filter(Boolean).map(naam => ({naam, plek: 'voor'})), ...String(tr.werktuig || '').split(' + ').filter(Boolean).map(naam => ({naam, plek: 'achter'}))];
