@@ -5114,7 +5114,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v206';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v207';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -10265,7 +10265,8 @@ function dagtaakStandaard(appLijn, ssorLijn, st) {
 }
 async function lijnPopVerversen() {
   const {error} = await sb.rpc('ssor_verzoek');
-  if (error) { toast(/ssor_verzoek|schema cache/i.test(error.message) ? 'Draai eerst ssor-lijnen-dagtaak.sql in Supabase' : foutTekst(error), 1); }
+  // alleen "draai de SQL" als de functie echt ontbreekt; anders de echte melding (bijv. twee versies van dezelfde functie)
+  if (error) { const m = error.message || ''; toast(/best candidate|not unique/i.test(m) ? 'Er staan twee versies van ssor_verzoek in de database: draai ssor-oude-functies-weg.sql in Supabase' : /Could not find|does not exist/i.test(m) ? 'Draai eerst ssor-lijnen-dagtaak.sql in Supabase' : foutTekst(error), 1); }
   else toast('🔄 SSOR wordt bijgewerkt; binnen ± 2 minuten staan de nieuwe dagtaken erin');
   const doe = async () => { if (!$('#lpPop')) return; const oud = LP.dagtaak; await ssorLijnenLaden(true); LP.st = ssorStandVan(LP.ssorLijn) || {}; if (oud === undefined) LP.dagtaak = dagtaakStandaard(LP.appLijn, LP.ssorLijn, LP.st); lijnPopTeken(); };
   await doe(); clearTimeout(LP.vt1); clearTimeout(LP.vt2); LP.vt1 = setTimeout(doe, 130000); LP.vt2 = setTimeout(doe, 250000);
