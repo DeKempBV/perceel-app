@@ -443,7 +443,7 @@ section[data-vbcel].over{outline:3px dashed #2e7d32}
 .dialoog{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px}
 .dialoog.trGeg{max-width:640px;max-height:90vh;overflow:auto}
 .routeTip{padding:0;border:0;border-radius:12px;box-shadow:0 4px 16px #0005;background:#1e2a1e;color:#fff}.routeTip:before{border-top-color:#1e2a1e!important}
-.routeTipIn{padding:8px 12px;font-size:13px;line-height:1.5;white-space:nowrap}.rtWerk{color:#ffb74d;font-weight:700}.rtGrid{display:grid;grid-template-columns:auto auto;gap:0 14px}
+.routeTipIn{padding:8px 12px;font-size:13px;line-height:1.5;white-space:nowrap}.rtWerk{color:#ffb74d;font-weight:700}.rtWat{font-size:15px;margin:2px 0}.rtWat small{opacity:.75}.rtGrid{display:grid;grid-template-columns:auto auto;gap:0 14px}
 .dialoog.tov{max-width:1320px;width:96vw;max-height:92vh;overflow:auto;background:#f4f6f2}
 .tovKop{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}.tovKop h3{margin:0;font-size:22px}
 .tovSamen{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 14px}.tovSamen div{background:#fff;border-radius:12px;padding:8px 14px;box-shadow:0 1px 3px #0001}.tovSamen small{display:block;color:#607d8b;font-size:12px}.tovSamen b{font-size:22px;color:#263238}
@@ -5111,7 +5111,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v193';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v194';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6871,7 +6871,7 @@ function tekenTractoren() {
     const beh = mag('tractoren_beheren'), sleep = beh && trSlepen && !isEchtLive(t);
     const ap = TA[t.id]?.pos, in3d = V2.live3d?.has(t.id);
     const mk = L.marker(achterasPlek(t, ap || [+t.lat, +t.lng, +t.richting || 0]), {icon: in3d ? trLeegIcoon() : tractorIcoon(ap ? {...t, richting: ap[2]} : t), zIndexOffset: 1000, draggable: sleep, autoPan: true})
-      .bindPopup(info + `${t.nep_live && beh ? '<br><small>🎭 nep-live (door een beheerder aangezet)</small>' : ''}<div class="rij" style="margin-top:8px;flex-wrap:wrap">${t.kastje_gezien ? `<button class="knop klein" onclick="map.closePopup();trekkerGegevens('${t.id}')">📊 Live gegevens</button>` : ''}<button class="knop klein" onclick="volgTractor('${t.id}')">${volgId === t.id ? 'Stop volgen' : 'Volgen'}</button><button class="knop klein licht" onclick="routeTerugKies('${t.id}')">🕘 Route</button>
+      .bindPopup(info + `${t.nep_live && beh ? '<br><small>🎭 nep-live (door een beheerder aangezet)</small>' : ''}<div class="rij" style="margin-top:8px;flex-wrap:wrap">${t.kastje_gezien ? `<button class="knop klein" onclick="map.closePopup();trekkerGegevens('${t.id}')">📊 Live gegevens</button>` : ''}<button class="knop klein" onclick="volgTractor('${t.id}')">${volgId === t.id ? 'Stop volgen' : 'Volgen'}</button>${isApparaat() ? '' : `<button class="knop klein licht" onclick="routeTerugKies('${t.id}')">🕘 Route</button>`}
         ${beh ? `<button class="knop klein licht" onclick="nepLive('${t.id}')">${t.nep_live ? '🎭 Nep-live uit' : '🎭 Nep-live aan'}</button>${isEchtLive(t) ? '<small class="hint">Echte live locatie: niet te verslepen</small>' : `<button class="knop klein licht" onclick="map.closePopup();zetTrSlepen(${!trSlepen})">${trSlepen ? '✋ Klaar met slepen' : '✋ Verslepen'}</button>`}` : ''}</div>`)
       .addTo(tractorLaag);
     if (sleep) mk.bindTooltip(esc(t.naam) + ' ✋', {permanent: true, direction: 'bottom', offset: [0, 18], className: 'tractor-label'});   // naam alleen bij verslepen; anders pas bij aantikken
@@ -6936,7 +6936,7 @@ function tovTeken() {
         <div class="tovKlein">${[t.koelvloeistof != null ? `🌡️ ${g(t.koelvloeistof)} °C` : '', t.motoruren != null ? `⏱️ ${g(t.motoruren, 1)} motoruren` : '', ki.gps ? '🛰️ ' + esc(ki.gps) : '', ki.sig != null ? `📶 ${ki.sig}/31` : '', t.kastje_gezien ? 'kastje ' + geleden(t.kastje_gezien) : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>
         <div class="tovDag"><b>Vandaag</b><div class="tovDagG"><span><b>${g(c.km, 1) ?? '0'} km</b>gereden</span><span><b>${g(c.werk_km, 1) ?? '0'} km</b>aan het werk</span><span><b>${g(c.liter, 0) ?? '0'} l</b>diesel (≈)</span>
           <span><b>${g(c.motor_u, 1) ?? '0'} u</b>motor aan</span><span><b>${g(c.werk_u, 1) ?? '0'} u</b>aan het werk</span><span><b>${g(c.gem_lh, 1) ?? '–'} l/u</b>gemiddeld</span></div>${tovTijdlijn(c.blok)}</div>
-        <div class="tovKnop">${t.lat != null ? `<button class="knop klein" onclick="trekkerOverzichtDicht();if(volgId!=='${t.id}')volgTractor('${t.id}')">🎯 Op de kaart</button>` : ''}<button class="knop klein licht" onclick="trekkerOverzichtDicht();routeTerugToon('${t.id}',dKey(new Date()))">🕘 Route vandaag</button>${t.kastje_gezien ? `<button class="knop klein licht" onclick="trekkerGegevens('${t.id}')">📊 Details</button>` : ''}</div></div>`; }).join('') || '<p class="hint">Nog geen trekkers.</p>'}</div>`;
+        <div class="tovKnop">${t.lat != null ? `<button class="knop klein" onclick="trekkerOverzichtDicht();if(volgId!=='${t.id}')volgTractor('${t.id}')">🎯 Op de kaart</button>` : ''}${isApparaat() ? '' : `<button class="knop klein licht" onclick="trekkerOverzichtDicht();routeTerugToon('${t.id}',dKey(new Date()))">🕘 Route vandaag</button>`}${t.kastje_gezien ? `<button class="knop klein licht" onclick="trekkerGegevens('${t.id}')">📊 Details</button>` : ''}</div></div>`; }).join('') || '<p class="hint">Nog geen trekkers.</p>'}</div>`;
 }
 // ---- 📊 live gegevens van een trekker met kastje: toerental, aftakas, hef, brandstof … (werkt vanzelf bij) ----
 function trekkerGegevens(tid) {
@@ -7131,7 +7131,7 @@ function routeTekenen(pts, laag) {
 }
 let routeTerug = null;
 async function routeTerugKies(id) {
-  map?.closePopup();
+  map?.closePopup(); if (isApparaat()) return;   // op de trekkertablet geen routes terugkijken
   const t = S.tractoren.find(x => x.id === id), w = await formulier(`🕘 Route van ${t?.naam || 'de trekker'} terugkijken`, [
     {k: 'dag', label: 'Dag', type: 'date', waarde: routeTerug?.id === id ? routeTerug.dag : dKey(new Date())},
     {k: 'van', label: 'Van', type: 'time', waarde: '00:00'}, {k: 'tot', label: 'Tot', type: 'time', waarde: '23:59'},
@@ -7169,19 +7169,37 @@ function routeHoverAan() {
     const m = map.project(e.latlng, z); let best = -1, bd = 16 * 16;
     for (let i = 0; i < r.pp.length; i++) { const dx = r.pp[i].x - m.x, dy = r.pp[i].y - m.y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
     if (best < 0) routeInfoWeg(); else routeInfoToon(best);
+    return best >= 0;
   };
   map.on('mousemove', e => { if (routeHoverAan.t) return; routeHoverAan.t = setTimeout(() => { routeHoverAan.t = 0; zoek(e); }, 40); });
-  map.on('click', e => { if (routeTerug) zoek(e); });
+  // op de route getikt: alleen de trekkerinfo, niet ook nog de spoor-popup van het perceel eronder
+  map.on('click', e => { if (routeTerug && zoek(e)) setTimeout(() => map.closePopup(), 0); });
   map.getContainer().addEventListener('mouseleave', routeInfoWeg);
 }
 function routeInfoToon(i) {
   const x = routeTerug.pts[i], ll = [x[0], x[1]], g = (v, d = 0) => v == null || v === '' || isNaN(v) ? '–' : Number(v).toLocaleString('nl-NL', {maximumFractionDigits: d});
   const t = x[3] ? new Date(x[3] * 1000).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit', second: '2-digit'}) : '';
-  const html = `<div class="routeTipIn"><b>🕘 ${t}</b>${x[2] ? ' <span class="rtWerk">⛏️ aan het werk</span>' : ''}
-    <div class="rtGrid"><span>🏎️ ${g(x[4], 1)} km/u</span><span>⚙️ ${g(x[5])} tpm</span><span>⛽ ${g(x[6], 1)} l/u</span><span>↕️ hef ${g(x[7])} %</span><span>🔄 aftakas ${g(x[8])} tpm</span></div></div>`;
+  let waar = ''; try { const pg = puntGeo([x[1], x[0]]), pc = perceelOpPunt(pg), sp = pc && spoorOpPunt(pc.id, pg);
+    waar = pc ? `📍 ${esc(pc.naam)}${sp ? ` · spoor <b>${sp.spoor}</b>${sp.vak ? ' · vak ' + esc(sp.vak) : ''}` : ' · kopeinde / naast de sporen'}` : '';
+    // wat er gedaan werd: de taak van dat moment, anders afgeleid van de machine (rooier = rooien, …)
+    const tk = pc && x[3] ? routeTaak(pc.id, x[3], x[10]) : null, ws = x[10] ? werktuigSoort({werktuig: x[10]}) : '';
+    const doen = {rooier: 'Rooien', plant: 'Planten / poten', zaai: 'Zaaien', frees: 'Frezen', ploeg: 'Ploegen', cultivator: 'Cultivateren', spuit: 'Spuiten', strooier: 'Strooien', tank: 'Mest uitrijden', maaier: 'Maaien', rol: 'Rollen', kar: 'Transport'}[ws] || '';
+    const wat = x[2] ? (tk ? tk.tekst : doen || 'Aan het werk') : (pc && sp ? 'Rijden, machine eruit' : pc ? 'Keren op het kopeinde' : 'Rijden');
+    waar = `<div class="rtWat">🛠️ <b>${esc(wat)}</b>${x[10] ? ` <small>(${esc(x[10])})</small>` : ''}</div>` + (waar ? `<div>${waar}</div>` : ''); } catch {}
+  const html = `<div class="routeTipIn"><b>🕘 ${t}</b>${x[2] ? ' <span class="rtWerk">⛏️ machine in de grond</span>' : ''}
+    ${waar}<div class="rtGrid"><span>🏎️ ${g(x[4], 1)} km/u</span><span>⚙️ ${g(x[5])} tpm</span><span>⛽ ${g(x[6], 1)} l/u</span><span>↕️ hef ${g(x[7])} %</span><span>🔄 aftakas ${g(x[8])} tpm</span></div></div>`;
   if (!routeInfoToon.p) { routeInfoToon.p = L.circleMarker(ll, {radius: 7, color: '#fff', weight: 3, fillColor: '#ff6d00', fillOpacity: 1, interactive: false}); routeInfoToon.tip = L.tooltip({permanent: true, direction: 'top', offset: [0, -10], className: 'routeTip', interactive: false}); }
   routeInfoToon.p.setLatLng(ll); if (!map.hasLayer(routeInfoToon.p)) routeInfoToon.p.addTo(map);
   routeInfoToon.tip.setLatLng(ll).setContent(html); if (!map.hasLayer(routeInfoToon.tip)) routeInfoToon.tip.addTo(map);
+}
+// welke taak was er op dat moment op dat perceel bezig (of die dag klaar gekomen), het liefst met dezelfde machine
+function routeTaak(pid, ts, wnaam) {
+  const d = ts * 1000, dag = dKey(new Date(d)), mw = wnaam ? normTekst(wnaam) : '';
+  const tijdScore = t => { const a = t.bezig_sinds ? +new Date(t.bezig_sinds) : null, b = t.klaar_op ? +new Date(t.klaar_op) : null;
+    if (a && a <= d && (!b || b >= d)) return 3; if (b && dKey(new Date(b)) === dag && b >= d) return 2; if (b && dKey(new Date(b)) === dag) return 1; if (!t.klaar && String(t.gepland || '').slice(0, 10) === dag) return 1; return 0; };
+  let best = null, bs = 0;
+  for (const t of S.taken) { if (t.perceel_id !== pid || isRolTaak(t)) continue; const sc = tijdScore(t) * 10 + (mw && normTekst(`${t.werktuig || ''} ${t.tekst || ''}`).includes(mw) ? 5 : 0); if (sc >= 10 && sc > bs) { bs = sc; best = t; } }
+  return best;
 }
 function routeInfoWeg() { if (routeInfoToon.p && map?.hasLayer(routeInfoToon.p)) map.removeLayer(routeInfoToon.p); if (routeInfoToon.tip && map?.hasLayer(routeInfoToon.tip)) map.removeLayer(routeInfoToon.tip); }
 async function volgTractor(id) {
@@ -7319,7 +7337,7 @@ function htmlTractoren() {
         <small>${t.nep_live && !isEchtLive(t) ? '🎭 ' : ''}${isLive(t) ? `🟢 live${t.snelheid != null ? ' · ' + Math.round(t.snelheid) + ' km/u' : ''}${t.bestuurder ? ' · 👤 ' + esc(t.bestuurder) : ''}` : '⚪ ' + geleden(t.bijgewerkt)}</small>
         ${(() => { const m = (S.machines || []).find(x => x.tractor_id === t.id); if (!m) return ''; const st = machineStatus(m);
           return `<small>${[m.kenteken ? esc(m.kenteken) : '', m.draaiuren != null ? '⏱️ ' + getal(m.draaiuren) + ' u' : '', m.stoffen ? {mest: '🌾 mest', spuit: '🧪 spuit', beide: '🌾🧪'}[m.stoffen] : ''].filter(Boolean).join(' · ')}</small>${st.map(x => `<small class="mst ${x.niveau}">${x.tekst}</small>`).join('')}`; })()}</div>
-      ${t.kastje_gezien ? `<button class="icoon" title="Live gegevens (trekkerkastje)" onclick="trekkerGegevens('${t.id}')">📊</button>` : ''}<button class="icoon" title="Gereden route terugkijken" onclick="routeTerugKies('${t.id}')">🕘</button>
+      ${t.kastje_gezien ? `<button class="icoon" title="Live gegevens (trekkerkastje)" onclick="trekkerGegevens('${t.id}')">📊</button>` : ''}${isApparaat() ? '' : `<button class="icoon" title="Gereden route terugkijken" onclick="routeTerugKies('${t.id}')">🕘</button>`}
       ${t.lat != null ? `<button class="icoon" title="${volgId === t.id ? 'Stop volgen' : 'Volgen op de kaart'}" onclick="volgTractor('${t.id}')">${volgId === t.id ? '⏹️' : '🎯'}</button>` : ''}
       ${beh ? `<button class="icoon ${t.nep_live ? 'aan' : ''}" title="${t.nep_live ? 'Nep-live uitzetten' : 'Nep-live aanzetten (om te laten zien)'}" onclick="nepLive('${t.id}')">🎭</button>` : ''}
       ${mag('tractor_rijden') && rijdt !== t.id && !isApparaat() ? `<button class="icoon" title="Ik rijd met deze tractor" onclick="startRijden('${t.id}')">📱</button>` : ''}
