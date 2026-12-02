@@ -442,6 +442,7 @@ section[data-vbcel].over{outline:3px dashed #2e7d32}
 #modal.open{display:flex}
 .dialoog{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px}
 .dialoog.trGeg{max-width:640px;max-height:90vh;overflow:auto}
+body.routeKijken .leaflet-tooltip:not(.routeTip):not(.tractor-label){display:none!important}
 .routeTip{padding:0;border:0;border-radius:12px;box-shadow:0 4px 16px #0005;background:#1e2a1e;color:#fff}.routeTip:before{border-top-color:#1e2a1e!important}
 .routeTipIn{padding:8px 12px;font-size:13px;line-height:1.5;white-space:nowrap}.rtWerk{color:#ffb74d;font-weight:700}.rtWat{font-size:15px;margin:2px 0}.rtWat small{opacity:.75}.rtGrid{display:grid;grid-template-columns:auto auto;gap:0 14px}
 .dialoog.tov{max-width:1320px;width:96vw;max-height:92vh;overflow:auto;background:#f4f6f2}
@@ -5111,7 +5112,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v194';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v195';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7149,7 +7150,7 @@ async function routeTerugToon(id, dag, van = '00:00', tot = '23:59') {
   tekenTractoren();
   let km = 0, kmW = 0; for (let i = 1; i < pts.length; i++) { const d = hefMeters([pts[i - 1][1], pts[i - 1][0]], [pts[i][1], pts[i][0]]); if (d < 150) { km += d; if (pts[i][2]) kmW += d; } }
   if (pts.length > 1 && map) map.fitBounds(L.latLngBounds(pts.map(x => [x[0], x[1]])), {padding: [40, 40]});
-  routeHoverAan(); routeInfoWeg();
+  routeHoverAan(); routeInfoWeg(); document.body.classList.add('routeKijken');
   const dagNaar = n => { const d = new Date(dag + 'T12:00'); d.setDate(d.getDate() + n); return dKey(d); };
   banner(`🕘 <b>${esc(t?.naam || 'Trekker')}</b> · ${datumKort(dag + 'T12:00')}${van !== '00:00' || tot !== '23:59' ? ` ${van}–${tot}` : ''}: ${pts.length > 1 ? `${getal(Math.round(km / 100) / 10, 1)} km gereden${kmW ? `, waarvan <b>${getal(Math.round(kmW / 100) / 10, 1)} km aan het werk</b> (dik oranje)` : ''}` : 'geen route op deze dag'}`,
     [['◀ Dag eerder', () => routeTerugToon(id, dagNaar(-1))], ['Dag later ▶', () => routeTerugToon(id, dagNaar(1))], ['✕ Sluiten', routeTerugUit]]);
@@ -7159,7 +7160,7 @@ async function routeTerugToon(id, dag, van = '00:00', tot = '23:59') {
   k.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom, 0px));z-index:99990;font-size:20px;font-weight:800;padding:14px 22px;border-radius:30px;border:0;background:#ff6d00;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.4)';
   k.textContent = `✕ Route uit (${t?.naam || 'trekker'}, ${datumKort(dag + 'T12:00')})`;
 }
-function routeTerugUit() { routeTerug = null; banner(); routeInfoWeg(); document.getElementById('routeUit')?.remove(); tekenTractoren(); }
+function routeTerugUit() { routeTerug = null; document.body.classList.remove('routeKijken'); banner(); routeInfoWeg(); document.getElementById('routeUit')?.remove(); tekenTractoren(); }
 // muis over de route (of erop tikken): tijd, snelheid, toerental, diesel, hef en aftakas op dat moment
 function routeHoverAan() {
   if (routeHoverAan.aan || !map) return; routeHoverAan.aan = true;
@@ -7184,7 +7185,10 @@ function routeInfoToon(i) {
     // wat er gedaan werd: de taak van dat moment, anders afgeleid van de machine (rooier = rooien, …)
     const tk = pc && x[3] ? routeTaak(pc.id, x[3], x[10]) : null, ws = x[10] ? werktuigSoort({werktuig: x[10]}) : '';
     const doen = {rooier: 'Rooien', plant: 'Planten / poten', zaai: 'Zaaien', frees: 'Frezen', ploeg: 'Ploegen', cultivator: 'Cultivateren', spuit: 'Spuiten', strooier: 'Strooien', tank: 'Mest uitrijden', maaier: 'Maaien', rol: 'Rollen', kar: 'Transport'}[ws] || '';
-    const wat = x[2] ? (tk ? tk.tekst : doen || 'Aan het werk') : (pc && sp ? 'Rijden, machine eruit' : pc ? 'Keren op het kopeinde' : 'Rijden');
+    // de plant die op dat spoor stond (ook als het nu braak is: de partij blijft aan het spoor hangen)
+    const pp = pc && sp ? partijenOpRij(pc, sp.zone, sp.spoor) : [], plant = [...new Set(pp.map(y => [soort(y.soort_id)?.naam, partijRas(y)].filter(Boolean).join(' – ')).filter(Boolean))].join(', ');
+    const werkwoord = doen || (tk ? String(tk.tekst).split(':')[0].trim() : '') || 'Aan het werk';
+    const wat = x[2] ? `${werkwoord}${plant ? ': ' + plant : tk && tk.tekst.includes(':') ? ':' + tk.tekst.split(':').slice(1).join(':') : ''}` : (pc && sp ? 'Rijden, machine eruit' : pc ? 'Keren op het kopeinde' : 'Rijden');
     waar = `<div class="rtWat">🛠️ <b>${esc(wat)}</b>${x[10] ? ` <small>(${esc(x[10])})</small>` : ''}</div>` + (waar ? `<div>${waar}</div>` : ''); } catch {}
   const html = `<div class="routeTipIn"><b>🕘 ${t}</b>${x[2] ? ' <span class="rtWerk">⛏️ machine in de grond</span>' : ''}
     ${waar}<div class="rtGrid"><span>🏎️ ${g(x[4], 1)} km/u</span><span>⚙️ ${g(x[5])} tpm</span><span>⛽ ${g(x[6], 1)} l/u</span><span>↕️ hef ${g(x[7])} %</span><span>🔄 aftakas ${g(x[8])} tpm</span></div></div>`;
