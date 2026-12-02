@@ -442,6 +442,7 @@ section[data-vbcel].over{outline:3px dashed #2e7d32}
 #modal.open{display:flex}
 .dialoog{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px}
 .dialoog.trGeg{max-width:640px;max-height:90vh;overflow:auto}
+.trGroep{font-weight:800;font-size:13px;color:#2e7d32;text-transform:uppercase;letter-spacing:.04em;margin:12px 0 2px}.tovGroep{font-weight:800;font-size:15px;color:#2e7d32;margin:16px 0 8px}
 .teamDicht{padding-top:10px;padding-bottom:10px}.teamDicht:hover{background:#f6f8f4}.teamPijl{color:#78909c;font-size:13px;margin-left:auto;padding:0 6px}
 body.routeKijken .leaflet-tooltip:not(.routeTip):not(.tractor-label){display:none!important}
 .routeTip{padding:0;border:0;border-radius:12px;box-shadow:0 4px 16px #0005;background:#1e2a1e;color:#fff}.routeTip:before{border-top-color:#1e2a1e!important}
@@ -5113,7 +5114,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v201';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v204';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5196,6 +5197,7 @@ function renderPaneel() {
   else if (tab === 'taken') h = htmlAlleTaken();
   else if (tab === 'team') h = htmlTeam();
   else if (tab === 'tractoren') h = htmlTractoren();
+  else if (tab === 'machines') h = bedrijfGeladen ? htmlMachines() : '<p class="hint">Laden…</p>';
   else if (tab === 'seizoenen') h = htmlSeizoenen();
   else if (tab === 'uren') h = htmlUren();
   else if (tab === 'logboek') h = htmlLogboek();
@@ -6946,13 +6948,14 @@ function tovTeken() {
   if (Date.now() - TOV.geladen > 60000) tovCijfers();
   const g = (v, d = 0) => v == null || v === '' || isNaN(v) ? null : Number(v).toLocaleString('nl-NL', {maximumFractionDigits: d, minimumFractionDigits: d});
   const tegel = (ico, lab, v, e, pct) => `<div class="tovTegel ${v == null ? 'leeg' : ''}"><small>${ico} ${lab}</small><b>${v ?? '–'}<span>${v == null ? '' : e}</span></b>${pct != null && v != null ? `<i><u style="width:${Math.max(0, Math.min(100, pct))}%${pct < 20 && lab === 'Tank' ? ';background:#e53935' : ''}"></u></i>` : ''}</div>`;
-  const lijst = [...S.tractoren].sort((a, b) => (isLive(b) - isLive(a)) || a.naam.localeCompare(b.naam, 'nl')), C = TOV.cijfers || {};
+  const lijst = [...S.tractoren].sort((a, b) => (!!a.huur - !!b.huur) || (isLive(b) - isLive(a)) || a.naam.localeCompare(b.naam, 'nl')), C = TOV.cijfers || {}, heeftHuur = lijst.some(t => t.huur);
   const som = k => Object.values(C).reduce((x, c) => x + (+c[k] || 0), 0);
   $('#tovTijd').textContent = 'bijgewerkt ' + new Date().toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
   el.innerHTML = `<div class="tovSamen"><div><small>Trekkers aan</small><b>${lijst.filter(isLive).length} / ${lijst.length}</b></div><div><small>Aan het werk</small><b>${lijst.filter(t => isLive(t) && isWerk(t)).length}</b></div>
       <div><small>Vandaag gereden</small><b>${g(som('km'), 1) ?? 0} km</b></div><div><small>Vandaag aan het werk</small><b>${g(som('werk_u'), 1) ?? 0} uur</b></div><div><small>Diesel vandaag (≈)</small><b>${g(som('liter'), 0) ?? 0} l</b></div></div>
     ${TOV.fout ? '<p class="hint">⚠️ De cijfers van vandaag konden niet geladen worden. Draai eerst trekker-live.sql in Supabase.</p>' : ''}
-    <div class="tovGrid">${lijst.map(t => { const st = tovStatus(t), c = C[t.id] || {}, live = isLive(t), ki = t.kastje_info || {};
+    ${[false, true].filter(h => lijst.some(t => !!t.huur === h)).map(h => `${heeftHuur ? `<div class="tovGroep">${h ? '🔑 Huurtrekkers' : '🏠 Eigen trekkers'}</div>` : ''}
+    <div class="tovGrid">${lijst.filter(t => !!t.huur === h).map(t => { const st = tovStatus(t), c = C[t.id] || {}, live = isLive(t), ki = t.kastje_info || {};
       const p = t.lat != null ? perceelOpPunt(puntGeo([+t.lng, +t.lat])) : null;
       return `<div class="tovKaart ${st.k}">
         <div class="tovNaam"><div><b>${esc(t.naam)}</b><small>${esc(st.sub)}</small></div><span class="tovPil">${st.tekst}</span></div>
@@ -6962,7 +6965,7 @@ function tovTeken() {
         <div class="tovKlein">${[t.koelvloeistof != null ? `🌡️ ${g(t.koelvloeistof)} °C` : '', t.motoruren != null ? `⏱️ ${g(t.motoruren, 1)} motoruren` : '', ki.gps ? '🛰️ ' + esc(ki.gps) : '', ki.sig != null ? `📶 ${ki.sig}/31` : '', t.kastje_gezien ? 'kastje ' + geleden(t.kastje_gezien) : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>
         <div class="tovDag"><b>Vandaag</b><div class="tovDagG"><span><b>${g(c.km, 1) ?? '0'} km</b>gereden</span><span><b>${g(c.werk_km, 1) ?? '0'} km</b>aan het werk</span><span><b>${g(c.liter, 0) ?? '0'} l</b>diesel (≈)</span>
           <span><b>${g(c.motor_u, 1) ?? '0'} u</b>motor aan</span><span><b>${g(c.werk_u, 1) ?? '0'} u</b>aan het werk</span><span><b>${g(c.gem_lh, 1) ?? '–'} l/u</b>gemiddeld</span></div>${tovTijdlijn(c.blok)}</div>
-        <div class="tovKnop">${t.lat != null ? `<button class="knop klein" onclick="trekkerOverzichtDicht();if(volgId!=='${t.id}')volgTractor('${t.id}')">🎯 Op de kaart</button>` : ''}${isApparaat() ? '' : `<button class="knop klein licht" onclick="trekkerOverzichtDicht();routeTerugToon('${t.id}',dKey(new Date()))">🕘 Route vandaag</button>`}${t.kastje_gezien ? `<button class="knop klein licht" onclick="trekkerGegevens('${t.id}')">📊 Details</button>` : ''}</div></div>`; }).join('') || '<p class="hint">Nog geen trekkers.</p>'}</div>`;
+        <div class="tovKnop">${t.lat != null ? `<button class="knop klein" onclick="trekkerOverzichtDicht();if(volgId!=='${t.id}')volgTractor('${t.id}')">🎯 Op de kaart</button>` : ''}${isApparaat() ? '' : `<button class="knop klein licht" onclick="trekkerOverzichtDicht();routeTerugToon('${t.id}',dKey(new Date()))">🕘 Route vandaag</button>`}${t.kastje_gezien ? `<button class="knop klein licht" onclick="trekkerGegevens('${t.id}')">📊 Details</button>` : ''}</div></div>`; }).join('')}</div>`).join('') || '<p class="hint">Nog geen trekkers.</p>'}`;
 }
 // ---- 📊 live gegevens van een trekker met kastje: toerental, aftakas, hef, brandstof … (werkt vanzelf bij) ----
 function trekkerGegevens(tid) {
@@ -7354,14 +7357,15 @@ async function tractorSleutel(id) {
 function htmlTractoren() {
   const beh = mag('tractoren_beheren');
   if (!trekkersOvergezet && (S.machines || []).some(m => /trekker|tractor|zelfrijdend/i.test(m.soort || '') && !m.tractor_id)) setTimeout(trekkersOverzetten, 0);
-  const lijst = [...S.tractoren].sort((a, b) => (isLive(b) - isLive(a)) || a.naam.localeCompare(b.naam, 'nl'));
+  const lijst = [...S.tractoren].sort((a, b) => (!!a.huur - !!b.huur) || (isLive(b) - isLive(a)) || a.naam.localeCompare(b.naam, 'nl'));
+  const heeftHuur = lijst.some(t => t.huur);
   return `${rijdt ? `<section class="kaartje rijkaart"><h4>Deze telefoon</h4>
       <p>Je deelt je locatie als <b>${esc(S.tractoren.find(t => t.id === rijdt)?.naam || '')}</b>. ${bgWatcher
         ? 'Dit blijft werken als het scherm uit gaat (je ziet een melding bovenin je telefoon). Leg de telefoon wel aan de lader.'
         : 'Laat de app open en het scherm aan, en leg de telefoon aan de lader. <br><small>Tip: in de echte Android-app (APK) blijft het ook met het scherm uit werken.</small>'}</p>
       ${isApparaat() ? '<p class="hint">📡 Op een trekkertablet staat locatie delen altijd aan zolang de tablet aan de stroom zit.</p>' : '<button class="knop rood" onclick="stopRijden()">Stop met locatie delen</button>'}</section>` : ''}
     <section class="kaartje"><h4>🚜 Trekkers</h4><button class="knop" style="width:100%;margin-bottom:8px" onclick="trekkerOverzicht()">🖥️ Trekkeroverzicht: alles live in één scherm</button>
-    ${lijst.map(t => `<div class="soort">
+    ${lijst.map((t, i) => `${heeftHuur && (i === 0 || !!lijst[i - 1].huur !== !!t.huur) ? `<div class="trGroep">${t.huur ? '🔑 Huurtrekkers' : '🏠 Eigen trekkers'} <small>(${lijst.filter(x => !!x.huur === !!t.huur).length})</small></div>` : ''}<div class="soort">
       <span class="trstip ${isLive(t) ? 'live' : ''}">🚜</span>
       ${(() => { const m = (S.machines || []).find(x => x.tractor_id === t.id); return m && (m.fotos || []).length ? `<img class="mFoto" data-foto="${esc(m.fotos[0])}" alt="" onclick="fotoBekijk(${esc(JSON.stringify(m.fotos))},0)">` : ''; })()}
       <div class="t" style="cursor:pointer" onclick="${t.lat != null ? `volgTractor('${t.id}')` : ''}"><b>${esc(t.naam)}</b>${volgId === t.id ? ' <span class="badge">volgen</span>' : ''}<br>
@@ -7394,6 +7398,7 @@ const SECTIES = {
   voorraad:     {i: '❄️', naam: 'Verkoop en voorraad'},
   mensen:       {i: '👥', naam: 'Mensen en uren'},
   instellingen: {i: '⚙️', naam: 'Instellingen'},
+  voertuigen:   {i: '🚚', naam: 'Voertuigen en machines'},
   trekkers:     {i: '🚜', naam: 'Trekkers'},
   bussen:       {i: '🚐', naam: 'Bussen'},
   werken:      {i: '🚜', naam: 'Werken'},
@@ -7425,6 +7430,10 @@ function sectieTabsBasis(s) {
     instellingen: !magBeheer() ? [] : [['bedrijf', '📦', 'Bedrijf'], ['soorten', '🌱', 'Planten'], ['seizoenen', '📅', 'Seizoen'], ['dossier', '📁', 'Bio-dossier'], ...(trek || mag('tractoren_beheren') ? [['tractoren', '🚜', 'Trekkers']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : []), ...(isBeheerder() || ziet('exact_bekijken') ? [['exact', '🔗', 'Exact Online']] : [])],
     trekkers: ziet('tractoren_volgen') || mag('tractoren_beheren') ? [['trekkeruren', '📊', 'Uren en diesel'], ['tractoren', '🗺️', 'Live en beheer']] : [],
     bussen: ziet('voertuigen_zien') || mag('voertuigen_beheren') ? [['busuren', '📊', 'Uren en km']] : [],
+    // voertuigen: kies trekkers (live, uren en diesel) of bussen
+    voertuigen: [...((isBeheerder() || recht('blok_trekkers')) && (ziet('tractoren_volgen') || mag('tractoren_beheren')) ? [['tractoren', '🚜', 'Trekkers: live en beheer'], ['trekkeruren', '📊', 'Trekkers: uren en diesel']] : []),
+      ...((isBeheerder() || recht('blok_bussen')) && (ziet('voertuigen_zien') || mag('voertuigen_beheren')) ? [['busuren', '🚐', 'Bussen: uren en km']] : []),
+      ...(isApparaat() ? [] : [['machines', '🔧', 'Machines en onderhoud']])],
     werken: [['percelen', '🗺️', 'Kaart'], ['taken', '📋', 'Taken'], ...(trek ? [['tractoren', '🚜', 'Trekkers']] : [])],
     spuiten: [['spuittaken', '📋', 'Taken'], ['spuitregister', '📒', 'Spuitregister'], ['middelen', '🧪', 'Middelen']],
     kunstmest: [['mesttaken', '📋', 'Taken'], ['mestregister', '🌱', 'Bemesting'], ['middelen', '🌾', 'Meststoffen']],
@@ -9628,13 +9637,12 @@ const BLOKKEN = [
   ['oogst', '📊', 'Oogst en resultaten', 'Rooien, wagens, kieplijst, scans, kistjes en het rapport'],
   ['voorraad', '❄️', 'Verkoop en voorraad', 'Koelcel, leveringen en middelenvoorraad'],
   ['mensen', '👥', 'Mensen en uren', 'Klok, uren, ziek melden, mijn gegevens en het team'],
-  ['trekkers', '🚜', 'Trekkers', 'Uren werken, rijden en stationair, diesel en motoruren'],
-  ['bussen', '🚐', 'Bussen', 'Uren rijden en stationair, kilometers'],
+  ['voertuigen', '🚚', 'Voertuigen en machines', 'Trekkers (eigen en huur), bussen en machines: live, uren, diesel, kilometers en onderhoud'],
   ['instellingen', '⚙️', 'Instellingen', 'Bedrijf, machines, planten, seizoen en bio-dossier']];
 // oude namen (van knoppen elders in de app) → nieuw blok (+ eventueel de tab)
 const OUDE_SECTIE = {werken: ['velden', 'percelen'], percelen: ['velden', 'percelen'], spuiten: ['werk', 'spuittaken'], kunstmest: ['werk', 'mesttaken'], monsters: ['velden', 'waarnemingen'],
-  taken: ['werk', 'taken'], opslag: ['voorraad'], resultaten: ['oogst'], persoonlijk: ['mensen', 'mij'], beheer: ['instellingen']};
-const blokZichtbaar = k => (isBeheerder() || recht('blok_' + k)) && sectieTabs(k).length > 0;
+  taken: ['werk', 'taken'], opslag: ['voorraad'], resultaten: ['oogst'], persoonlijk: ['mensen', 'mij'], beheer: ['instellingen'], trekkers: ['voertuigen', 'tractoren'], bussen: ['voertuigen', 'busuren']};
+const blokZichtbaar = k => (isBeheerder() || (k === 'voertuigen' ? recht('blok_trekkers') || recht('blok_bussen') : recht('blok_' + k))) && sectieTabs(k).length > 0;
 function blokInfo(k) {
   const open = S.taken.filter(t => !t.klaar), bezig = open.filter(t => t.bezig_door), mijn = open.filter(t => isMijnTaak(t));
   if (k === 'vandaag') { const binnen = klokVandaag().filter(x => !x.buiten).length, live = S.tractoren.filter(isLive).length;
@@ -9645,6 +9653,8 @@ function blokInfo(k) {
     return [b ? `vandaag ${fmt(b)} bakken gerooid` : '', nog ? `🧺 ${fmt(nog)} te kiepen` : ''].filter(Boolean).join(' · '); }
   if (k === 'mensen') { const z = (S.ziek || []).filter(x => isZiek(x.user_id)).length; return z ? `🤒 ${z} ziek` : ''; }
   if (k === 'instellingen') return 'voor beheerders';
+  if (k === 'voertuigen') { const l = S.tractoren.filter(isLive).length, v = (S.voertuigen || []).filter(x => !x.verborgen), r = v.filter(x => x.motor_aan).length;
+    return [S.tractoren.length ? (l ? `🚜 ${l} van ${S.tractoren.length} actief` : `🚜 ${S.tractoren.length} trekkers`) : '', v.length ? `🚐 ${r ? r + ' van ' : ''}${v.length} bussen${r ? ' rijden' : ''}` : ''].filter(Boolean).join(' · '); }
   if (k === 'trekkers') { const l = S.tractoren.filter(isLive).length; return l ? `🟢 ${l} actief` : `${S.tractoren.length} trekkers`; }
   if (k === 'bussen') { const v = (S.voertuigen || []).filter(x => !x.verborgen), r = v.filter(x => x.motor_aan).length; return v.length ? `${r ? `🟣 ${r} motor aan · ` : ''}${v.length} bussen` : ''; }
   return '';
@@ -9661,7 +9671,7 @@ function vandaagLetOp() {
   (S.middelen || []).filter(voorraadLaag).forEach(m => l.push({z: 'oranje', t: `🧪 Voorraad laag: ${m.naam}`, ga: "kiesSectie('voorraad');zetTab('middelen')"}));
   { const ow = (S.wagens_weg || []).filter(w => w.status === 'onderweg' || w.status === 'legen');
     if (ow.length) l.push({z: 'oranje', t: `🚛 ${ow.length} ${ow.length === 1 ? 'wagen' : 'wagens'} onderweg of aan het legen: ${fmt(ow.reduce((a, w) => a + n0(w.bakken), 0))} bakken`, ga: "kiesSectie('voorraad');zetTab('voorraad')"}); }
-  (S.machines || []).filter(m => { try { return machineStatus(m).some(x => x.niveau === 'rood'); } catch { return false; } }).forEach(m => l.push({z: 'rood', t: `🔧 ${m.naam} heeft onderhoud nodig`, ga: "kiesSectie('instellingen');zetTab('bedrijf')"}));
+  (S.machines || []).filter(m => { try { return machineStatus(m).some(x => x.niveau === 'rood'); } catch { return false; } }).forEach(m => l.push({z: 'rood', t: `🔧 ${m.naam} heeft onderhoud nodig`, ga: "kiesSectie('voertuigen');zetTab('machines')"}));
   if (isBeheerder() || mag('uren_beheren')) { const v = (S.klok_verzoek || []).filter(x => x.status === 'open').length; if (v) l.push({z: 'oranje', t: `⏱️ ${v} correctieverzoek${v === 1 ? '' : 'en'} voor uren`, ga: "kiesSectie('mensen');zetTab('uren')"}); }
   return l;
 }
@@ -9706,7 +9716,7 @@ function htmlOchtend() {
   }
   // machines: keuring/APK en onderhoud binnenkort (rood staat al bij Let op)
   const mach = (S.machines || []).flatMap(m => { try { return machineStatus(m).filter(x => x.niveau === 'oranje').map(x => ({m, x})); } catch { return []; } });
-  if (mach.length) regel('🔧', `${mach.length} ${mach.length === 1 ? 'machine heeft' : 'machines hebben'} binnenkort iets nodig`, mach.slice(0, 5).map(({m, x}) => `${esc(m.naam)}: ${esc(x.tekst.replace(/^\S+\s/, ''))}`).join('<br>'), "kiesSectie('instellingen');zetTab('bedrijf')");
+  if (mach.length) regel('🔧', `${mach.length} ${mach.length === 1 ? 'machine heeft' : 'machines hebben'} binnenkort iets nodig`, mach.slice(0, 5).map(({m, x}) => `${esc(m.naam)}: ${esc(x.tekst.replace(/^\S+\s/, ''))}`).join('<br>'), "kiesSectie('voertuigen');zetTab('machines')");
   // orders die deze week geleverd moeten worden
   const week = dKey(new Date(Date.now() + 7 * 864e5));
   const orders = (S.voorraad_bestemmingen || []).filter(o => !o.klaar && o.soort !== 'eigen' && o.leverdatum && o.leverdatum <= week).sort((a, b) => a.leverdatum.localeCompare(b.leverdatum));
@@ -13830,6 +13840,7 @@ async function machineFormulier(id, voor = {}) {
       {k: '_bakenuitleg', type: 'uitleg', waarde: gezieneBakens().length ? 'Leg het baken vlak bij de trekker met het kastje: het baken met "dichtbij" is het goede. Hangt de machine aan de trekker, dan ziet de app dat vanzelf.' : 'Nog geen baken gezien. Zet het baken aan en leg het bij een trekker met een kastje, wacht een minuut en open dit scherm opnieuw.'}]),
     ...(isTr && m.tractor_id ? (() => { const tr = S.tractoren.find(x => x.id === m.tractor_id) || {}; return [
       {k: '_gpsuitleg', type: 'uitleg', waarde: '🛰️ <b>Waar zit de GPS-antenne van het kastje?</b> Gemeten vanaf het midden van de achteras. Dan staat de trekker met zijn machine precies goed op de kaart.'},
+      {k: 'huur', label: 'Eigen trekker of huur?', type: 'select', waarde: tr.huur ? 'huur' : 'eigen', opties: [['eigen', '🏠 Eigen trekker'], ['huur', '🔑 Huurtrekker']]},
       {k: 'gps_voor', label: 'Antenne … meter vóór de achteras (erachter = min)', type: 'number', waarde: tr.gps_voor ?? '', placeholder: 'bijv. 1,2'},
       {k: 'gps_zij', label: 'Antenne … meter rechts van het midden (links = min)', type: 'number', waarde: tr.gps_zij ?? '', placeholder: '0 = precies in het midden'}]; })() : []),
     {k: 'notitie', label: 'Aantekeningen', type: 'textarea', waarde: m.notitie || '', placeholder: 'bijv. olie 15W40, filternummers, dealer'},
@@ -13863,10 +13874,10 @@ async function machineFormulier(id, voor = {}) {
     }
   }
   if (isTr && res.data.tractor_id && 'gps_voor' in w) {   // plek van de GPS-antenne op de trekker
-    const getl = x => { const v = parseFloat(String(x ?? '').replace(',', '.')); return isNaN(v) ? null : v; }, tr = S.tractoren.find(x => x.id === res.data.tractor_id), g = {gps_voor: getl(w.gps_voor), gps_zij: getl(w.gps_zij)};
-    if (tr && (g.gps_voor !== (tr.gps_voor ?? null) || g.gps_zij !== (tr.gps_zij ?? null))) {
+    const getl = x => { const v = parseFloat(String(x ?? '').replace(',', '.')); return isNaN(v) ? null : v; }, tr = S.tractoren.find(x => x.id === res.data.tractor_id), g = {gps_voor: getl(w.gps_voor), gps_zij: getl(w.gps_zij), huur: w.huur === 'huur'};
+    if (tr && (g.gps_voor !== (tr.gps_voor ?? null) || g.gps_zij !== (tr.gps_zij ?? null) || g.huur !== !!tr.huur)) {
       const {error: eg} = await sb.from('tractoren').update(g).eq('id', tr.id);
-      if (eg) toast(/gps_voor|gps_zij|column/i.test(eg.message || '') ? 'Voer eerst trekker-live.sql uit in Supabase (voor de plek van de GPS)' : foutTekst(eg), 1); else Object.assign(tr, g);
+      if (eg) toast(/gps_voor|gps_zij|huur|column/i.test(eg.message || '') ? 'Voer eerst voertuigen.sql uit in Supabase (eigen/huur en de plek van de GPS)' : foutTekst(eg), 1); else Object.assign(tr, g);
     }
   }
   const i = S.machines.findIndex(x => x.id === res.data.id); if (i >= 0) S.machines[i] = res.data; else S.machines.push(res.data);
@@ -13951,7 +13962,7 @@ function htmlMachines() {
   const beh = mag('machines_beheren'), log = mag('machines_beheren') || mag('tractor_rijden');
   return `<section class="kaartje"><h4>🔧 Machines, werktuigen &amp; onderhoud</h4>
     ${beh ? `<div class="rij" style="margin:0 0 8px"><button class="knop klein" onclick="machineFormulier()">＋ Machine of werktuig</button><button class="knop klein licht" onclick="werktuigenKiezen()">📋 Werktuigen uit een lijst</button></div>` : ''}
-    ${(S.machines || []).some(isTrekkerMachine) ? `<p class="hint">🚜 De trekkers staan bij <a href="#" onclick="event.preventDefault();kiesSectie('percelen');zetTab('tractoren')">het kopje Trekkers</a>.</p>` : ''}
+    ${(S.machines || []).some(isTrekkerMachine) ? `<p class="hint">🚜 De trekkers staan bij <a href="#" onclick="event.preventDefault();kiesSectie('voertuigen');zetTab('tractoren')">Trekkers: live en beheer</a>.</p>` : ''}
     ${(S.machines || []).filter(m => !isTrekkerMachine(m)).map(m => { const st = machineStatus(m), regels = S.machine_log.filter(l => l.machine_id === m.id);
       const kosten = regels.filter(l => l.kosten && new Date(l.datum) >= seizoenStart()).reduce((s, l) => s + +l.kosten, 0);
       return `<div class="machine ${st.some(s => s.niveau === 'rood') ? 'rood' : st.some(s => s.niveau === 'oranje') ? 'oranje' : ''}">
@@ -14044,7 +14055,7 @@ function waarschuwingen() {   // dingen die nu aandacht vragen (niet opgeslagen,
   const uit = [];
   if (weerMeldingen.length) weerMeldingen.forEach(w => uit.push(w)); else if (vorstNu) uit.push({icoon: '❄️', tekst: vorstTekst(vorstNu), klik: ''});
   if (mag('middelen_beheren') || isBeheerder()) (S.middelen || []).filter(voorraadLaag).forEach(m => uit.push({icoon: '📦', tekst: `${esc(m.naam)} bijna op: ${voorraadTekst(m)}`, klik: `zetTab('bedrijf');bedrijfTab='middelen';render(true)`}));
-  (S.machines || []).forEach(m => machineStatus(m).filter(s => s.niveau !== 'ok').forEach(s => uit.push({icoon: '🔧', tekst: `${esc(m.naam)}: ${s.tekst.replace(/^\S+\s/, '')}`, klik: `zetTab('bedrijf');bedrijfTab='machines';render(true)`})));
+  (S.machines || []).forEach(m => machineStatus(m).filter(s => s.niveau !== 'ok').forEach(s => uit.push({icoon: '🔧', tekst: `${esc(m.naam)}: ${s.tekst.replace(/^\S+\s/, '')}`, klik: `kiesSectie('voertuigen');zetTab('machines')`})));
   return uit;
 }
 const ongelezen = () => (S.meldingen || []).filter(m => !m.gelezen).length;
@@ -14817,7 +14828,7 @@ let bedrijfTab = 'middelen';
 function htmlBedrijf() {
   if (!bedrijfGeladen) return '<p class="hint">Laden… (staat dit er lang? Draai dan het nieuwste beheer.sql in Supabase)</p>';
   const tabs = [['middelen', '🧪', 'Middelen', true], ['spuitregister', '📒', 'Spuitregister', true], ['bemesting', '🌱', 'Bemesting', true], ['oogst', '🧺', 'Oogst', ziet('oogst_bekijken') || ziet('oogst_registreren')],
-    ['voorraad', '📦', 'Koelcel', ziet('voorraad_bekijken') || mag('voorraad_beheren')], ['machines', '🔧', 'Machines', true], ['kosten', '💶', 'Kosten', ziet('kosten_bekijken')], ['partijen', '🏷️', 'Partijen', true]].filter(t => t[3]);
+    ['voorraad', '📦', 'Koelcel', ziet('voorraad_bekijken') || mag('voorraad_beheren')], ['kosten', '💶', 'Kosten', ziet('kosten_bekijken')], ['partijen', '🏷️', 'Partijen', true]].filter(t => t[3]);
   if (!tabs.some(t => t[0] === bedrijfTab)) bedrijfTab = tabs[0][0];
   return seizoenKnop() + `<div class="ptabs">${tabs.map(([k, i, l]) => `<button class="${bedrijfTab === k ? 'aan' : ''}" onclick="bedrijfTab='${k}';render(true)"><span>${i}</span>${l}</button>`).join('')}</div>` +
     (bedrijfTab === 'middelen' ? htmlMiddelen() : bedrijfTab === 'oogst' ? htmlOogstTotaal() : bedrijfTab === 'machines' ? htmlMachines() : bedrijfTab === 'partijen' ? htmlPartijen()
@@ -19214,17 +19225,19 @@ function decodeerLijn(s, prec = 5) {
 }
 let ritLaag = null;
 async function ritOpKaart(id) {
-  const [van, tot] = wgBereik(), r = (ritData[`${van}|${tot}`]?.ritten || []).find(x => x.id === id); if (!r || !map) return;
-  let pts = [];
+  const r = Object.values(ritData).flatMap(c => c?.ritten || []).find(x => x.id === id); if (!r) { toast('Rit niet gevonden, ververs de lijst', 1); return; } if (!map) return;
+  let pts = [], soort = 'route';
   if (r.heeft_track) { const {data} = await sb.rpc('voertuig_rit_route', {p_id: id}); if (data) { pts = decodeerLijn(data); if (pts.some(([a, b]) => Math.abs(a) > 90 || Math.abs(b) > 180) || (pts.length && Math.abs(pts[0][0] - (r.van_lat ?? pts[0][0])) > 1)) pts = decodeerLijn(data, 6); } }
-  if (pts.length < 2 && r.van_lat != null && r.tot_lat != null) pts = [[r.van_lat, r.van_lng], [r.tot_lat, r.tot_lng]];
+  // geen route van FleetGO: de plekken die de app elke minuut van de bus bewaart
+  if (pts.length < 2) { const {data} = await sb.rpc('voertuig_rit_punten', {p_id: id}); if (Array.isArray(data) && data.length >= 2) { pts = [...(r.van_lat != null ? [[r.van_lat, r.van_lng]] : []), ...data, ...(r.tot_lat != null ? [[r.tot_lat, r.tot_lng]] : [])]; soort = 'punten'; } }
+  if (pts.length < 2 && r.van_lat != null && r.tot_lat != null) { pts = [[r.van_lat, r.van_lng], [r.tot_lat, r.tot_lng]]; soort = 'recht'; }
   if (pts.length < 2) { toast('Van deze rit is geen route bekend', 1); return; }
   ritLaag?.remove(); ritLaag = L.layerGroup().addTo(map);
-  L.polyline(pts, {color: '#6b35b5', weight: 5, opacity: .9}).addTo(ritLaag);
+  L.polyline(pts, {color: '#6b35b5', weight: 5, opacity: .9, ...(soort === 'recht' ? {dashArray: '10,8'} : {})}).addTo(ritLaag);
   L.circleMarker(pts[0], {radius: 8, color: '#fff', weight: 3, fillColor: '#2bb673', fillOpacity: 1}).bindTooltip('Start ' + ritTijd(r.van_tijd)).addTo(ritLaag);
   L.circleMarker(pts[pts.length - 1], {radius: 8, color: '#fff', weight: 3, fillColor: '#e53935', fillOpacity: 1}).bindTooltip('Eind ' + ritTijd(r.tot_tijd)).addTo(ritLaag);
   kaartTonen(true); setTimeout(() => { try { map.invalidateSize(); map.fitBounds(L.latLngBounds(pts), {padding: [40, 40]}); } catch {} }, 320);
-  toast(`🛣️ ${r.bestuurder ? r.bestuurder + ' · ' : ''}${ritTijd(r.van_tijd)}–${ritTijd(r.tot_tijd)} · ${r.km != null ? fmt(+r.km, 1) + ' km' : ''}`);
+  toast(`🛣️ ${r.bestuurder ? r.bestuurder + ' · ' : ''}${ritTijd(r.van_tijd)}–${ritTijd(r.tot_tijd)} · ${r.km != null ? fmt(+r.km, 1) + ' km' : ''}${soort === 'recht' ? ' · alleen begin en eind bekend (stippellijn)' : soort === 'punten' ? ' · route uit de minuutplekken' : ''}`);
 }
 
 /* =====================================================================================
