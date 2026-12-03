@@ -727,7 +727,7 @@ details.szblok summary h4{margin:6px 0}
 .tmNu.aan{background:#e65100;box-shadow:0 0 0 3px #ffb74d inset}.tmNuIco{font-size:44px}.tmNuTekst{font-size:24px;line-height:1.3;min-width:0}.tmNuTekst small{display:block;font-size:18px;font-weight:600;opacity:.92;margin-top:4px}
 .tmNu + .tmTegels{height:calc(100% - 110px)}
 .tmRooiKaart{background:#24442d;border-radius:14px;margin:8px 0;padding:4px}.tmRooiKaart.aan{outline:3px solid #ffb74d}
-.tmRooiKop{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;font-size:21px;padding:8px 10px}.tmRooiKop small{display:block;font-size:16px;margin-top:3px}
+.tmRooiTip{background:#ffb74d;color:#222;border-radius:10px;padding:8px 10px;margin:4px 6px 8px;font-size:17px}.tmRooiKop{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;font-size:21px;padding:8px 10px}.tmRooiKop small{display:block;font-size:16px;margin-top:3px}
 .tmTegel{border:0;border-radius:20px;background:#2e5e3a;color:#fff;font-size:24px;font-weight:700;min-height:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px;text-align:center}
 .tmTegel span{font-size:46px}.tmTegel b{background:#ffd54f;color:#222;border-radius:20px;padding:2px 14px;font-size:22px}.tmTegel:active{transform:scale(.97);background:#3b7a4a}
 .tmTerug{border:0;background:#2e5e3a;color:#fff;border-radius:14px;font-size:22px;padding:14px 20px;margin-bottom:12px}
@@ -4820,12 +4820,12 @@ function initKaart() {
     };
     L.GridLayer.mergeOptions({keepBuffer: 6, updateWhenIdle: false});
   }
-  map = L.map('map', {zoomControl: false, preferCanvas: true, renderer: L.canvas({padding: 0.6})}).setView([52.2, 5.4], 8);
+  map = L.map('map', {zoomControl: false, maxZoom: 23, preferCanvas: true, renderer: L.canvas({padding: 0.6})}).setView([52.2, 5.4], 8);
   const SatLaag = L.TileLayer.extend({getTileUrl: c => satTegelUrl(c.z, c.x, c.y)});
-  basis.sat = new SatLaag('', {maxZoom: 21, maxNativeZoom: 20, attribution: 'Luchtfoto: Beeldmateriaal Nederland (PDOK) · buiten NL: Esri'});
+  basis.sat = new SatLaag('', {maxZoom: 23, maxNativeZoom: 20, attribution: 'Luchtfoto: Beeldmateriaal Nederland (PDOK) · buiten NL: Esri'});
   basis.sat.on('tileerror', e => { const t = e.tile, c = e.coords; if (!t.dataset.esri) { t.dataset.esri = '1'; t.src = ESRI_SAT(Math.min(c.z, 19), c.x >> Math.max(0, c.z - 19), c.y >> Math.max(0, c.z - 19)); } });
-  basis.namen = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom: 21, maxNativeZoom: 19});
-  basis.kaart = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap'});
+  basis.namen = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom: 23, maxNativeZoom: 19});
+  basis.kaart = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 23, maxNativeZoom: 19, attribution: '© OpenStreetMap'});
   basis.sat.addTo(map); basis.namen.addTo(map);
   setTimeout(() => zetOndergrondLaag(), 0);
   L.control.zoom({position: 'topright'}).addTo(map);
@@ -5145,7 +5145,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v218';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v219';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12476,18 +12476,20 @@ function rooiTakenOp(pid) { const vd = vandaag(), r = t => rooiVanTaak(t);
   return S.taken.filter(t => t.perceel_id === pid && !t.klaar && !isRolTaak(t) && (isRooiTaak(t) || (haaltPlantenWeg(t) && r(t))))
     .sort((a, b) => ((r(b)?.datum === vd) - (r(a)?.datum === vd)) || (!!r(b) - !!r(a)) || String(r(a)?.datum || a.gepland || '').localeCompare(String(r(b)?.datum || b.gepland || ''))); }
 function tmRooiKies(id) {
-  TM.rooiKeus = TM.rooiKeus === id ? null : id; tmTaakTeken.sleutel = ''; tmRender();
+  TM.rooiKeus = TM.rooiKeus === id ? '' : id; tmTaakTeken.sleutel = ''; tmRender();
   const t = TM.rooiKeus && S.taken.find(x => x.id === TM.rooiKeus);
   if (t) setTimeout(() => { try { const g = taakGebied(t); if (g?.length) { TM.volg = false; map.fitBounds(L.geoJSON({type: 'FeatureCollection', features: g.map(x => x.type === 'Feature' ? x : {type: 'Feature', properties: {}, geometry: x})}).getBounds(), {padding: [30, 30], maxZoom: 19}); } } catch {} tmRender(); }, 80);
 }
 function tmRooiZijHtml() {
   const p = perceel(TM.pid), rm = tmRooierAan(), lijst = rooiTakenOp(TM.pid), hier = TM.pos ? spoorOpPunt(TM.pid, TM.pos) : null;
   if (TM.rooiKeus && !lijst.some(t => t.id === TM.rooiKeus)) TM.rooiKeus = null;
+  if (TM.rooiKeus == null && lijst.length) TM.rooiKeus = lijst[0].id;   // standaard de eerste, zodat je meteen rijen kunt aantikken ('' = bewust niks)
   const ps = resPartijen().filter(x => x.perceel_id === TM.pid);
   const kaart = t => { const r = rooiVanTaak(t), aan = TM.rooiKeus === t.id, vg = voortgangTekst(t), sp = taakSporen(t), klaar = new Set(t.voortgang?.sporen || []);
     return `<div class="tmRooiKaart ${aan ? 'aan' : ''}"><button class="tmRooiKop" onclick="tmRooiKies('${t.id}')"><b>${aan ? '▾' : '▸'} ${esc(t.tekst)}</b>
       <small>${r ? '🚜 Rooiplanning ' + (r.datum ? datumKort(r.datum + 'T12:00') : '') : /^🤖/.test(t.omschrijving || '') ? '🤖 automatisch gemaakt' : 'geen rooiplanning'}${sp.length ? ` · ${esc(taakWaar(t))}` : ''}${vg ? ' · ✅ ' + vg : ''}${t.bezig_door ? ' · 🟡 ' + esc(t.bezig_door) : ''}</small>
       <small>${aan ? 'Alleen deze sporen op de kaart · tik nog eens = alles' : 'Tik = alleen deze sporen op de kaart'}</small></button>
+      ${aan ? `<div class="tmRooiTip">👆 Tik een rij op de kaart aan om hem als <b>gerooid</b> op te geven (helemaal of een deel)</div>` : ''}
       ${aan ? `${tmRooiBlok(t)}${tmRooiVoortgang(t, klaar)}
         ${mag('taken_afvinken') ? `<button class="tmGroot" onclick="tmTaakStart('${t.id}')">▶ Start: ${esc(t.tekst)}</button>` : ''}` : ''}</div>`; };
   return `<div class="tmZij"><div class="rij" style="justify-content:space-between;align-items:center"><small>⚙️ ${esc(rm?.naam || 'Rooier')} eraan</small>
@@ -12496,8 +12498,16 @@ function tmRooiZijHtml() {
     ${hier ? `<div style="font-size:19px;margin:2px 0 6px">📍 Je rijdt in spoor <b>${hier.spoor}</b>${(() => { const pp = partijenOpRij(p, hier.zone, hier.spoor); return pp.length ? ' · ' + esc(pp.map(partijTekst).join(', ')) : ''; })()}</div>` : ''}
     ${(mag('resultaten_invoeren') || isApparaat()) ? `<button class="tmGroot" style="background:#ef6c00" onclick="tmWagenZonder()">🚛 Wagen weg</button>` : ''}
     ${lijst.length ? `<h3 style="margin:12px 0 6px;font-size:20px">📋 Rooiplanning op dit perceel</h3>${lijst.map(kaart).join('')}`
-      : `<div class="tmBlok licht" style="font-size:18px">Geen rooiplanning op dit perceel. Ga je toch rooien, dan registreert de app dat vanzelf (hef omlaag + aftakas aan) en maakt hij er een taak voor die je kunt aanpassen.</div>`}
+      : `<div class="tmBlok licht" style="font-size:18px">Geen rooiplanning op dit perceel. Ga je toch rooien, dan registreert de app dat vanzelf (hef omlaag + aftakas aan) en maakt hij er een taak voor die je kunt aanpassen.</div>
+        <button class="tmGroot" style="background:#6d4c41" onclick="tmRooiTaakNu()">✋ Zelf rijen als gerooid opgeven</button>`}
     ${ps.length ? `<h3 style="margin:14px 0 4px;font-size:20px">🌱 Wat staat er</h3>${ps.map(x => `<div class="tmRegel"><i>🌱</i><div><b>${esc(partijKort(x))}</b> <small>${esc(partijLabel(x))}</small></div></div>`).join('')}` : ''}</div>`;
+}
+// geen rooitaak op dit perceel, maar je wilt zelf rijen aantikken: eerst de (automatische) taak maken
+async function tmRooiTaakNu() {
+  const pid = TM.pid, rm = tmRooierAan(), tr = tmTrekker(); if (!pid || !tr) return;
+  const t = await werkTaakMaken({tractor_id: tr.id, machine_id: rm?.id || null, van: new Date().toISOString()}, pid);
+  if (!t) { toast('Kon geen taak maken', 1); return; }
+  TM.rooiKeus = t.id; tmTaakTeken.sleutel = ''; tmRender(); toast('👆 Tik nu een rij op de kaart aan om hem als gerooid op te geven');
 }
 // wagen weg, ook zonder rooiplanning: dan telt hij voor de automatische taak op dit perceel
 async function tmWagenZonder() {
@@ -12873,7 +12883,7 @@ function tmTaakTeken() {
   for (const k of taakSporen(t)) {
     const af = klaar.has(k.key), bz = t.voortgang?.bezig === k.key, dl = !af && t.voortgang?.deels?.[k.key];
     L.geoJSON(k.geo, {pane: 'tmTaak', renderer: tmTaakLaag._r, style: af ? {color: '#1b5e20', weight: 1, fillColor: '#43a047', fillOpacity: .6} : dl ? {color: '#1b5e20', weight: 2, dashArray: '6 4', fillColor: '#9ccc65', fillOpacity: .45} : bz ? {color: '#f57f17', weight: 3, fillColor: '#ffeb3b', fillOpacity: .75} : {color: '#fb8c00', weight: 2, fillColor: '#fb8c00', fillOpacity: .12}})
-      .on('click', ev => { if (tekent() || kies) return; L.DomEvent.stopPropagation(ev); tmRijKies(t.id, k.key); })
+      .on('click', ev => { if (tekent()) return; L.DomEvent.stopPropagation(ev); tmRijKies(t.id, k.key); })
       .addTo(tmTaakLaag);
   }
 }
@@ -13538,7 +13548,7 @@ async function laadRadar() {
 function toonRadarFrame(i) {
   radarIdx = i; const f = radarFrames[i]; if (!f || !map) return;
   const url = `${radarHost}${f.path}/256/{z}/{x}/{y}/2/1_1.png`;
-  if (!radarLaag) radarLaag = L.tileLayer(url, {opacity: .65, maxNativeZoom: 7, maxZoom: 21, zIndex: 350, attribution: 'Radar: RainViewer'}).addTo(map);
+  if (!radarLaag) radarLaag = L.tileLayer(url, {opacity: .65, maxNativeZoom: 7, maxZoom: 23, zIndex: 350, attribution: 'Radar: RainViewer'}).addTo(map);
   else radarLaag.setUrl(url);
   const tijd = new Date(f.time * 1000).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
   $('#radarBalk').innerHTML = `<button onclick="speelRadar()">${radarSpeel ? '⏸' : '▶'}</button>
@@ -19086,7 +19096,7 @@ function zetOndergrondLaag(k) {
   if (!map) return;
   if (onderLaag) { map.removeLayer(onderLaag); onderLaag = null; }
   const l = ONDER_LAGEN[weergave._onder]; if (!l) return;
-  onderLaag = L.tileLayer.wms(l.url, {layers: l.layers, format: 'image/png', transparent: true, version: '1.3.0', opacity: +(weergave._onderDekking ?? .6), maxZoom: 21, zIndex: 250, attribution: l.bron}).addTo(map);
+  onderLaag = L.tileLayer.wms(l.url, {layers: l.layers, format: 'image/png', transparent: true, version: '1.3.0', opacity: +(weergave._onderDekking ?? .6), maxZoom: 23, zIndex: 250, attribution: l.bron}).addTo(map);
   onderLaag.on('tileerror', () => { if (!window._onderFout) { window._onderFout = 1; toast('De PDOK-kaartlaag laadt nu niet (alleen in Nederland, en je moet internet hebben)', 1); setTimeout(() => window._onderFout = 0, 60000); } });
 }
 const naar3857 = (lng, lat) => [lng * 20037508.34 / 180, Math.log(Math.tan((90 + lat) * Math.PI / 360)) / (Math.PI / 180) * 20037508.34 / 180];
@@ -20716,7 +20726,7 @@ async function open3D(opt = {}) {
   if (!window.maplibregl?.Map) { sluit3D(); if (t) toonTrekker3d(t); else toast('3D kon niet geladen worden (geen internet?)', 1); return false; }
   if (drieD) { try { drieD.remove(); } catch {} drieD = null; }
   const c = map.getCenter();
-  drieD = new maplibregl.Map({container: 'drieDKaart', center: [c.lng, c.lat], zoom: Math.max(map.getZoom() - .5, 12), pitch: 62, bearing: -20, maxPitch: 80, attributionControl: {compact: true},
+  drieD = new maplibregl.Map({maxZoom: 24, container: 'drieDKaart', center: [c.lng, c.lat], zoom: Math.max(map.getZoom() - .5, 12), pitch: 62, bearing: -20, maxPitch: 80, attributionControl: {compact: true},
     style: {version: 8, sources: {sat: {type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Esri'}},
       layers: [{id: 'achtergrond', type: 'background', paint: {'background-color': '#c9d6bf'}}, {id: 'sat', type: 'raster', source: 'sat', paint: {'raster-fade-duration': 150}}]}});
   drieD.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'top-right');
