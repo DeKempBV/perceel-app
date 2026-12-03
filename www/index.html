@@ -5145,7 +5145,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v219';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v220';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11835,7 +11835,7 @@ function tmRender() {
       <button onclick="alleLagen()">🗂️ Lagen</button>
       ${mag('markeringen_maken') ? '<button onclick="tmPrikStart(\'vlag\')">🚩 Vlag</button><button onclick="tmPrikStart(\'gebied\')">✏️ Gebied</button>' : ''}
       ${mag('markeringen_maken') || mag('monsters_beheren') ? '<button onclick="waarnemingFormulier(null,{perceel_id:TM.pid,geo:TM.pos})">🐛 Ziekte hier</button>' : ''}
-      <button onclick="tmUitKaart('taken')">📋 Taken</button>${tmRooierAan() && !TM.paneel ? '<button class="aan" onclick="tmPaneelOpen()">🚜 Rooien</button>' : ''}</div>`;
+      <button onclick="tmUitKaart('taken')">📋 Taken</button>${tmRooierAan() && !(TM.paneel && !mijnBezig()) ? '<button class="aan" onclick="tmPaneelOpen()">🚜 Rooien</button>' : ''}</div>`;
   else if (TM.scherm === 'wie') { trekkerBezetLaden(); if (Date.now() - (TB.klokT || 0) > 60000) { TB.klokT = Date.now(); laadKlok().then(() => { if (TM.aan && TM.scherm === 'wie') tmRender(); }); }
     // ingeklokt op de urentablet vooraan; wie al op een andere trekker zit staat achteraan en is niet te kiezen
     const lijst = chauffeursLijst().map(u => ({u, k: !!klokOpen(u.id, u.naam), b: bezetElders(u)})).sort((x, y) => (!!x.b - !!y.b) || (y.k - x.k) || (x.u.naam || '').localeCompare(y.u.naam || '', 'nl'));
@@ -11881,7 +11881,7 @@ function tmRender() {
       <button onclick="alleLagen()">🗂️ Lagen</button>${TM.paneel ? '' : '<button onclick="tmPaneelOpen()">📋 Rijen</button>'}
       ${heeftWagens(mijnBezig()) ? `<button class="aan" onclick="tmWagenStart('${mijnBezig().id}')">🚛 Wagen weg</button>` : ''}</div>`;
   const sc = [el.querySelector('.tmBody')?.scrollTop || 0, el.querySelector('.tmPopupIn')?.scrollTop || 0, el.querySelector('.tmInfo')?.scrollTop || 0], zelfde = tmRender.vorige === TM.scherm;
-  const bz0 = mijnBezig(), zij = TM.scherm === 'kaart' && TM.paneel && !TM.prik ? (bz0 && !isRolTaak(bz0) ? tmZijHtml(bz0) : !bz0 && TM.pid && tmRooierAan() ? tmRooiZijHtml() : '') : '';
+  const bz0 = mijnBezig(), zij = TM.scherm === 'kaart' && TM.paneel && !TM.prik ? (bz0 && !isRolTaak(bz0) ? tmZijHtml(bz0) : !bz0 && tmRooierAan() ? tmRooiZijHtml() : '') : '';
   if (!zij) document.body.classList.remove('tmZijAan');
   el.innerHTML = kop + (zij ? '' : tmBezigBalk()) + zij + `<div class="tmBody">${body}</div>` + tmTaakPopupHtml() + tmRijKeuzeHtml() + tmWagenHtml(); tmRender.vorige = TM.scherm;
   if (TM.scherm === 'kaart') tmTaakTeken();
@@ -12481,6 +12481,14 @@ function tmRooiKies(id) {
   if (t) setTimeout(() => { try { const g = taakGebied(t); if (g?.length) { TM.volg = false; map.fitBounds(L.geoJSON({type: 'FeatureCollection', features: g.map(x => x.type === 'Feature' ? x : {type: 'Feature', properties: {}, geometry: x})}).getBounds(), {padding: [30, 30], maxZoom: 19}); } } catch {} tmRender(); }, 80);
 }
 function tmRooiZijHtml() {
+  if (!TM.pid || !perceel(TM.pid)) {   // op de weg of op het erf: welke rooiplanning er vandaag (en straks) is, tik = naar dat perceel
+    const vd = vandaag(), rps = (S.rooiplanning || []).filter(r => r.datum >= vd && perceel(r.perceel_id)).sort((a, b) => a.datum.localeCompare(b.datum) || String(a.starttijd || '').localeCompare(String(b.starttijd || ''))).slice(0, 8);
+    return `<div class="tmZij"><div class="rij" style="justify-content:space-between;align-items:center"><small>⚙️ ${esc(tmRooierAan()?.naam || 'Rooier')} eraan</small>
+      <button class="tmKlein" style="height:48px;min-width:auto;padding:0 12px;font-size:18px" onclick="TM.paneel=false;tmRender();setTimeout(tmKaartRuimte,50)">◀ Inklappen</button></div>
+      <h2>🚜 Rooien</h2><div class="tmBlok licht" style="font-size:18px">Je staat nu niet op een perceel. Rij het perceel op, dan staan hier de rooiplanning, de rijen en <b>🚛 Wagen weg</b>.</div>
+      ${rps.length ? `<h3 style="margin:12px 0 6px;font-size:20px">📋 Rooiplanning</h3>${rps.map(r => { const t = S.taken.find(x => x.id === r.taak_id);
+        return `<div class="tmRooiKaart"><button class="tmRooiKop" onclick="tmNaarPerceel('${r.perceel_id}')"><b>${esc(perceel(r.perceel_id).naam)}</b><small>${r.datum === vd ? 'Vandaag' : datumKort(r.datum + 'T12:00')}${r.starttijd ? ' · ' + esc(r.starttijd) : ''}${t ? ' · ' + esc(t.tekst) : ''}${(r.regels || []).length ? ' · ' + esc(r.regels.map(g => g.naam).filter(Boolean).join(', ')) : ''}</small><small>Tik = perceel op de kaart</small></button></div>`; }).join('')}` : ''}</div>`;
+  }
   const p = perceel(TM.pid), rm = tmRooierAan(), lijst = rooiTakenOp(TM.pid), hier = TM.pos ? spoorOpPunt(TM.pid, TM.pos) : null;
   if (TM.rooiKeus && !lijst.some(t => t.id === TM.rooiKeus)) TM.rooiKeus = null;
   if (TM.rooiKeus == null && lijst.length) TM.rooiKeus = lijst[0].id;   // standaard de eerste, zodat je meteen rijen kunt aantikken ('' = bewust niks)
