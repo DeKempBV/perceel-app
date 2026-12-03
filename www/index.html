@@ -2018,8 +2018,23 @@ function rdNaarWgs(x, y) {   // Rijksdriehoek (RD New) -> WGS84, benadering tot 
     + 0.01199 * dY - 0.00256 * dX ** 3 * dY ** 2 + 0.00128 * dX * dY ** 4 + 0.00022 * dY ** 2 - 0.00022 * dX ** 2 + 0.00026 * dX ** 5;
   return [5.387206 + e / 3600, 52.15517 + n / 3600];   // [lengtegraad, breedtegraad]
 }
-function leesCoordinaat(tekst) {   // "51.48234, 5.98122" (graden) of "191234.5, 391234.7" (RD)
-  const g = String(tekst).trim().replace(/;/g, ' ').match(/-?\d+(?:[.,]\d+)?/g);
+function leesCoordinaat(tekst) {   // "51.48234, 5.98122" (graden), "191234.5, 391234.7" (RD) of graden-minuten-seconden zoals op de Fendt
+  // graden, minuten, seconden: 51° 30' 33,4980"N  5° 59' 34,5152"E  (ook zonder tekens: 51 30 33.498 N 5 59 34.515 E)
+  const t0 = String(tekst).trim();
+  if (/[°'’"”]|\d\s*[NnZzSsEeOoWw]\b/.test(t0)) {
+    const re = /(-?\d+(?:[.,]\d+)?)\s*°?\s*(?:(\d+(?:[.,]\d+)?)\s*['’′]?\s*)?(?:(\d+(?:[.,]\d+)?)\s*(?:["”″]|'')?\s*)?([NnZzSsEeOoWw])?/g;
+    const delen = []; let m;
+    while ((m = re.exec(t0)) && delen.length < 2) { if (!m[0].trim()) { re.lastIndex++; continue; }
+      const getl = x => x == null ? 0 : parseFloat(String(x).replace(',', '.'));
+      let v = Math.abs(getl(m[1])) + getl(m[2]) / 60 + getl(m[3]) / 3600; if (/^-/.test(m[1]) || /[ZzSsWw]/.test(m[4] || '')) v = -v;
+      delen.push({v, h: (m[4] || '').toUpperCase()}); }
+    if (delen.length === 2) {
+      let br = delen[0], le = delen[1];
+      if (/[EOW]/.test(br.h) || /[NZS]/.test(le.h)) [br, le] = [le, br];   // eerst de lengtegraad opgegeven
+      if (Math.abs(br.v) <= 90 && Math.abs(le.v) <= 180) return [le.v, br.v];
+    }
+  }
+  const g = t0.replace(/;/g, ' ').match(/-?\d+(?:[.,]\d+)?/g);
   if (!g || g.length < 2) return null;
   let [a, b] = g.slice(0, 2).map(x => parseFloat(x.replace(',', '.')));
   if (Math.abs(a) > 1000 && Math.abs(b) > 1000) {   // RD-coördinaten
@@ -2041,7 +2056,7 @@ function zetABPunt(zoneId, punt, uitlijning) {
 function abTyp(zoneId) {
   const veld = document.getElementById('abIn_' + zoneId.replace(/[^a-z0-9]/gi, '_'));
   const c = leesCoordinaat(veld?.value || '');
-  if (!c) { toast('Die coördinaat begrijp ik niet. Gebruik bijv. 51.48234, 5.98122 of RD: 191234, 391234', 1); return; }
+  if (!c) { toast('Die coördinaat begrijp ik niet. Gebruik bijv. 51.48234, 5.98122, of zoals op de Fendt: 51° 30\' 33,498"N 5° 59\' 34,515"E', 1); return; }
   zetABPunt(zoneId, c);
 }
 async function abAanwijzen(zoneId) {
@@ -2061,7 +2076,7 @@ function abInvoer(z, bew) {
   return `<div class="spuitrij abrij"><div class="spuitkop">📍 Vast A-punt van de GPS-lijn</div>
     ${ab ? `<div class="abwaarde">A = <b>${(+ab[1]).toFixed(6)}, ${(+ab[0]).toFixed(6)}</b>${bew ? ` <a href="#" onclick="zetABPunt('${z.id}',null);return false">wissen</a>` : ''}</div>` :
       '<p class="hint" style="margin:2px 0 6px">Nog niet ingesteld: de sporen beginnen nu aan de rand van het perceel.</p>'}
-    ${bew ? `<div class="rij"><input class="veld" id="abIn_${id}" placeholder="51.48234, 5.98122  of  RD 191234, 391234" onkeydown="if(event.key==='Enter')abTyp('${z.id}')">
+    ${bew ? `<div class="rij"><input class="veld" id="abIn_${id}" placeholder="51.48234, 5.98122  of  51° 30' 33,498&quot;N 5° 59' 34,515&quot;E" onkeydown="if(event.key==='Enter')abTyp('${z.id}')">
       <button class="knop klein" onclick="abTyp('${z.id}')">Zet</button></div>
       <div class="rij" style="margin-top:6px"><button class="knop klein licht" onclick="abAanwijzen('${z.id}')">📍 Op de kaart</button><button class="knop klein licht" onclick="abHier('${z.id}')">📡 Mijn locatie</button></div>
       <label>Het A-punt ligt op</label>
@@ -5125,7 +5140,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v213';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v216';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11730,7 +11745,19 @@ async function chauffeurMelden() {
   try { await sb.rpc('trekker_bestuurder', {p_tractor: tid, p_user: uid}); } catch {}
 }
 setInterval(() => { if (isApparaat() && (TM.chauffeur?.id || chauffeurMelden.vorige) && (Date.now() - (chauffeurMelden.t || 0) > 300e3 || (TM.chauffeur?.id || null) !== chauffeurMelden.vorige)) chauffeurMelden(); }, 15000);
-function tmKiesChauffeur(id) { const u = S.profielen.find(x => x.id === id); TM.chauffeur = u ? {id: u.id, naam: u.naam} : null; chauffeurMelden(); TM.scherm = 'start'; tmRender(); if (u) toast(`👋 Hoi ${u.naam.split(' ')[0]}`);
+// wie zit er nu op een andere trekker (die kun je hier niet kiezen); elke 15 s opnieuw opgehaald als het kies-scherm open staat
+const TB = {lijst: [], t: 0};
+async function trekkerBezetLaden(snel) {
+  if (!snel && Date.now() - TB.t < 15000) return; TB.t = Date.now();
+  const {data, error} = await sb.rpc('trekker_bezet'); if (!error && Array.isArray(data)) { TB.lijst = data; if (TM.aan && TM.scherm === 'wie') tmRender(); }
+}
+const bezetElders = u => TB.lijst.find(b => (b.user_id === u.id || normTekst(b.naam) === normTekst(u.naam)) && b.tractor_id !== mijnProfiel()?.trekker_id);
+async function tmKiesChauffeur(id) { const u = S.profielen.find(x => x.id === id);
+  if (u && bezetElders(u)) { toast(`${u.naam} zit al op ${bezetElders(u).trekker}. Eerst daar afmelden.`, 1); return; }
+  // eerst bij de database melden: zit hij intussen op een andere trekker, dan weigert die
+  if (u && isApparaat() && mijnProfiel()?.trekker_id) { const {error} = await sb.rpc('trekker_bestuurder', {p_tractor: mijnProfiel().trekker_id, p_user: u.id});
+    if (error && /Zit al op trekker/i.test(error.message || '')) { toast(`${u.naam}: ${error.message.replace(/^.*?(Zit al op trekker)/i, 'zit al op trekker')}. Eerst daar afmelden.`, 1); trekkerBezetLaden(true); return; } }
+  TM.chauffeur = u ? {id: u.id, naam: u.naam} : null; chauffeurMelden(); TM.scherm = 'start'; tmRender(); if (u) toast(`👋 Hoi ${u.naam.split(' ')[0]}`);
   if (!rijdt) apparaatGPS(); else laatste = {t: 0}; }   // meteen de nieuwe chauffeur doorgeven
 function tmAfmelden() { TM.chauffeur = null; chauffeurMelden(); TM.scherm = 'wie'; tmRender(); }
 // tablet een tijd uit of weggelegd: de volgende keer opnieuw kiezen wie er rijdt
@@ -11802,7 +11829,12 @@ function tmRender() {
       ${mag('markeringen_maken') ? '<button onclick="tmPrikStart(\'vlag\')">🚩 Vlag</button><button onclick="tmPrikStart(\'gebied\')">✏️ Gebied</button>' : ''}
       ${mag('markeringen_maken') || mag('monsters_beheren') ? '<button onclick="waarnemingFormulier(null,{perceel_id:TM.pid,geo:TM.pos})">🐛 Ziekte hier</button>' : ''}
       <button onclick="tmUitKaart('taken')">📋 Taken</button></div>`;
-  else if (TM.scherm === 'wie') body = `<div class="tmVraag">Wie rijdt er?${isApparaat() ? `<small style="display:block;font-size:20px;font-weight:600;opacity:.85">Deze tablet: 🚜 <b>${esc(tabletNaam())}</b></small>` : ''}</div><div class="tmTegels">${chauffeursLijst().map(u => { const k = klokplicht() ? klokOpen(u.id, u.naam) : true; return `<button class="tmTegel" style="${k ? '' : 'opacity:.55'}" onclick="tmKiesChauffeur('${u.id}')"><span>👤</span>${esc(u.naam)}${klokplicht() ? `<small class="tmKlein2">${k ? '🟢 ingeklokt' : '⚪ niet ingeklokt'}</small>` : ''}</button>`; }).join('')}</div>`;
+  else if (TM.scherm === 'wie') { trekkerBezetLaden(); if (Date.now() - (TB.klokT || 0) > 60000) { TB.klokT = Date.now(); laadKlok().then(() => { if (TM.aan && TM.scherm === 'wie') tmRender(); }); }
+    // ingeklokt op de urentablet vooraan; wie al op een andere trekker zit staat achteraan en is niet te kiezen
+    const lijst = chauffeursLijst().map(u => ({u, k: !!klokOpen(u.id, u.naam), b: bezetElders(u)})).sort((x, y) => (!!x.b - !!y.b) || (y.k - x.k) || (x.u.naam || '').localeCompare(y.u.naam || '', 'nl'));
+    body = `<div class="tmVraag">Wie rijdt er?${isApparaat() ? `<small style="display:block;font-size:20px;font-weight:600;opacity:.85">Deze tablet: 🚜 <b>${esc(tabletNaam())}</b></small>` : ''}</div><div class="tmTegels">${lijst.map(({u, k, b}) => b
+      ? `<button class="tmTegel" style="opacity:.4;cursor:not-allowed" onclick="tmKiesChauffeur('${u.id}')"><span>👤</span>${esc(u.naam)}<small class="tmKlein2">🚜 zit op ${esc(b.trekker)}</small></button>`
+      : `<button class="tmTegel" style="${k || !klokplicht() ? '' : 'opacity:.55'}" onclick="tmKiesChauffeur('${u.id}')"><span>👤</span>${esc(u.naam)}<small class="tmKlein2">${k ? '🟢 ingeklokt' : '⚪ niet ingeklokt'}</small></button>`).join('')}</div>`; }
   else if (TM.scherm === 'taken') { const welk = ['vandaag', 'mijn', 'samen'].includes(TM.takenKeuze) ? TM.takenKeuze : 'vandaag', lijst = tmTakenVan(welk);
     body = `<div class="rij" style="gap:10px;margin-bottom:12px"><button class="tmTerug" style="margin:0" onclick="TM.scherm='start';tmRender()">◀ Terug</button>
       <button class="tmKeuze ${welk === 'vandaag' ? 'aan' : ''}" onclick="TM.takenKeuze='vandaag';tmRender()">☀️ Vandaag <b>${tmTakenVan('vandaag').length}</b></button>
@@ -12078,17 +12110,38 @@ setInterval(hefControle, 2000);
      (die wacht 90 s, zodat de tablet het eerst kan vragen). Welke taak: de open rooitaak op dat perceel. */
 const WSV = {bezig: false, t: 0};
 // welke rijen zijn er met dit werkstuk bewerkt, en voor welke taak
-function werkstukRijen(w) {
+// soort werk bij een machine (voor een automatisch gemaakte taak)
+const WERK_NAAM = {rooier: 'Rooien', plantenrooier: 'Rooien', bomenrooier: 'Rooien', plant: 'Planten', zaai: 'Zaaien', frees: 'Frezen', ploeg: 'Ploegen', cultivator: 'Cultivateren',
+  spuit: 'Spuiten', strooier: 'Strooien', tank: 'Mest uitrijden', maaier: 'Maaien', rol: 'Rollen'};
+// geen passende taak op het perceel, maar er is wel gewerkt: zelf een taak maken (die je daarna in Werk kunt aanpassen)
+async function werkstukTaakMaken(w, pid) {
+  const m = machine(w.machine_id), tr = S.tractoren.find(x => x.id === w.tractor_id), soort = m ? werktuigSoort({werktuig: m.naam, tekst: m.soort || ''}) : 'rooier';
+  if (soort === 'kar') return null;
+  const naam = WERK_NAAM[soort] || (m?.naam ? 'Werk met ' + m.naam : 'Werk');
+  const zelfde = S.taken.find(t => t.perceel_id === pid && !t.klaar && /^🤖/.test(t.omschrijving || '') && normTekst(t.werktuig || '') === normTekst(m?.naam || ''));
+  if (zelfde) return zelfde;
+  const {data, error} = await sb.rpc('werkstuk_taak_maken', {p_id: w.id, p_perceel: pid, p_tekst: `${naam}: ${perceel(pid)?.naam || ''}`.trim(),
+    p_omschrijving: `🤖 Automatisch gemaakt: het trekkerkastje van ${tr?.naam || 'de trekker'} zag dat er gewerkt werd${m ? ' met ' + m.naam : ''}, maar er stond geen taak voor. Pas hier aan wat niet klopt.`});
+  if (error) { console.warn('taak maken', error); return null; }
+  if (!data?.id) return null;
+  S.taken.push(data); return data;
+}
+async function werkstukRijen(w) {
   const tr = S.tractoren.find(x => x.id === w.tractor_id), ruw = (w.punten || []).filter(x => isFinite(x[0]) && isFinite(x[1]));
   if (ruw.length < 3) return {rijen: []};
   const pts = spoorNaarAchteras(tr, ruw);
   // perceel: waar de meeste punten liggen
   const tel = {}; for (let i = 0; i < pts.length; i += 3) { const pc = perceelOpPunt(puntGeo([pts[i][1], pts[i][0]])); if (pc) tel[pc.id] = (tel[pc.id] || 0) + 1; }
   const pid = Object.keys(tel).sort((a, b) => tel[b] - tel[a])[0]; if (!pid) return {rijen: [], reden: 'niet op een perceel'};
-  const mnaam = normTekst(machine(w.machine_id)?.naam || '');
-  const kand = S.taken.filter(t => t.perceel_id === pid && !t.klaar && !isRolTaak(t) && (isRooiTaak(t) || haaltPlantenWeg(t)));
+  const mm = machine(w.machine_id), mnaam = normTekst(mm?.naam || ''), msoort = mm ? werktuigSoort({werktuig: mm.naam, tekst: mm.soort || ''}) : 'rooier';
+  const rooi = /rooier/.test(msoort);
+  // passende open taak op dit perceel: bij een rooier een rooitaak, anders een taak met hetzelfde soort werktuig of dezelfde machine
+  const kand = S.taken.filter(t => t.perceel_id === pid && !t.klaar && !isRolTaak(t) && (rooi ? (isRooiTaak(t) || haaltPlantenWeg(t))
+    : (mnaam && normTekst(`${t.werktuig || ''} ${t.tekst || ''}`).includes(mnaam)) || (msoort && msoort !== 'werktuig' && werktuigSoort(t) === msoort)));
   const score = t => (t.bezig_door ? 4 : 0) + (mnaam && normTekst(`${t.werktuig || ''} ${t.tekst || ''}`).includes(mnaam) ? 2 : 0) + (String(t.gepland || '').slice(0, 10) === dKey(new Date(w.van)) ? 1 : 0);
-  const taak = kand.sort((a, b) => score(b) - score(a))[0]; if (!taak) return {rijen: [], reden: 'geen open rooitaak op ' + (perceel(pid)?.naam || 'dit perceel')};
+  let taak = kand.sort((a, b) => score(b) - score(a))[0], nieuw = false;
+  if (!taak) { taak = await werkstukTaakMaken(w, pid); nieuw = !!taak; }
+  if (!taak) return {rijen: [], reden: 'geen taak op ' + (perceel(pid)?.naam || 'dit perceel') + ' (en geen te maken: ' + (mm?.naam || 'onbekende machine') + ')'};
   const groepen = new Map();
   for (const x of pts) { const sp = spoorOpPunt(pid, puntGeo([x[1], x[0]])); if (!sp) continue; const key = `${sp.zone}:${sp.spoor}`; (groepen.get(key) || groepen.set(key, []).get(key)).push(x); }
   const rijen = [];
@@ -12101,7 +12154,7 @@ function werkstukRijen(w) {
     if (!bereik) continue;
     rijen.push({taak, key, nr: k.nr, bereik, m: Math.round(bereik[1] - bereik[0]), heel: bereik[0] < 1 && bereik[1] >= ri.L - .5});
   }
-  return {rijen, taak};
+  return {rijen, taak, nieuw};
 }
 async function werkstukkenVerwerken() {
   if (WSV.bezig || !me || typeof sb === 'undefined') return;
@@ -12117,9 +12170,10 @@ async function werkstukkenVerwerken() {
       if (HR.vraag) break;   // er staat al een vraag open: eerst die
       const eigen = mijnTr === w.tractor_id;
       if (!eigen && Date.now() - new Date(w.gemaakt).getTime() < 90000) continue;   // de tablet in de trekker mag het eerst vragen
-      const {rijen, taak, reden} = werkstukRijen(w);
       const {data: gepakt} = await sb.rpc('werkstuk_pakken', {p_id: w.id}); if (!gepakt) continue;
+      const {rijen, taak, reden, nieuw} = await werkstukRijen(w);
       const tr = S.tractoren.find(x => x.id === w.tractor_id);
+      if (!rijen.length && nieuw) { toast(`🤖 ${tr?.naam || 'Trekker'} werkte op ${perceel(taak.perceel_id)?.naam || 'een perceel'} zonder taak: taak "${taak.tekst}" gemaakt, pas hem aan bij Werk`); render(true); }
       if (!rijen.length) { sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {niets: reden || 'geen rij gevonden'}}).then(() => {}, () => {}); continue; }
       // trekkertablet met iemand ingelogd en deze taak gestart: vragen (na 5 s kiest hij zelf)
       if (eigen && TM.aan && TM.chauffeur && mijnBezig()?.id === taak.id && rijen.length === 1) {
@@ -12127,7 +12181,8 @@ async function werkstukkenVerwerken() {
       }
       // anders vanzelf: elk bewerkt stuk van een rij braak, een (bijna) hele rij op klaar
       for (const r of rijen) { try { await tmRijDeel(taak.id, r.key, null, null, r.bereik); } catch (e) { console.warn(e); } }
-      toast(`🤖 ${tr?.naam || 'Trekker'}: ${rijen.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} gerooid (${taak.tekst})`);
+      toast(`🤖 ${tr?.naam || 'Trekker'}: ${rijen.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} ${isRooiTaak(taak) ? 'gerooid' : 'gedaan'} (${taak.tekst})${nieuw ? ' · nieuwe taak gemaakt, aan te passen bij Werk' : ''}`);
+      if (nieuw) render(true);
       sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {vanzelf: true, taak: taak.id, rijen: rijen.map(r => ({rij: r.key, bereik: r.bereik}))}}).then(() => {}, () => {});
     }
   } catch (e) { console.warn('werkstukken', e); } finally { WSV.bezig = false; }
