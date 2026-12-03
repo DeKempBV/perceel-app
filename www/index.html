@@ -3322,6 +3322,15 @@ function zetBanen(z, arr) {
 }
 const banenCache = new Map(), stroken = new Map();
 // dunne snippertjes (smaller dan ± 0,4 m, bijv. een randje langs een spoor) weglaten: dat is geen echt stuk kopeinde
+// alleen de delen die minstens 1,2 m breed zijn (breedte uit oppervlak en omtrek, alsof het een rechthoek is)
+const restReepCache = new WeakMap();
+function restZonderReepjes(g) {
+  if (!g?.geometry) return null; if (restReepCache.has(g)) return restReepCache.get(g);
+  const delen = g.geometry.type === 'MultiPolygon' ? g.geometry.coordinates : g.geometry.type === 'Polygon' ? [g.geometry.coordinates] : [];
+  const goed = delen.filter(c => { try { const f = turf.polygon(c), a = turf.area(f), h = turf.length(turf.polygonToLine(f)) * 1000 / 2, br = (h - Math.sqrt(Math.max(0, h * h - 4 * a))) / 2; return br >= 1.2; } catch { return true; } });
+  const uit = !goed.length ? null : goed.length === delen.length ? g : goed.length === 1 ? turf.polygon(goed[0]) : turf.multiPolygon(goed);
+  restReepCache.set(g, uit); return uit;
+}
 function zonderSnippers(g) {
   if (!g?.geometry) return null;
   const delen = g.geometry.type === 'MultiPolygon' ? g.geometry.coordinates : g.geometry.type === 'Polygon' ? [g.geometry.coordinates] : [];
@@ -5044,7 +5053,8 @@ function tekenZone(p, isA) {
     .bindTooltip('✂️ Weggehaald spoor · tik om terug te zetten', {sticky: true}).on('click', ev => { if (tekent()) return; L.DomEvent.stopPropagation(ev); spoorTerug(p, w.merk || w.k); }).addTo(laag));
   // wat geen spoor is (restjes langs de randen en weggehaalde sporen) hoort bij het kopeinde
   const kl = kopKleur(p);
-  (banenVan(p).rest || []).forEach(g => geenSnap(L.geoJSON(g, {style: {stroke: false, fillColor: kl, fillOpacity: .45}})).bindTooltip('🟫 Kopeinde (geen spoor)', {sticky: true}).addTo(laag));
+  // kopeinde-stukjes tekenen, maar geen dunne reepjes langs de sporen (die gaven donkere strepen dwars over het perceel)
+  (banenVan(p).rest || []).map(restZonderReepjes).filter(Boolean).forEach(g => geenSnap(L.geoJSON(g, {style: {stroke: false, fillColor: kl, fillOpacity: .45}})).bindTooltip('🟫 Kopeinde (geen spoor)', {sticky: true}).addTo(laag));
   // weggehaalde sporen: kopeinde; met één tik terug te zetten (als je het perceel aan het aanpassen bent)
   if (!(gereedschap === 'spoorweg' && isA))
     (banenVan(p).weg || []).forEach(w => geenSnap(L.geoJSON(w.geo, {style: {stroke: false, fillColor: kl, fillOpacity: .45}})).bindTooltip('🟫 Kopeinde', {sticky: true}).addTo(laag));
@@ -5067,13 +5077,14 @@ function tekenZone(p, isA) {
               lijnen.push(sr === '/' ? [pt(a0, t), pt(a0 + w, e)] : [pt(a0 + b0, t), pt(a0 + b0 - w, e)]); }); });
           if (lijnen.length) geenSnap(L.polyline(lijnen, {color: kl, weight: 1.6, opacity: .7, interactive: false})).addTo(laag); } }
       geenSnap(L.geoJSON(st.geo, {style: {stroke: spoorRandAan, color: isA ? '#ffffff' : '#111', weight: isA ? .9 : .4, opacity: .75,
-        fillColor: s ? s.kleur : '#ffffff', fillOpacity: mLijn ? .07 : s ? (f >= .99 ? .62 : f === 0 ? .04 : f >= .6 ? .48 : .12) : .06}}))
+        // dekkend genoeg dat strepen op de luchtfoto (paden, oude rijen) er niet doorheen schijnen; leeg = lichtgrijs, niet bruin
+        fillColor: s ? s.kleur : '#cfd8dc', fillOpacity: mLijn ? .07 : s ? (f >= .99 ? .86 : f === 0 ? .04 : f >= .6 ? .66 : .16) : (f === 0 ? .04 : .38)}}))
         .bindTooltip(() => spoorTip(p, bn, st), {sticky: true, direction: 'top', offset: [0, -8], className: 'spoortip', opacity: .97})
         .on('click', ev => { if (tekent()) return; L.DomEvent.stopPropagation(ev); klikBaan(p, bn, ev.latlng); }).addTo(laag);
       if (mLijn && mMeta) {   // vermeerdering: de moederplanten staan als één rij midden onder de trekker
         const o = bn.a + bn.b / 2, pt = t => { const q = mMeta.naarG([mMeta.n[0] * o + mMeta.d[0] * t, mMeta.n[1] * o + mMeta.d[1] * t]); return [q[1], q[0]]; };
         (st.segs || [[st.van, st.tot]]).forEach(([v0, v1]) => geenSnap(L.polyline([pt(bn.t0 + v0), pt(bn.t0 + v1)], {color: s.kleur, weight: isA ? 5 : 3, opacity: .95, interactive: false, lineCap: 'butt'})).addTo(laag));
-      } else if (s && f === .5) { const h = halfStuk(p, bn, st.geo); if (h) geenSnap(L.geoJSON(h, {interactive: false, style: {stroke: false, fillColor: s.kleur, fillOpacity: .62}})).addTo(laag); }
+      } else if (s && f === .5) { const h = halfStuk(p, bn, st.geo); if (h) geenSnap(L.geoJSON(h, {interactive: false, style: {stroke: false, fillColor: s.kleur, fillOpacity: .86}})).addTo(laag); }
       if (partijKwast && partijOpSpoor(p, bn.nr, stukken.length > 1 ? st.idx : null)?.id === partijKwast.id) geenSnap(L.geoJSON(st.geo, {interactive: false, style: {color: '#ffd600', weight: 3, fill: false}})).addTo(laag);
     });
     if (bn.halves && mMeta0(p)) {   // gesplitst spoor (zelfde spoor): witte stippellijn in het midden
@@ -5114,7 +5125,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v210';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v213';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11987,7 +11998,7 @@ function hefControle() {
   // einde pas als de machine langer dan 5 s uit de grond is (even omhoog voor een obstakel of een hobbel telt niet);
   // aftakas even uit met de hef nog omlaag = gewoon pauze, geen einde
   if (omlaag) HR.uitSinds = 0;
-  else { if (!HR.uitSinds) HR.uitSinds = Date.now(); if (Date.now() - HR.uitSinds >= 5000) { HR.uitSinds = 0; hefEind(t, HR.uitPos || pos); } else if (!HR.uitPos || HR.uitSinds === Date.now()) HR.uitPos = pos; }
+  else { if (!HR.uitSinds) HR.uitSinds = Date.now(); if (Date.now() - HR.uitSinds >= 5000) { HR.uitSinds = 0; HR.werk = false; HR.key = null; setTimeout(werkstukkenVerwerken, 3000); } }
   if (omlaag) HR.uitPos = null;
 }
 function hefStart(pos) {
@@ -12002,8 +12013,6 @@ async function hefRij(t, pos, verder) {
   const key = `${sp.zone}:${sp.spoor}`, k = taakSporen(t).find(x => x.key === key);
   if (!k || (t.voortgang?.sporen || []).includes(key)) return;
   HR.key = key;
-  if (HR.vraag && HR.vraag.key === key && HR.vraag.taakId === t.id) {   // in dezelfde rij weer omlaag: hij was alleen even omhoog
-    HR.m = HR.vraag.m; HR.begin = HR.vraag.begin; hefVraagWeg(); toast(`⛏️ Hef weer omlaag in rij ${k.nr}: verder met rooien`); return; }
   if (t.voortgang?.bezig === key) return;
   t.voortgang = {...(t.voortgang || {}), bezig: key};
   const {error} = await sb.from('taken').update({voortgang: t.voortgang}).eq('id', t.id); if (error) toast(foutTekst(error), 1);
@@ -12052,6 +12061,7 @@ function hefVraagToon() {
 }
 async function hefAntwoord(a, vanzelf) {
   const v = HR.vraag; hefVraagWeg(); if (!v) return;
+  if (v.werkstuk) sb.rpc('werkstuk_uitkomst', {p_id: v.werkstuk, p_uitkomst: {antwoord: a, vanzelf: !!vanzelf, rij: v.key, taak: v.taakId, bereik: v.bereik}}).then(() => {}, () => {});
   if (vanzelf) toast(`⏱️ Geen antwoord: ${a === 'ja' ? 'rij helemaal uitgerooid' : a === 'deel' ? `± ${v.m} m van de rij gerooid` : 'rij blijft op bezig'} (aanpassen kan in de rijenlijst)`);
   const t = S.taken.find(x => x.id === v.taakId); if (!t) return;
   if (a === 'ja') await tmSporenKlaar(t.id, [v.key]);
@@ -12060,6 +12070,69 @@ async function hefAntwoord(a, vanzelf) {
   if (HR.key === v.key && !HR.werk) HR.key = null;
 }
 setInterval(hefControle, 2000);
+/* ============ WERKSTUKKEN: ook registreren als de tablet uit stond of er geen taak gestart was ============
+   De database maakt van de kastje-punten zelf werkstukken (machine in de grond tot > 5 s eruit). De app verwerkt ze:
+   - de trekkertablet van die trekker, met iemand ingelogd en de rooitaak gestart: de vraag "Is rij … uitgerooid?"
+     (na 5 s kiest hij zelf);
+   - anders (tablet uit, niemand ingelogd, geen taak gestart): vanzelf, door de tablet of door de pc van een beheerder
+     (die wacht 90 s, zodat de tablet het eerst kan vragen). Welke taak: de open rooitaak op dat perceel. */
+const WSV = {bezig: false, t: 0};
+// welke rijen zijn er met dit werkstuk bewerkt, en voor welke taak
+function werkstukRijen(w) {
+  const tr = S.tractoren.find(x => x.id === w.tractor_id), ruw = (w.punten || []).filter(x => isFinite(x[0]) && isFinite(x[1]));
+  if (ruw.length < 3) return {rijen: []};
+  const pts = spoorNaarAchteras(tr, ruw);
+  // perceel: waar de meeste punten liggen
+  const tel = {}; for (let i = 0; i < pts.length; i += 3) { const pc = perceelOpPunt(puntGeo([pts[i][1], pts[i][0]])); if (pc) tel[pc.id] = (tel[pc.id] || 0) + 1; }
+  const pid = Object.keys(tel).sort((a, b) => tel[b] - tel[a])[0]; if (!pid) return {rijen: [], reden: 'niet op een perceel'};
+  const mnaam = normTekst(machine(w.machine_id)?.naam || '');
+  const kand = S.taken.filter(t => t.perceel_id === pid && !t.klaar && !isRolTaak(t) && (isRooiTaak(t) || haaltPlantenWeg(t)));
+  const score = t => (t.bezig_door ? 4 : 0) + (mnaam && normTekst(`${t.werktuig || ''} ${t.tekst || ''}`).includes(mnaam) ? 2 : 0) + (String(t.gepland || '').slice(0, 10) === dKey(new Date(w.van)) ? 1 : 0);
+  const taak = kand.sort((a, b) => score(b) - score(a))[0]; if (!taak) return {rijen: [], reden: 'geen open rooitaak op ' + (perceel(pid)?.naam || 'dit perceel')};
+  const groepen = new Map();
+  for (const x of pts) { const sp = spoorOpPunt(pid, puntGeo([x[1], x[0]])); if (!sp) continue; const key = `${sp.zone}:${sp.spoor}`; (groepen.get(key) || groepen.set(key, []).get(key)).push(x); }
+  const rijen = [];
+  for (const [key, l] of groepen) {
+    if (l.length < 3) continue;
+    const k = taakSporen(taak).find(x => x.key === key); if (!k || (taak.voortgang?.sporen || []).includes(key)) continue;
+    const ri = rijMeta(taak, key); let bereik = null;
+    if (ri?.langs) { const ls = l.map(x => ri.langs([x[1], x[0]])); let van = Math.max(0, Math.min(...ls)), tot = Math.min(ri.L, Math.max(...ls));
+      if (van < RIJ_RAND) van = 0; if (ri.L - tot < RIJ_RAND) tot = ri.L; if (tot - van > 1) bereik = [Math.round(van * 10) / 10, Math.round(tot * 10) / 10]; }
+    if (!bereik) continue;
+    rijen.push({taak, key, nr: k.nr, bereik, m: Math.round(bereik[1] - bereik[0]), heel: bereik[0] < 1 && bereik[1] >= ri.L - .5});
+  }
+  return {rijen, taak};
+}
+async function werkstukkenVerwerken() {
+  if (WSV.bezig || !me || typeof sb === 'undefined') return;
+  const mijnTr = isApparaat() ? mijnProfiel()?.trekker_id : null, magAlles = !isApparaat() && (isBeheerder() || mag('tractoren_beheren') || mag('taken_beheren'));
+  if (!mijnTr && !magAlles) return;
+  if (!mijnTr && Date.now() - WSV.t < 30000) return;
+  WSV.bezig = true; WSV.t = Date.now();
+  try {
+    let q = sb.from('trekker_werkstukken').select('*').is('verwerkt', null).order('van').limit(20);
+    if (mijnTr) q = q.eq('tractor_id', mijnTr);
+    const {data, error} = await q; if (error || !data?.length) return;
+    for (const w of data) {
+      if (HR.vraag) break;   // er staat al een vraag open: eerst die
+      const eigen = mijnTr === w.tractor_id;
+      if (!eigen && Date.now() - new Date(w.gemaakt).getTime() < 90000) continue;   // de tablet in de trekker mag het eerst vragen
+      const {rijen, taak, reden} = werkstukRijen(w);
+      const {data: gepakt} = await sb.rpc('werkstuk_pakken', {p_id: w.id}); if (!gepakt) continue;
+      const tr = S.tractoren.find(x => x.id === w.tractor_id);
+      if (!rijen.length) { sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {niets: reden || 'geen rij gevonden'}}).then(() => {}, () => {}); continue; }
+      // trekkertablet met iemand ingelogd en deze taak gestart: vragen (na 5 s kiest hij zelf)
+      if (eigen && TM.aan && TM.chauffeur && mijnBezig()?.id === taak.id && rijen.length === 1) {
+        const r = rijen[0]; HR.vraag = {taakId: taak.id, key: r.key, m: r.m, kant: null, begin: null, bereik: r.bereik, werkstuk: w.id}; hefVraagToon(); break;
+      }
+      // anders vanzelf: elk bewerkt stuk van een rij braak, een (bijna) hele rij op klaar
+      for (const r of rijen) { try { await tmRijDeel(taak.id, r.key, null, null, r.bereik); } catch (e) { console.warn(e); } }
+      toast(`🤖 ${tr?.naam || 'Trekker'}: ${rijen.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} gerooid (${taak.tekst})`);
+      sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {vanzelf: true, taak: taak.id, rijen: rijen.map(r => ({rij: r.key, bereik: r.bereik}))}}).then(() => {}, () => {});
+    }
+  } catch (e) { console.warn('werkstukken', e); } finally { WSV.bezig = false; }
+}
+setInterval(werkstukkenVerwerken, 5000);
 async function tmVlag() {
   if (!TM.pid || !TM.pos) { toast(TM.pos ? 'Je staat niet op een perceel' : 'Nog geen GPS-plek', 1); return; }
   actief = TM.pid; await nieuweMarkering('vlag', JSON.parse(JSON.stringify(TM.pos))); tmRender();
