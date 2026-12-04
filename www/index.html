@@ -5212,7 +5212,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v224';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v225';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11452,9 +11452,11 @@ function rooiHistReken() {
     x.m += mt; x.s += Math.max(0, (new Date(w.tot) - new Date(w.van)) / 1000);
     if (!x.start || w.van < x.start) x.start = w.van; if (!x.eind || w.tot > x.eind) x.eind = w.tot;
     const pts = Array.isArray(w.pts) ? w.pts : [], deel = new Map(); let som = 0;
+    const opgeslagen = (w.uitkomst?.rassen || []).filter(r => (S.partijen || []).some(y => y.id === r.partij) && +r.m > 0);
+    if (opgeslagen.length) { const t = opgeslagen.reduce((a, r) => a + +r.m, 0); opgeslagen.forEach(r => soBij(x, soVan((S.partijen || []).find(y => y.id === r.partij)), +r.m / t * mt, 0)); return; }
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], dd = afst(a, b); if (dd > 60) continue;
-      let info = {so: 'onbekend', ra: 'geen partij op dit spoor'};
-      if (p) { const sp = spoorBij(p.id, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), pp = sp ? partijenOpRij(p, sp.zone, sp.spoor) : []; if (pp.length) info = soVan(pp[0]); else if (!sp) info = {so: 'onbekend', ra: 'naast de sporen'}; }
+      let info = {so: '?', ra: '?'};
+      if (p) { const sp = spoorBij(p.id, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), pp = sp ? partijenOpRij(p, sp.zone, sp.spoor) : []; if (pp.length) info = soVan(pp[0]); }
       const k = info.so + '|' + info.ra; if (!deel.has(k)) deel.set(k, {info, m: 0}); deel.get(k).m += dd; som += dd; }
     deel.forEach(({info, m: dm}) => soBij(x, info, som ? dm / som * mt : 0, 0)); });
   // wagens (aantal en tijd); de bakken komen uit de invoer (daar staat per partij wat er op de wagen zat)
@@ -11462,6 +11464,9 @@ function rooiHistReken() {
   ww.forEach(w => { const t = S.taken.find(y => y.id === w.taak_id), pid = w.perceel_id || t?.perceel_id || null; wPerceel.set(w.id, pid); c(dKey(new Date(w.gemeld_op)), pid).wagens.push(w); });
   ri.filter(r => !r.correctie_van).forEach(r => { const x0 = (S.partijen || []).find(y => y.id === r.partij_id), pid = (r.wagen_id && wPerceel.get(r.wagen_id)) || x0?.perceel_id || null, b = +r.bakken || 0;
     const x = c(r.datum, pid); x.bak += b; soBij(x, soVan(x0), 0, b); });
+  // meters waarvan we het ras niet weten (rij al braak, of niet ingedeeld): verdelen zoals de bakken van die dag op dat veld
+  cel.forEach(x => { const onb = x.so.get('?|?'); if (!onb || !onb.m) return; const met = [...x.so.values()].filter(v => v !== onb && v.bak > 0), tb = met.reduce((a, v) => a + v.bak, 0);
+    if (tb) { met.forEach(v => { v.m += onb.m * v.bak / tb; v.geschat = true; }); x.so.delete('?|?'); } else { onb.so = 'onbekend'; onb.ra = 'geen ras bekend'; } });
   (S.rooiplanning || []).filter(r => r.datum >= RH.van && r.datum <= RH.tot).forEach(r => { c(r.datum, r.perceel_id).plan += (r.regels || []).reduce((a, g) => a + n0(g.bakken), 0); });
   // tijd per wagen: tussen twee wagens op hetzelfde veld (en de eerste: vanaf het begin met rooien)
   cel.forEach(x => { const t = x.wagens.map(w => new Date(w.gemeld_op).getTime()).sort((a, b) => a - b), tus = [];
@@ -11472,7 +11477,7 @@ function rooiHistReken() {
   const som = (doel, k, x) => { if (!doel.has(k)) doel.set(k, {m: 0, s: 0, bak: 0, wagens: 0, plan: 0, pw: [], cellen: [], dagen: new Set()}); const y = doel.get(k);
     y.m += x.m; y.s += x.s; y.bak += x.bak; y.wagens += x.wagens.length; y.plan += x.plan; if (x.perWagen) y.pw.push([x.perWagen, x.wagens.length || 1]); y.cellen.push(x); y.dagen.add(x.d); };
   cel.forEach(x => { som(dag, x.d, x); som(veld, x.pid || '', x);
-    x.so.forEach((v, k) => { if (!sr.has(k)) sr.set(k, {so: v.so, ra: v.ra, m: 0, bak: 0, dagen: new Set()}); const y = sr.get(k); y.m += v.m; y.bak += v.bak; if (v.m > 1 || v.bak) y.dagen.add(x.d); }); });
+    x.so.forEach((v, k) => { if (!sr.has(k)) sr.set(k, {so: v.so, ra: v.ra, m: 0, bak: 0, dagen: new Set()}); const y = sr.get(k); y.m += v.m; y.bak += v.bak; if (v.geschat) y.geschat = true; if (v.m > 1 || v.bak) y.dagen.add(x.d); }); });
   const gem = y => { const n = y.pw.reduce((a, [, w]) => a + w, 0); return n ? y.pw.reduce((a, [v, w]) => a + v * w, 0) / n : null; };
   [...dag.values(), ...veld.values()].forEach(y => y.perWagen = gem(y));
   return {dag, veld, sr};
@@ -11498,7 +11503,7 @@ function htmlRooiHist() {
     <div class="resTegel"><small>Wagens</small><b>${y.wagens || '–'}</b></div><div class="resTegel"><small>In de grond</small><b>${u(y.s)}</b></div><div class="resTegel"><small>Tijd per wagen</small><b>${pw(y.perWagen)}</b></div><div class="resTegel"><small>Bakken / 100 m</small><b>${per100(y)}</b></div></div>`;
   const soTabel = (lijst, metDagen) => { const l = lijst.filter(x => x.m >= 0.5 || x.bak).sort((a, b) => (b.m + b.bak * 50) - (a.m + a.bak * 50));
     return l.length ? `<div style="overflow-x:auto"><table class="tabel rhTabel"><tr><th>Soort</th><th>Ras</th><th>Gerooid</th><th>Bakken</th><th>Bakken / 100 m</th>${metDagen ? '<th>Dagen</th>' : ''}</tr>
-      ${l.map(x => `<tr><td><b>${esc(x.so)}</b></td><td style="text-align:left">${esc(x.ra)}</td><td>${m(x.m)}</td><td>${x.bak ? fmt(x.bak) : '–'}</td><td>${per100(x)}</td>${metDagen ? `<td>${x.dagen.size}</td>` : ''}</tr>`).join('')}</table></div>` : '<p class="hint">Geen soorten bekend.</p>'; };
+      ${l.map(x => `<tr><td><b>${esc(x.so)}</b></td><td style="text-align:left">${esc(x.ra)}</td><td>${m(x.m)}${x.geschat ? ' <small title="Geschat: verdeeld naar de bakken van die dag op dat veld">≈</small>' : ''}</td><td>${x.bak ? fmt(x.bak) : '–'}</td><td>${per100(x)}</td>${metDagen ? `<td>${x.dagen.size}</td>` : ''}</tr>`).join('')}</table></div>` : '<p class="hint">Geen soorten bekend.</p>'; };
   let body;
   if (RH.dag !== 'alles' && dag.has(RH.dag)) {
     const y = dag.get(RH.dag), tijd = t => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
@@ -11522,7 +11527,7 @@ function htmlRooiHist() {
       <section class="kaartje"><h4>Per veld</h4><div style="overflow-x:auto"><table class="tabel rhTabel">${kopRij}
         ${[...veld.entries()].filter(([, y]) => y.m >= 0.5 || y.bak || y.wagens).sort((a, b) => b[1].m - a[1].m).map(([pid, y]) => rij(pnaam(pid), y)).join('') || '<tr><td colspan="9" class="hint">–</td></tr>'}</table></div></section>`;
   }
-  return kop + chips + `<p class="hint" style="margin:6px 0 0">Meters uit het trekkerkastje (rooier in de grond), verdeeld over de soort en het ras op het spoor waar je reed. Bakken uit de invoer en "Wagen weg". Tijd per wagen = tijd tussen twee wagens op hetzelfde veld.</p></section>` + body;
+  return kop + chips + `<p class="hint" style="margin:6px 0 0">Meters uit het trekkerkastje (rooier in de grond), verdeeld over de soort en het ras op het spoor waar je reed. ≈ = geschat: het ras stond niet (meer) op het spoor, dus verdeeld zoals de bakken van die dag op dat veld. Bakken uit de invoer en "Wagen weg". Tijd per wagen = tijd tussen twee wagens op hetzelfde veld.</p></section>` + body;
 }
 function htmlRooiplanning() {
   const ma = new Date(rpDatum); ma.setHours(0, 0, 0, 0); ma.setDate(ma.getDate() - ((ma.getDay() + 6) % 7));
@@ -12298,7 +12303,7 @@ function hefVraagToon() {
 }
 async function hefAntwoord(a, vanzelf) {
   const v = HR.vraag; hefVraagWeg(); if (!v) return;
-  if (v.werkstuk) sb.rpc('werkstuk_uitkomst', {p_id: v.werkstuk, p_uitkomst: {antwoord: a, vanzelf: !!vanzelf, rij: v.key, taak: v.taakId, bereik: v.bereik}}).then(() => {}, () => {});
+  if (v.werkstuk) sb.rpc('werkstuk_uitkomst', {p_id: v.werkstuk, p_uitkomst: {antwoord: a, vanzelf: !!vanzelf, rij: v.key, taak: v.taakId, bereik: v.bereik, rassen: v.rassen || []}}).then(() => {}, () => {});
   if (vanzelf) toast(`⏱️ Geen antwoord: ${a === 'ja' ? 'rij helemaal uitgerooid' : a === 'deel' ? `± ${v.m} m van de rij gerooid` : 'rij blijft op bezig'} (aanpassen kan in de rijenlijst)`);
   const t = S.taken.find(x => x.id === v.taakId); if (!t) return;
   if (a === 'ja') await tmSporenKlaar(t.id, [v.key]);
@@ -12375,9 +12380,13 @@ async function werkstukRijen(w) {
   if (!taak) return {rijen: [], reden: 'geen taak op ' + (perceel(pid)?.naam || 'dit perceel') + ' (en geen te maken: ' + (mm?.naam || 'onbekende machine') + ')'};
   const groepen = new Map();
   for (const x of pts) { const sp = spoorOpPunt(pid, puntGeo([x[1], x[0]])); if (!sp) continue; const key = `${sp.zone}:${sp.spoor}`; (groepen.get(key) || groepen.set(key, []).get(key)).push(x); }
-  const rijen = [];
+  const rijen = [], rassen = new Map(), pw = perceel(pid);
   for (const [key, l] of groepen) {
     if (l.length < 3) continue;
+    // welke partij(en) stonden er op dit spoor op het moment van rooien (straks wordt het braak)
+    try { let m = 0; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], dy = (b[0] - a[0]) * 111320, dx = (b[1] - a[1]) * 111320 * Math.cos(a[0] * Math.PI / 180), d = Math.hypot(dx, dy); if (d < 60) m += d; }
+      const pp = pw ? partijenOpRij(pw, key.slice(0, key.lastIndexOf(':')), +key.slice(key.lastIndexOf(':') + 1)) : [];
+      pp.forEach(x => rassen.set(x.id, (rassen.get(x.id) || 0) + m / pp.length)); } catch {}
     const k = taakSporen(taak).find(x => x.key === key); if (!k || (taak.voortgang?.sporen || []).includes(key)) continue;
     const ri = rijMeta(taak, key); let bereik = null;
     if (ri?.langs) { const ls = l.map(x => ri.langs([x[1], x[0]])); let van = Math.max(0, Math.min(...ls)), tot = Math.min(ri.L, Math.max(...ls));
@@ -12385,7 +12394,7 @@ async function werkstukRijen(w) {
     if (!bereik) continue;
     rijen.push({taak, key, nr: k.nr, bereik, m: Math.round(bereik[1] - bereik[0]), heel: bereik[0] < 1 && bereik[1] >= ri.L - .5});
   }
-  return {rijen, taak, nieuw};
+  return {rijen, taak, nieuw, rassen: [...rassen].map(([partij, m]) => ({partij, m: Math.round(m)}))};
 }
 async function werkstukkenVerwerken() {
   if (WSV.bezig || !me || typeof sb === 'undefined') return;
@@ -12402,19 +12411,19 @@ async function werkstukkenVerwerken() {
       const eigen = mijnTr === w.tractor_id;
       if (!eigen && Date.now() - new Date(w.gemaakt).getTime() < 90000) continue;   // de tablet in de trekker mag het eerst vragen
       const {data: gepakt} = await sb.rpc('werkstuk_pakken', {p_id: w.id}); if (!gepakt) continue;
-      const {rijen, taak, reden, nieuw} = await werkstukRijen(w);
+      const {rijen, taak, reden, nieuw, rassen} = await werkstukRijen(w);
       const tr = S.tractoren.find(x => x.id === w.tractor_id);
       if (!rijen.length && nieuw) { toast(`🤖 ${tr?.naam || 'Trekker'} werkte op ${perceel(taak.perceel_id)?.naam || 'een perceel'} zonder taak: taak "${taak.tekst}" gemaakt, pas hem aan bij Werk`); render(true); }
-      if (!rijen.length) { sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {niets: reden || 'geen rij gevonden'}}).then(() => {}, () => {}); continue; }
+      if (!rijen.length) { sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {niets: reden || 'geen rij gevonden', rassen}}).then(() => {}, () => {}); continue; }
       // trekkertablet met iemand ingelogd en deze taak gestart: vragen (na 5 s kiest hij zelf)
       if (eigen && TM.aan && TM.chauffeur && mijnBezig()?.id === taak.id && rijen.length === 1) {
-        const r = rijen[0]; HR.vraag = {taakId: taak.id, key: r.key, m: r.m, kant: null, begin: null, bereik: r.bereik, werkstuk: w.id}; hefVraagToon(); break;
+        const r = rijen[0]; HR.vraag = {taakId: taak.id, key: r.key, m: r.m, kant: null, begin: null, bereik: r.bereik, werkstuk: w.id, rassen}; hefVraagToon(); break;
       }
       // anders vanzelf: elk bewerkt stuk van een rij braak, een (bijna) hele rij op klaar
       for (const r of rijen) { try { await tmRijDeel(taak.id, r.key, null, null, r.bereik); } catch (e) { console.warn(e); } }
       toast(`🤖 ${tr?.naam || 'Trekker'}: ${rijen.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} ${isRooiTaak(taak) ? 'gerooid' : 'gedaan'} (${taak.tekst})${nieuw ? ' · nieuwe taak gemaakt, aan te passen bij Werk' : ''}`);
       if (nieuw) render(true);
-      sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {vanzelf: true, taak: taak.id, rijen: rijen.map(r => ({rij: r.key, bereik: r.bereik}))}}).then(() => {}, () => {});
+      sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {vanzelf: true, taak: taak.id, rijen: rijen.map(r => ({rij: r.key, bereik: r.bereik})), rassen}}).then(() => {}, () => {});
     }
   } catch (e) { console.warn('werkstukken', e); } finally { WSV.bezig = false; }
 }
