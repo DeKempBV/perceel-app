@@ -727,6 +727,8 @@ details.szblok summary h4{margin:6px 0}
 .tmNu.aan{background:#e65100;box-shadow:0 0 0 3px #ffb74d inset}.tmNuIco{font-size:44px}.tmNuTekst{font-size:24px;line-height:1.3;min-width:0}.tmNuTekst small{display:block;font-size:18px;font-weight:600;opacity:.92;margin-top:4px}
 .tmNu + .tmTegels{height:calc(100% - 110px)}
 .tmRooiKaart{background:#24442d;border-radius:14px;margin:8px 0;padding:4px}.tmRooiKaart.aan{outline:3px solid #ffb74d}
+.vdLetWeg{border:0;background:rgba(0,0,0,.08);border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;color:inherit}.vdLetWeg:hover{background:rgba(0,0,0,.18)}
+.rhTabel td,.rhTabel th{white-space:nowrap;padding:6px 8px;text-align:right}.rhTabel td:first-child,.rhTabel th:first-child{text-align:left}.rhTabel .rhSub td{font-size:.92em;opacity:.85}
 .tmRooiTip{background:#ffb74d;color:#222;border-radius:10px;padding:8px 10px;margin:4px 6px 8px;font-size:17px}.tmRooiKop{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;font-size:21px;padding:8px 10px}.tmRooiKop small{display:block;font-size:16px;margin-top:3px}
 .tmTegel{border:0;border-radius:20px;background:#2e5e3a;color:#fff;font-size:24px;font-weight:700;min-height:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px;text-align:center}
 .tmTegel span{font-size:46px}.tmTegel b{background:#ffd54f;color:#222;border-radius:20px;padding:2px 14px;font-size:22px}.tmTegel:active{transform:scale(.97);background:#3b7a4a}
@@ -2735,6 +2737,53 @@ function logboekHtml(p) {
     ${lijst.map(x => logRegel(x)).join('') || '<p class="hint">Nog niets uitgevoerd op dit perceel in dit seizoen.</p>'}
   </section>`;
 }
+/* ---------- logboek per kopje: alleen wat bij dat kopje van het hoofdmenu hoort ---------- */
+const isGewasT = t => { try { return isSpuitTaak(t) || isBemestTaak(t); } catch { return false; } };
+const isRooiT = t => { try { return isRooiTaak(t); } catch { return false; } };
+const LOG_BLOK = {
+  velden:       {tab: {percelen: 1, partijen: 1, markeringen: r => r.soort !== 'gerooid', soorten: 1, rassen: 1, waarnemingen: 1, monsters: 1}, gb: ['perceel']},
+  werk:         {tab: {taken: t => !isRooiT(t) && !isGewasT(t), plantplanning: 1, teeltplanning: 1}, gb: ['taak'], taak: t => !isRooiT(t) && !isGewasT(t)},
+  rooien:       {tab: {rooiplanning: 1, wagens_weg: 1, taken: isRooiT, markeringen: r => r.soort === 'gerooid', res_invoer: r => r.soort === 'rooien'}, taak: isRooiT, gerooid: true},
+  gewas:        {tab: {taken: isGewasT, middelen: 1}, taak: isGewasT},
+  oogst:        {tab: {res_invoer: 1, wagens_weg: 1, res_kisten: 1, kiep_planning: 1}, gb: ['resultaat', 'lijn_instellen', 'lijn_leeg']},
+  voorraad:     {tab: {voorraad_bestemmingen: 1, voorraad_reserveringen: 1, middelen: 1}},
+  bestellen:    {tab: {bestellingen: 1}},
+  mensen:       {tab: {uren: 1, ziek: 1}, gb: ['klok', 'uren', 'ziek']},
+  voertuigen:   {tab: {machines: 1, voertuigen: 1}},
+  instellingen: {tab: {soorten: 1, rassen: 1, seizoenen: 1, machines: 1, middelen: 1}, gb: ['instelling', 'ai', 'wens']}
+};   // vandaag: alles
+const lb = {zoek: '', perceel: ''};
+function htmlBlokLogboek(s) {
+  if (!wz.geladen && !wz.laadt) { wz.laadt = true; laadWijzigingen(true).finally(() => { wz.laadt = false; }); }
+  const f = LOG_BLOK[s] || null, grens = Date.now() - wz.dagen * 864e5, z = normTekst(lb.zoek), items = [];
+  const pid = lb.perceel, betreftP = (r, t) => !pid || (r?.perceel_id === pid) || (t && betreft(t, pid)) || (r?.partij_id && (S.partijen || []).find(x => x.id === r.partij_id)?.perceel_id === pid);
+  // wijzigingen in de database (met ongedaan maken)
+  wz.lijst.forEach(w => { const r = w.nieuw || w.oud || {}, t = w.tabel === 'taken' ? S.taken.find(x => x.id === w.rij_id) || r : null, regel = f ? f.tab[w.tabel] : 1;
+    if (!regel || (typeof regel === 'function' && !regel(t || r))) return;
+    if (w.tabel === 'taken' && (w.velden || []).includes('klaar') && w.nieuw?.klaar) return;   // staat al als uitgevoerd werk hieronder
+    if (!betreftP(r, t)) return;
+    items.push({d: w.op, html: wzRij(w, true), z: normTekst(wzNaam(w) + ' ' + (w.velden || []).join(' ') + ' ' + (w.door_naam || ''))}); });
+  // uitgevoerd werk (afgeronde taken en gerooid aangegeven)
+  if (!f || f.taak || f.gerooid) logItems(pid || null).forEach(x => { if (x.t && f && !(f.taak && f.taak(x.t))) return; if (x.m && f && !f.gerooid) return;
+    items.push({d: x.d, html: logRegel(x, !pid), z: normTekst([x.t?.tekst, x.t?.product, x.t?.klaar_door, x.t?.trekker, x.m?.titel, perceel(x.t?.perceel_id || x.m?.perceel_id)?.naam].join(' '))}); });
+  // gebeurtenissen (klok, uren, resultaten …)
+  if (!pid) (S.gebeurtenissen || []).forEach(g => { if (f && !(f.gb || []).includes(g.soort)) return;
+    items.push({d: g.tijd, html: `<div class="gbRij"><span>${new Date(g.tijd).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}</span><div>${esc(g.tekst)}<small>${esc(g.naam || '')}</small></div></div>`, z: normTekst(`${g.tekst} ${g.naam}`)}); });
+  const lijst = items.filter(x => x.d && new Date(x.d).getTime() >= grens && (!z || x.z.includes(z))).sort((a, b) => String(b.d).localeCompare(String(a.d)));
+  const perDag = new Map(); lijst.forEach(x => { const k = dKey(new Date(x.d)); if (!perDag.has(k)) perDag.set(k, []); perDag.get(k).push(x); });
+  const velden = S.percelen.filter(p => p.type !== 'pand').sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+  return `<section class="kaartje"><h4>📒 Logboek · ${esc(blokNaam(s))}</h4>
+    <p class="hint" style="margin-top:0">${f ? 'Alleen wat bij dit kopje hoort: wat er is aangepast, afgerond en gebeurd.' : 'Alles, van alle kopjes.'} ${isBeheerder() ? 'Met ↶ maak je iets ongedaan.' : 'Je eigen wijzigingen kun je ongedaan maken.'}</p>
+    <div class="pgRij" style="display:flex;gap:6px;flex-wrap:wrap">
+      <select class="veld" style="flex:1 1 150px;margin:0" onchange="lb.perceel=this.value;render(true)"><option value="">Alle percelen</option>${velden.map(p => `<option value="${p.id}" ${lb.perceel === p.id ? 'selected' : ''}>${esc(p.naam)}</option>`).join('')}</select>
+      <select class="veld" style="flex:0 1 150px;margin:0" onchange="wz.dagen=+this.value;wz.geladen=false;render(true)">${[[2, '2 dagen'], [7, 'een week'], [30, 'een maand'], [120, '4 maanden']].map(([d, t]) => `<option value="${d}" ${wz.dagen === d ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <input class="veld" style="flex:1 1 160px;margin:0" placeholder="🔎 Zoeken" value="${esc(lb.zoek)}" oninput="lb.zoek=this.value;clearTimeout(window._lbz);window._lbz=setTimeout(()=>{render(true);const i=document.querySelector('#inhoud input[placeholder=\'🔎 Zoeken\']');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},300)">
+    </div>
+    ${f?.taak && mag('werk_registreren') ? `<button class="knop licht" style="margin:8px 0 0" onclick="taakFormulier(null, true)">✓ Werk registreren</button>` : ''}
+    <p class="hint" style="margin:6px 0 0">${wz.fout ? esc(/wijzigingen/.test(wz.fout) ? 'Draai eerst beheer.sql opnieuw in Supabase.' : wz.fout) : !wz.geladen ? 'Laden…' : `${lijst.length} ${lijst.length === 1 ? 'regel' : 'regels'}`}</p></section>
+    ${[...perDag].map(([k, xs]) => `<section class="kaartje"><h4>${vanKey(k).toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long'})} <small>${xs.length}</small></h4><div class="wzLijst">${xs.map(x => x.html).join('')}</div></section>`).join('')
+      || (wz.geladen ? '<section class="kaartje"><p class="hint">Niets gevonden in deze periode.</p></section>' : '')}`;
+}
 function htmlLogboek() {
   const velden = S.percelen.filter(p => p.type !== 'pand').sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
   const z = logZoek.trim().toLowerCase();
@@ -3406,17 +3455,32 @@ function banenVan(p) {
       st = st.filter(([l, h]) => h - l > 0.5); if (!st.length) return null;
       const oLo = lijnen[0].o <= a + b * 0.03 ? a : lijnen[0].o, oHi = lijnen[lijnen.length - 1].o >= a + b * 0.97 ? a + b : lijnen[lijnen.length - 1].o;
       const poly = st.map(([l, h]) => [[oLo, l], [oHi, l], [oHi, h], [oLo, h], [oLo, l]].map(([o, t]) => naarG([n[0] * o + d[0] * t, n[1] * o + d[1] * t])));
-      return {geo: poly.length === 1 ? turf.polygon([poly[0]]) : turf.multiPolygon(poly.map(r => [r])), m2: st.reduce((s2, [l, h]) => s2 + (h - l) * (oHi - oLo), 0), t0: st[0][0], t1: st[st.length - 1][1], st}; };
+      return {geo: poly.length === 1 ? turf.polygon([poly[0]]) : turf.multiPolygon(poly.map(r => [r])), m2: st.reduce((s2, [l, h]) => s2 + (h - l) * (oHi - oLo), 0), t0: st[0][0], t1: st[st.length - 1][1], st, oLo, oHi}; };
     let a = start - Math.ceil((start - min) / b) * b;
     const maxAantal = +p.aantal > 0 ? +p.aantal : Infinity;
     const rechth = (o1, o2) => [[o1, -lengte], [o2, -lengte], [o2, lengte], [o1, lengte], [o1, -lengte]].map(([o, t]) => naarG([n[0] * o + d[0] * t, n[1] * o + d[1] * t]));
+    // wat er van een strook overblijft naast het (haaks afgesloten) spoor = kopeinde. Nooit het spoor zelf:
+    // mislukt het aftrekken of komt er te veel uit, dan rekenen we het uit met rechthoeken buiten het spoor (doorsnijden lukt wel)
+    const strookRest = (stuk, hk, aa, bb, m2) => {
+      const max = m2 - hk.m2 + 1;
+      let r = null; try { r = turf.difference(stuk, hk.geo); } catch { r = null; }
+      if (r && turf.area(r) <= max) return zonderSnippers(r);
+      const L = lengte + 10, rh = (o1, o2, t1, t2) => turf.polygon([[[o1, t1], [o2, t1], [o2, t2], [o1, t2], [o1, t1]].map(([o, tt]) => naarG([n[0] * o + d[0] * tt, n[1] * o + d[1] * tt]))]);
+      const oLo = hk.oLo ?? aa, oHi = hk.oHi ?? aa + bb, vakjes = [];
+      if (oLo - aa > 0.05) vakjes.push(rh(aa - 1, oLo, -L, L)); if (aa + bb - oHi > 0.05) vakjes.push(rh(oHi, aa + bb + 1, -L, L));
+      let vorige = -L; for (const [l, h] of hk.st) { if (l - vorige > 0.01) vakjes.push(rh(oLo, oHi, vorige, l)); vorige = h; } if (L - vorige > 0.01) vakjes.push(rh(oLo, oHi, vorige, L));
+      const delen = []; vakjes.forEach(v => { try { const x = turf.intersect(stuk, v); if (x && turf.area(x) > 0.05) delen.push(...(x.geometry.type === 'MultiPolygon' ? x.geometry.coordinates : [x.geometry.coordinates])); } catch {} });
+      if (!delen.length) return null;
+      const uit = zonderSnippers(delen.length === 1 ? turf.polygon(delen[0]) : turf.multiPolygon(delen));
+      return uit && turf.area(uit) <= max + 1 ? uit : null;   // nog steeds te groot: liever geen kopeinde dan een donker spoor
+    };
     // één strook (spoor of half spoor) verwerken: k = vaste plek in het raster (bij een gesplitst spoor k en k + 0,5)
     const strookDoen = (aa, bb, k, sk) => {
       let sr = strook.m.get(sk);
       if (!sr) { const stuk = turf.intersect(gebied, turf.polygon([rechth(aa, aa + bb)])); sr = {stuk};
         if (stuk) { sr.m2 = turf.area(stuk);
           if (sr.m2 > 0.5) { sr.t = turf.coordAll(stuk).map(q => { const z = naarM(q); return z[0] * d[0] + z[1] * d[1]; }); sr.hk = haaks(aa, bb);
-            if (sr.hk && sr.m2 - sr.hk.m2 > 1) { try { const rr = zonderSnippers(verschil(stuk, sr.hk.geo)); if (rr && turf.area(rr) > 1) sr.rest = rr; } catch {} } } }
+            if (sr.hk && sr.m2 - sr.hk.m2 > 1) { try { const rr = strookRest(stuk, sr.hk, aa, bb, sr.m2); if (rr && turf.area(rr) > 1) sr.rest = rr; } catch {} } } }
         strook.m.set(sk, sr); }
       const stuk = sr.stuk; if (!stuk || !(sr.m2 > 0.5)) return;
       const hk = sr.hk, t = sr.t, half = bb < b * 0.75;   // haaks afgesloten (rechthoek); lukt dat niet, dan zoals het gebied loopt
@@ -3489,7 +3553,7 @@ function banenVan(p) {
             const ligt = (l, t0) => l.length > 1 ? {delen: l.map(([x, y]) => [x - t0, y - t0]), gaten: l.slice(1).map((iv, j) => Math.round(((l[j][1] + iv[0]) / 2 - t0) * 10) / 10)} : {};
             sr.g1 = g1 ? {geo: g1, m2: turf.area(g1), t0: t[0], t1: t[1], ...ligt(ivs, t[0])} : null;
             sr.g2 = half2 && turf.area(half2) > 0.5 && ivs2.length ? {geo: half2, m2: turf.area(half2), t0: ivs2[0][0], t1: ivs2[ivs2.length - 1][1], ...ligt(ivs2, ivs2[0][0])} : null;
-            if (hk && turf.area(vol) - hk.m2 > 1) { const rr = zonderSnippers(verschil(vol, hk.geo)); if (rr && turf.area(rr) > 1) sr.rest = rr; }
+            if (hk && turf.area(vol) - hk.m2 > 1) { const rr = strookRest(vol, hk, a, b, turf.area(vol)); if (rr && turf.area(rr) > 1) sr.rest = rr; }
           }
         } catch (e) { console.warn('deels splitsen', e); }
         strook.m.set(sk, sr); }
@@ -5145,7 +5209,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v220';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v222';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5231,7 +5295,8 @@ function renderPaneel() {
   else if (tab === 'machines') h = bedrijfGeladen ? htmlMachines() : '<p class="hint">Laden…</p>';
   else if (tab === 'seizoenen') h = htmlSeizoenen();
   else if (tab === 'uren') h = htmlUren();
-  else if (tab === 'logboek') h = htmlLogboek();
+  else if (tab === 'logboek') h = BLOKKEN.some(b => b[0] === sectie) ? htmlBlokLogboek(sectie) : htmlLogboek();
+  else if (tab === 'rooihist') h = htmlRooiHist();
   else if (tab === 'bedrijf') h = htmlBedrijf();
   else if (tab === 'mij') h = htmlMij();
   else if (tab === 'partijen') h = seizoenKnop() + htmlPartijen();
@@ -7459,6 +7524,9 @@ const SECTIES = {
   vandaag:      {i: '☀️', naam: 'Vandaag'},
   velden:       {i: '🗺️', naam: 'Velden en teelt'},
   werk:         {i: '🚜', naam: 'Werk en planning'},
+  rooien:       {i: '🍓', naam: 'Rooien'},
+  gewas:        {i: '🧪', naam: 'Gewasbescherming en verzorging'},
+  bestellen:    {i: '🛒', naam: 'Bestellen'},
   oogst:        {i: '📊', naam: 'Oogst en resultaten'},
   voorraad:     {i: '❄️', naam: 'Verkoop en voorraad'},
   mensen:       {i: '👥', naam: 'Mensen en uren'},
@@ -7486,12 +7554,14 @@ function sectieTabsBasis(s) {
   return ({
     vandaag: [['vandaag', '☀️', 'Vandaag'], ...(ziet('historie_bekijken') ? [['gebeurtenissen', '🔔', 'Gebeurtenissen']] : []), ...(ziet('historie_bekijken') || isBeheerder() ? [['wijzigingen', '↶', 'Wijzigingen']] : [])],
     velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(ziet('weer_bekijken') ? [['water', '💧', 'Water']] : [])],
-    werk: [['taken', '📋', 'Taken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning'], ['plantzaai', '🌱', 'Planten en zaaien'], ['rooiplanning', '🚜', 'Rooiplanning'], ['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten'],
-      ...(trek ? [['tractoren', '🚜', 'Trekkers']] : []), ...(magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : []), ...(ziet('historie_bekijken') ? [['logboek', '📒', 'Logboek']] : [])],
+    werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning'], ['plantzaai', '🌱', 'Planten en zaaien']],
+    rooien: [['rooiplanning', '🚜', 'Rooiplanning'], ...(resBek || mag('taken_beheren') ? [['rooihist', '📈', 'Rooigeschiedenis']] : [])],
+    gewas: [['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten']],
+    bestellen: magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : [],
     oogst: resIn ? [['resinvoer', '✍️', 'Invoer'], ['reskiep', '🧺', 'Kieplijst'], ...(resBek ? [['resrapport', '📊', 'Rapport'], ['resmensen', '👥', 'Wie deed wat'], ...(sorMagOogst() ? [['ressorteren', '🗂️', 'Gesorteerd']] : []), ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []), ['respoten', '🌱', 'Poten'],
       ['reskisten', '📦', 'Kistjes'], ...(magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(mag('resultaten_beheren') ? [['resinstel', '⚙️', 'Instellingen']] : [])] : [],
-    voorraad: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['voorraad', '❄️', 'Koelcel']] : []), ...(ziet('voorraad_bekijken') || magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : []), ['middelen', '🧪', 'Middelen']],
-    mensen: isApparaat() ? [] : [['mij', '👤', 'Mijn gegevens'], ['uren', '⏱️', 'Uren'], ...(ziet('pno_bekijken') ? [['pno', '📊', 'P&O-dashboard']] : []), ...(magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : [])],
+    voorraad: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['voorraad', '❄️', 'Koelcel']] : []), ...(ziet('voorraad_bekijken') || magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ['middelen', '🧪', 'Middelen']],
+    mensen: isApparaat() ? [] : [['mij', '👤', 'Mijn gegevens'], ['uren', '⏱️', 'Uren'], ...(ziet('pno_bekijken') ? [['pno', '📊', 'P&O-dashboard']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : [])],
     instellingen: !magBeheer() ? [] : [['bedrijf', '📦', 'Bedrijf'], ['soorten', '🌱', 'Planten'], ['seizoenen', '📅', 'Seizoen'], ['dossier', '📁', 'Bio-dossier'], ...(trek || mag('tractoren_beheren') ? [['tractoren', '🚜', 'Trekkers']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : []), ...(isBeheerder() || ziet('exact_bekijken') ? [['exact', '🔗', 'Exact Online']] : [])],
     trekkers: ziet('tractoren_volgen') || mag('tractoren_beheren') ? [['trekkeruren', '📊', 'Uren en diesel'], ['tractoren', '🗺️', 'Live en beheer']] : [],
     bussen: ziet('voertuigen_zien') || mag('voertuigen_beheren') ? [['busuren', '📊', 'Uren en km']] : [],
@@ -7526,11 +7596,22 @@ const menuWijzig = f => { const m = JSON.parse(JSON.stringify(mijnMenu())); f(m)
 const blokNaam = k => mijnMenu().blokken?.[k]?.naam || BLOKKEN.find(b => b[0] === k)?.[2] || SECTIES[k]?.naam || k;
 const blokIcoon = k => mijnMenu().blokken?.[k]?.i || SECTIES[k]?.i || '';
 const blokUitleg = k => mijnMenu().blokken?.[k]?.uitleg ?? BLOKKEN.find(b => b[0] === k)?.[3] ?? '';
-const blokkenVolgorde = () => { const v = mijnMenu().volgorde || [], alle = BLOKKEN.map(b => b[0]); return [...v.filter(k => alle.includes(k)), ...alle.filter(k => !v.includes(k))]; };
+// eigen volgorde; nieuwe kopjes (bijv. Rooien) komen direct na het kopje dat er standaard voor staat
+const blokkenVolgorde = () => { const v = mijnMenu().volgorde || [], alle = BLOKKEN.map(b => b[0]), uit = v.filter(k => alle.includes(k));
+  alle.forEach((k, i) => { if (uit.includes(k)) return; let j = -1; for (let x = i - 1; x >= 0 && j < 0; x--) j = uit.indexOf(alle[x]); uit.splice(j + 1, 0, k); });
+  return uit; };
 const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = TAB_INFO[k] || [i, l, '']; return [t.i || inf[0] || i, t.naam || inf[1] || l, t.uitleg ?? inf[2] ?? '']; };
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
 const sectieTabsGefilterd = s => isKoelcelPlek() ? (s === 'voorraad' ? [['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0])), ['reskiep', '🧺 Kieplijst']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
+// deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
+const VASTE_PLEK = {bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien'};
+const logMag = () => !isApparaat() && (ziet('historie_bekijken') || isBeheerder());
 function sectieTabs(s) {
+  const l = sectieTabsRuw(s).filter(t => t[0] !== 'logboek' && (!VASTE_PLEK[t[0]] || VASTE_PLEK[t[0]] === s || !BLOKKEN.some(b => b[0] === s)));
+  // onder elk kopje van het hoofdmenu een logboek met alleen wat bij dat kopje hoort
+  return BLOKKEN.some(b => b[0] === s) && !isKoelcelPlek() && l.length && logMag() ? [...l, ['logboek', '📒', 'Logboek']] : l;
+}
+function sectieTabsRuw(s) {
   const plek = mijnMenu().plek; if (isKoelcelPlek() || !plek || !BLOKKEN.some(b => b[0] === s)) return sectieTabsGefilterd(s);
   const basis = {}, alle = new Map(); BLOKKEN.forEach(([k]) => { basis[k] = sectieTabsGefilterd(k); basis[k].forEach(t => { if (!alle.has(t[0])) alle.set(t[0], t); }); });
   const geplaatst = new Set(Object.values(plek).flat());
@@ -9698,16 +9779,20 @@ function planConflicten(t, alle = S.taken) {
 const BLOKKEN = [
   ['vandaag', '☀️', 'Vandaag', 'Wat er nu gebeurt en waar je op moet letten'],
   ['velden', '🗺️', 'Velden en teelt', 'Kaart, partijen, prognose, plantplan, ziektes en monsters'],
-  ['werk', '🚜', 'Werk en planning', 'Taken, week, rooiplanning, spuiten, bemesten en trekkers'],
+  ['werk', '🚜', 'Werk en planning', 'Dagtaken, week, teeltplanning en planten en zaaien'],
+  ['rooien', '🍓', 'Rooien', 'Rooiplanning en rooigeschiedenis: meters, bakken en tijd per wagen'],
+  ['gewas', '🧪', 'Gewasbescherming en verzorging', 'Spuiten en bemesten: planning en registers'],
   ['oogst', '📊', 'Oogst en resultaten', 'Rooien, wagens, kieplijst, scans, kistjes en het rapport'],
   ['voorraad', '❄️', 'Verkoop en voorraad', 'Koelcel, leveringen en middelenvoorraad'],
   ['mensen', '👥', 'Mensen en uren', 'Klok, uren, ziek melden, mijn gegevens en het team'],
+  ['bestellen', '🛒', 'Bestellen', 'Bestellingen doen, goedkeuren en volgen'],
   ['voertuigen', '🚚', 'Voertuigen en machines', 'Trekkers (eigen en huur), bussen en machines: live, uren, diesel, kilometers en onderhoud'],
   ['instellingen', '⚙️', 'Instellingen', 'Bedrijf, machines, planten, seizoen en bio-dossier']];
 // oude namen (van knoppen elders in de app) → nieuw blok (+ eventueel de tab)
-const OUDE_SECTIE = {werken: ['velden', 'percelen'], percelen: ['velden', 'percelen'], spuiten: ['werk', 'spuittaken'], kunstmest: ['werk', 'mesttaken'], monsters: ['velden', 'waarnemingen'],
+const OUDE_SECTIE = {werken: ['velden', 'percelen'], percelen: ['velden', 'percelen'], spuiten: ['gewas', 'spuittaken'], kunstmest: ['gewas', 'mesttaken'], monsters: ['velden', 'waarnemingen'],
   taken: ['werk', 'taken'], opslag: ['voorraad'], resultaten: ['oogst'], persoonlijk: ['mensen', 'mij'], beheer: ['instellingen'], trekkers: ['voertuigen', 'tractoren'], bussen: ['voertuigen', 'busuren']};
-const blokZichtbaar = k => (isBeheerder() || (k === 'voertuigen' ? recht('blok_trekkers') || recht('blok_bussen') : recht('blok_' + k))) && sectieTabs(k).length > 0;
+const blokZichtbaar = k => (isBeheerder() || (k === 'voertuigen' ? recht('blok_trekkers') || recht('blok_bussen') : k === 'rooien' ? recht('blok_werk') || recht('blok_oogst') : k === 'gewas' ? recht('blok_werk')
+  : k === 'bestellen' ? magBestellen() || ziet('bestellingen_goedkeuren') : recht('blok_' + k))) && sectieTabs(k).some(t => t[0] !== 'logboek');
 function blokInfo(k) {
   const open = S.taken.filter(t => !t.klaar), bezig = open.filter(t => t.bezig_door), mijn = open.filter(t => isMijnTaak(t));
   if (k === 'vandaag') { const binnen = klokVandaag().filter(x => !x.buiten).length, live = S.tractoren.filter(isLive).length;
@@ -9718,6 +9803,10 @@ function blokInfo(k) {
     return [b ? `vandaag ${fmt(b)} bakken gerooid` : '', nog ? `🧺 ${fmt(nog)} te kiepen` : ''].filter(Boolean).join(' · '); }
   if (k === 'mensen') { const z = (S.ziek || []).filter(x => isZiek(x.user_id)).length; return z ? `🤒 ${z} ziek` : ''; }
   if (k === 'instellingen') return 'voor beheerders';
+  if (k === 'rooien') { const vd = vandaag(), rp = (S.rooiplanning || []).filter(r => r.datum >= vd), b = (S.res_invoer || []).filter(i => i.datum === vd && i.soort === 'rooien').reduce((a, i) => a + n0(i.bakken), 0);
+    return [rp.length ? `${rp.length} gepland` : '', b ? `vandaag ${fmt(b)} bakken` : ''].filter(Boolean).join(' · '); }
+  if (k === 'gewas') { const n = open.filter(t => { try { return isSpuitTaak(t) || isBemestTaak(t); } catch { return false; } }).length; return n ? `${n} open` : ''; }
+  if (k === 'bestellen') { const n = magKeuren() ? bsTeKeuren().length : (S.bestellingen || []).filter(b => bsEigen(b) && BS_OPEN.includes(b.status)).length; return n ? `${n} open` : ''; }
   if (k === 'voertuigen') { const l = S.tractoren.filter(isLive).length, v = (S.voertuigen || []).filter(x => !x.verborgen), r = v.filter(x => x.motor_aan).length;
     return [S.tractoren.length ? (l ? `🚜 ${l} van ${S.tractoren.length} actief` : `🚜 ${S.tractoren.length} trekkers`) : '', v.length ? `🚐 ${r ? r + ' van ' : ''}${v.length} bussen${r ? ' rijden' : ''}` : ''].filter(Boolean).join(' · '); }
   if (k === 'trekkers') { const l = S.tractoren.filter(isLive).length; return l ? `🟢 ${l} actief` : `${S.tractoren.length} trekkers`; }
@@ -9726,7 +9815,13 @@ function blokInfo(k) {
 }
 
 /* ---------- Vandaag: in één oogopslag ---------- */
-function vandaagLetOp() {
+// weggeklikte waarschuwingen (per apparaat): komt pas terug als de waarschuwing anders wordt
+const letOpWeg = () => { try { return new Set(JSON.parse(localStorage.getItem('letop_weg') || '[]')); } catch { return new Set(); } };
+function letOpWegKlik(ev, t) { ev.stopPropagation(); const w = letOpWeg(); if (t === '*') vandaagLetOpAlles().forEach(x => w.add(x.t)); else w.add(t);
+  try { localStorage.setItem('letop_weg', JSON.stringify([...w].slice(-300))); } catch {} render(true); }
+function letOpTerug() { try { localStorage.removeItem('letop_weg'); } catch {} render(true); }
+const vandaagLetOp = () => { const w = letOpWeg(); return vandaagLetOpAlles().filter(x => !w.has(x.t)); };
+function vandaagLetOpAlles() {
   const l = [], nu = vandaag(), open = S.taken.filter(t => !t.klaar);
   const zieken = (S.ziek || []).filter(z => isZiek(z.user_id));
   zieken.forEach(z => { const n = open.filter(t => t.toegewezen_aan === z.user_id && (!t.gepland || t.gepland.slice(0, 10) <= nu)).length;
@@ -9773,7 +9868,7 @@ function htmlOchtend() {
     const b = S.bestellingen || [], keur = magKeuren();
     const wacht = b.filter(x => x.status === 'aangevraagd'), teBestellen = b.filter(x => x.status === 'goedgekeurd'), onderweg = b.filter(x => x.status === 'besteld');
     const mijn = b.filter(x => x.aangevraagd_door === me?.id && ['goedgekeurd', 'afgekeurd', 'besteld', 'binnen'].includes(x.status) && new Date(x.updated_at || x.created_at) >= new Date(Date.now() - 2 * 864e5));
-    const ga = "kiesSectie('voorraad');zetTab('bestellingen')";
+    const ga = "kiesSectie('bestellen');zetTab('bestellingen')";
     if (keur && wacht.length) regel('🛒', `${wacht.length} ${wacht.length === 1 ? 'aanvraag wacht' : 'aanvragen wachten'} op goedkeuring`, wacht.slice(0, 4).map(x => esc(x.wat) + (x.spoed ? ' 🔥' : '')).join(' · '), ga, wacht.some(x => x.spoed) ? 'oranje' : '');
     if (keur && teBestellen.length) regel('🧾', `${teBestellen.length} goedgekeurd, nog bestellen`, [...new Set(teBestellen.map(x => bsDomein(bsWinkelLink(x)) || x.leverancier || 'zonder winkel'))].map(esc).join(' · '), ga);
     if (onderweg.length && keur) regel('📦', `${onderweg.length} besteld, nog niet binnen`, onderweg.slice(0, 4).map(x => esc(x.wat) + (x.verwacht_op ? ` (${x.verwacht_op < nu ? '⚠️ ' : ''}verwacht ${datumKort(x.verwacht_op)})` : '')).join(' · '), ga);
@@ -9813,12 +9908,13 @@ function htmlVandaag() {
   return `<section class="kaartje vdKop"><h4>☀️ ${new Date().toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long'})}</h4>
     <div class="resTegels">${tegel('Bezig', bezig.length, `${gepland.length} gepland vandaag`, "kiesSectie('werk')")}
       ${tegel('Ingeklokt', binnen.length, '', magUren ? "kiesSectie('mensen');zetTab('uren')" : '')}
-      ${tegel('Trekkers live', live.length, '', "kiesSectie('werk');zetTab('tractoren')")}
+      ${tegel('Trekkers live', live.length, '', "kiesSectie('voertuigen');zetTab('tractoren')")}
       ${tegel('Gerooid vandaag', `${fmt(bakR)} bakken`, `${wagens} wagen${wagens === 1 ? '' : 's'} · ${fmt(mR)} m`, "kiesSectie('oogst');zetTab('resinvoer')")}
       ${sorTegelHtml(tegel)}
       ${tegel('Kiepen', `${fmt(bakK)} gekiept`, `${fmt(teKiepen)} staan nog`, "kiesSectie('oogst');zetTab('reskiep')")}</div></section>
     ${veiligHtml(htmlOchtend)}
-    ${letop.length ? `<section class="kaartje"><h4>⚠️ Let op (${letop.length})</h4>${letop.slice(0, 20).map(x => `<div class="resLet ${x.z} vdLet" onclick="${x.ga}">${esc(x.t)} <span>›</span></div>`).join('')}</section>` : '<section class="kaartje"><p class="hint" style="margin:0">✅ Niets bijzonders: geen waarschuwingen.</p></section>'}
+    ${letop.length ? `<section class="kaartje"><h4 style="display:flex;justify-content:space-between;align-items:center">⚠️ Let op (${letop.length}) ${letop.length > 1 ? `<button class="link klein" onclick="letOpWegKlik(event,'*')">Alles wegklikken</button>` : ''}</h4>${letop.slice(0, 20).map(x => `<div class="resLet ${x.z} vdLet" onclick="${x.ga}">${esc(x.t)} <span style="display:flex;gap:6px;align-items:center"><button class="vdLetWeg" title="Weghalen" onclick="letOpWegKlik(event, ${esc(JSON.stringify(x.t))})">✕</button>›</span></div>`).join('')}</section>`
+      : `<section class="kaartje"><p class="hint" style="margin:0">✅ Niets bijzonders: geen waarschuwingen.${vandaagLetOpAlles().length ? ` <a href="#" onclick="letOpTerug();return false">${vandaagLetOpAlles().length} weggeklikt · terugzetten</a>` : ''}</p></section>`}
     <section class="kaartje"><h4>🟡 Nu bezig (${bezig.length})</h4>${bezig.length ? bezig.map(t => taakHtml(t, true)).join('') : '<p class="hint">Niemand is nu met een taak bezig.</p>'}</section>
     <section class="kaartje"><h4>📋 Gepland voor vandaag (${gepland.length})</h4>${gepland.length ? gepland.slice(0, 25).map(t => taakHtml(t, true)).join('') : '<p class="hint">Niets gepland voor vandaag.</p>'}
       ${telaat.length ? `<p class="hint" style="margin-top:8px">⏰ ${telaat.length} ${telaat.length === 1 ? 'taak is' : 'taken zijn'} over de datum. <a href="#" onclick="kiesSectie('werk');return false">Bekijken ›</a></p>` : ''}</section>
@@ -10936,10 +11032,10 @@ const TAB_INFO = {
   percelen: ['🗺️', 'Kaart', 'Alle percelen, sporen en wat er staat'], watstaatwaar: ['🌱', 'Wat staat waar', 'Waar we echt planten hebben staan'], partijen: ['🏷️', 'Partijen', 'NAK-nummers en batches per perceel'],
   prognose: ['📈', 'Prognose', 'Hoeveel planten per partij'], plantplan: ['🧮', 'Plantplan', 'Voorstel hoe te planten'],
   vruchtwisseling: ['🔄', 'Vruchtwisseling', 'Wat stond waar, over de jaren'], waarnemingen: ['🐛', 'Ziektes en plagen', 'Waarnemingen per spoor'],
-  monsters: ['🧪', 'Monsters', 'Grondmonsters en keuringen'], trekkeruren: ['📊', 'Uren en diesel', 'Werken, rijden, stationair en diesel per trekker'], busuren: ['📊', 'Uren en km', 'Rijden en stationair per bus'], water: ['💧', 'Water', 'Neerslagtekort per perceel en beregening'], taken: ['📋', 'Taken', 'Alle taken en wie wat doet'],
+  monsters: ['🧪', 'Monsters', 'Grondmonsters en keuringen'], trekkeruren: ['📊', 'Uren en diesel', 'Werken, rijden, stationair en diesel per trekker'], busuren: ['📊', 'Uren en km', 'Rijden en stationair per bus'], water: ['💧', 'Water', 'Neerslagtekort per perceel en beregening'], taken: ['📋', 'Dagtaken', 'Alle taken en wie wat doet'], rooihist: ['📈', 'Rooigeschiedenis', 'Meters, bakken en tijd per wagen, per dag en per veld'],
   weekplanning: ['👥', 'Weekoverzicht', 'Wie doet wat deze week'], rooiplanning: ['🚜', 'Rooiplanning', 'Welke dag, wat, hoeveel en wie'], plantzaai: ['🌱', 'Planten en zaaien', 'Wat waar de grond in gaat (batch komt later)'], teeltplan: ['📊', 'Teeltplanning', 'Van verwachte verkoop naar hectares, moederplanten en PBM'],
   spuiten: ['🧪', 'Spuiten', 'Planning en spuitregister'], bemesten: ['🌱', 'Bemesten', 'Planning en bemestingsregister'],
-  tractoren: ['🚜', 'Trekkers', 'Waar de trekkers nu zijn'], logboek: ['📒', 'Logboek', 'Uitgevoerd werk, met ongedaan maken'],
+  tractoren: ['🚜', 'Trekkers', 'Waar de trekkers nu zijn'], logboek: ['📒', 'Logboek', 'Alles wat er onder dit kopje gebeurd is, met ongedaan maken'],
   resinvoer: ['✍️', 'Invoer', 'Rooien, kiepen, telling en scans'], reskiep: ['🧺', 'Kieplijst', 'Wat er nog gekiept moet worden'],
   resrapport: ['📊', 'Rapport', 'Resultaat ten opzichte van de prognose'], exact: ['🔗', 'Exact Online', 'Alles uit Exact: relaties, orders, facturen, voorraad'], resmensen: ['👥', 'Wie deed wat', 'Per medewerker: wagens, rooien, kiepen en koelcel'], ressorteren: ['🗂️', 'Gesorteerd', 'Planten per dag uit SSOR, per partij, lijn en sortering'], resprognose: ['📈', 'Prognose', 'Verwachting per partij'], resjaren: ['📅', 'Over de jaren', 'Rassen en percelen door de seizoenen heen'],
   respoten: ['🌱', 'Poten', 'Het basisbestand per partij'], reskisten: ['📦', 'Kistjes', 'Planten per kistje per kwaliteit'],
@@ -11326,6 +11422,68 @@ async function pzWeg(id) {
   if (!await bevestigJa('Uit de planning halen?', 'Wat al op de kaart staat blijft staan.', '✕ Weghalen')) return;
   const {error} = await sb.from('plantplanning').delete().eq('id', id); if (error) { toast(foutTekst(error), 1); return; }
   S.plantplanning = (S.plantplanning || []).filter(x => x.id !== id); render(true);
+}
+/* ---------- ROOIGESCHIEDENIS: per dag en per veld hoeveel meter gerooid, bakken, wagens en tijd per wagen ---------- */
+const RH = {van: null, tot: null, data: null, laadt: false, fout: null, open: {}};
+async function rooiHistLaden() {
+  if (!RH.van) { RH.tot = vandaag(); RH.van = dKey(plusDagen(new Date(), -13)); }
+  RH.laadt = true; RH.fout = null; render(true);
+  const van = RH.van, tot = RH.tot, vanTs = vanKey(van).toISOString(), totTs = plusDagen(vanKey(tot), 1).toISOString();
+  const [ws, ww, ri] = await Promise.all([sb.rpc('rooi_historie', {p_van: van, p_tot: tot}),
+    sb.from('wagens_weg').select('id,perceel_id,taak_id,bakken,wagen,gemeld_op').gte('gemeld_op', vanTs).lt('gemeld_op', totTs).order('gemeld_op').limit(5000),
+    sb.from('res_invoer').select('datum,partij_id,bakken,wagen_id,correctie_van').eq('soort', 'rooien').gte('datum', van).lte('datum', tot).limit(10000)]);
+  RH.laadt = false;
+  if (ws.error) RH.fout = /rooi_historie/.test(ws.error.message || '') ? 'Draai eerst rooi-historie.sql in Supabase.' : foutTekst(ws.error);
+  RH.data = {ws: ws.data || [], ww: ww.data || [], ri: ri.data || []}; render(true);
+}
+function rooiHistReken() {
+  const {ws, ww, ri} = RH.data, cel = new Map(), dag = new Map(), veld = new Map();
+  const c = (d, pid) => { const k = d + '|' + (pid || ''); if (!cel.has(k)) cel.set(k, {d, pid, m: 0, s: 0, bak: 0, wagens: [], start: null, eind: null, plan: 0}); return cel.get(k); };
+  ws.forEach(w => { const m = machine(w.machine_id); if (m && machineSoort(m) !== 'rooier') return; if (!m && w.machine_id) return;
+    const pt = w.lat != null ? turf.point([w.lng, w.lat]) : null, p = pt ? perceelOpPunt(pt) : null, d = dKey(new Date(w.van)), x = c(d, p?.id);
+    x.m += +w.meters || 0; x.s += Math.max(0, (new Date(w.tot) - new Date(w.van)) / 1000);
+    if (!x.start || w.van < x.start) x.start = w.van; if (!x.eind || w.tot > x.eind) x.eind = w.tot; });
+  ww.forEach(w => { const t = S.taken.find(y => y.id === w.taak_id), pid = w.perceel_id || t?.perceel_id, x = c(dKey(new Date(w.gemeld_op)), pid); x.wagens.push(w); x.bak += +w.bakken || 0; });
+  // met de hand ingevoerd (zonder wagen): bakken erbij
+  ri.filter(r => !r.wagen_id && !r.correctie_van).forEach(r => { const pid = (S.partijen || []).find(y => y.id === r.partij_id)?.perceel_id; c(r.datum, pid).bak += +r.bakken || 0; });
+  (S.rooiplanning || []).filter(r => r.datum >= RH.van && r.datum <= RH.tot).forEach(r => { c(r.datum, r.perceel_id).plan += (r.regels || []).reduce((a, g) => a + n0(g.bakken), 0); });
+  // tijd per wagen: tussen twee wagens op hetzelfde veld (en de eerste: vanaf het begin met rooien)
+  cel.forEach(x => { const t = x.wagens.map(w => new Date(w.gemeld_op).getTime()).sort((a, b) => a - b), tus = [];
+    if (t.length && x.start) { const b = new Date(x.start).getTime(); if (t[0] > b && t[0] - b < 3 * 36e5) tus.push(t[0] - b); }
+    for (let i = 1; i < t.length; i++) if (t[i] - t[i - 1] < 3 * 36e5) tus.push(t[i] - t[i - 1]);
+    x.perWagen = tus.length ? tus.reduce((a, b) => a + b, 0) / tus.length / 60000 : (x.wagens.length && x.s ? x.s / 60 / x.wagens.length : null); });
+  const som = (doel, k, x) => { if (!doel.has(k)) doel.set(k, {m: 0, s: 0, bak: 0, wagens: 0, plan: 0, pw: [], cellen: []}); const y = doel.get(k);
+    y.m += x.m; y.s += x.s; y.bak += x.bak; y.wagens += x.wagens.length; y.plan += x.plan; if (x.perWagen) y.pw.push([x.perWagen, x.wagens.length || 1]); y.cellen.push(x); };
+  cel.forEach(x => { som(dag, x.d, x); som(veld, x.pid || '', x); });
+  const gem = y => { const n = y.pw.reduce((a, [, w]) => a + w, 0); return n ? y.pw.reduce((a, [v, w]) => a + v * w, 0) / n : null; };
+  [...dag.values(), ...veld.values()].forEach(y => y.perWagen = gem(y));
+  return {dag, veld};
+}
+function htmlRooiHist() {
+  if (!RH.data && !RH.laadt && !RH.fout) setTimeout(rooiHistLaden, 0);
+  const kop = `<section class="kaartje"><h4>📈 Rooigeschiedenis</h4>
+    <p class="hint" style="margin-top:0">Meters uit het trekkerkastje (machine in de grond met een rooier eraan), bakken en wagens uit "Wagen weg" en de invoer. Tijd per wagen = gemiddelde tijd tussen twee wagens op hetzelfde veld.</p>
+    <div class="rij" style="flex-wrap:wrap;gap:6px;align-items:end"><div><label>Van</label><input class="veld" type="date" value="${RH.van || ''}" onchange="RH.van=this.value;rooiHistLaden()"></div>
+      <div><label>Tot en met</label><input class="veld" type="date" value="${RH.tot || ''}" onchange="RH.tot=this.value;rooiHistLaden()"></div>
+      ${[[7, 'Laatste week'], [30, 'Laatste maand'], [120, 'Laatste 4 maanden']].map(([n, t]) => `<button class="knop licht klein" onclick="RH.tot=vandaag();RH.van=dKey(plusDagen(new Date(),-${n - 1}));rooiHistLaden()">${t}</button>`).join('')}</div></section>`;
+  if (RH.fout) return kop + `<section class="kaartje"><p class="hint">${esc(RH.fout)}</p></section>`;
+  if (!RH.data) return kop + '<section class="kaartje"><p class="hint">Laden…</p></section>';
+  const {dag, veld} = rooiHistReken(), m = v => v ? fmt(v) + ' m' : '–', u = sec => sec ? `${Math.floor(sec / 3600)}:${String(Math.round(sec % 3600 / 60)).padStart(2, '0')}` : '–';
+  const pw = v => v ? `± ${fmt(v)} min` : '–', per100 = y => y.m > 20 && y.bak ? fmt(y.bak / y.m * 100, 1) : '–', mpu = y => y.s > 60 && y.m ? fmt(y.m / (y.s / 3600)) : '–';
+  const tot = {m: 0, s: 0, bak: 0, wagens: 0}; dag.forEach(y => { tot.m += y.m; tot.s += y.s; tot.bak += y.bak; tot.wagens += y.wagens; });
+  const kopRij = `<tr><th></th><th>Gerooid</th><th>In de grond</th><th>Bakken</th><th>Gepland</th><th>Wagens</th><th>Tijd per wagen</th><th>Bakken / 100 m</th><th>m per uur</th></tr>`;
+  const rij = (naam, y, extra = '') => `<tr ${extra}><td><b>${naam}</b></td><td>${m(y.m)}</td><td>${u(y.s)}</td><td>${y.bak ? fmt(y.bak) : '–'}</td><td>${y.plan ? fmt(y.plan) : '–'}</td><td>${y.wagens || '–'}</td><td>${pw(y.perWagen)}</td><td>${per100(y)}</td><td>${mpu(y)}</td></tr>`;
+  const dagen = [...dag.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  const pnaam = pid => pid ? esc(perceel(pid)?.naam || '?') : '<i>buiten een perceel / onbekend</i>';
+  return kop + `<section class="kaartje"><div class="resTegels">
+      <div class="resTegel"><small>Gerooid</small><b>${m(tot.m)}</b></div><div class="resTegel"><small>Bakken</small><b>${fmt(tot.bak)}</b></div>
+      <div class="resTegel"><small>Wagens</small><b>${tot.wagens}</b></div><div class="resTegel"><small>In de grond</small><b>${u(tot.s)}</b></div></div></section>
+    <section class="kaartje"><h4>Per dag <small>tik op een dag voor de velden</small></h4><div style="overflow-x:auto"><table class="tabel rhTabel">${kopRij}
+      ${dagen.map(([d, y]) => rij(vanKey(d).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}), y, `style="cursor:pointer" onclick="RH.open['${d}']=!RH.open['${d}'];render(true)"`)
+        + (RH.open[d] ? y.cellen.sort((a, b) => b.m - a.m).map(x => rij('&nbsp;&nbsp;↳ ' + pnaam(x.pid), {...x, wagens: x.wagens.length}, 'class="rhSub"')).join('') : '')).join('')
+        || '<tr><td colspan="9" class="hint">Niets gerooid in deze periode.</td></tr>'}</table></div></section>
+    <section class="kaartje"><h4>Per veld</h4><div style="overflow-x:auto"><table class="tabel rhTabel">${kopRij}
+      ${[...veld.entries()].sort((a, b) => b[1].m - a[1].m).map(([pid, y]) => rij(pnaam(pid), y)).join('') || '<tr><td colspan="9" class="hint">–</td></tr>'}</table></div></section>`;
 }
 function htmlRooiplanning() {
   const ma = new Date(rpDatum); ma.setHours(0, 0, 0, 0); ma.setDate(ma.getDate() - ((ma.getDay() + 6) % 7));
@@ -15015,8 +15173,9 @@ function wzTekst(w) {
   return `${i} ${n}: ${[...new Set(v.map(k => WZ_VELD[k] || k))].map(esc).join(', ')}`;
 }
 const wzTijd = w => { const d = new Date(w.op), v = new Date(); const dag = d.toDateString() === v.toDateString() ? 'vandaag' : d.toDateString() === new Date(Date.now() - 864e5).toDateString() ? 'gisteren' : d.toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}); return `${dag} ${d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}`; };
+const WZ_HERSTEL = new Set(['percelen', 'partijen', 'taken', 'plantplanning', 'rooiplanning', 'markeringen', 'soorten', 'rassen', 'wagens_weg', 'res_invoer', 'teeltplanning']);   // die kan de database terugdraaien
 function wzRij(w, metWie) {
-  const kan = !w.herstel_van && !w.hersteld_op && (w.door === me?.id || isBeheerder());
+  const kan = !w.herstel_van && !w.hersteld_op && WZ_HERSTEL.has(w.tabel) && (w.door === me?.id || isBeheerder());
   return `<div class="wzRij ${w.hersteld_op ? 'hersteld' : ''} ${w.herstel_van ? 'isHerstel' : ''}"><div><span>${wzTekst(w)}</span><small>${wzTijd(w)}${metWie ? ' · ' + esc(w.door_naam || '?') : ''}${w.hersteld_op ? ` · ↶ ongedaan gemaakt${w.hersteld_door ? ' door ' + esc(w.hersteld_door) : ''}` : ''}</small></div>
     ${kan ? `<button class="knop licht klein" onclick="wzHerstel(${w.id})">↶ Ongedaan maken</button>` : ''}</div>`;
 }
