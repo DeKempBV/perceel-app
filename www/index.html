@@ -728,6 +728,8 @@ details.szblok summary h4{margin:6px 0}
 .tmNu + .tmTegels{height:calc(100% - 110px)}
 .tmRooiKaart{background:#24442d;border-radius:14px;margin:8px 0;padding:4px}.tmRooiKaart.aan{outline:3px solid #ffb74d}
 .vdLetWeg{border:0;background:rgba(0,0,0,.08);border-radius:50%;width:28px;height:28px;font-size:14px;cursor:pointer;color:inherit}.vdLetWeg:hover{background:rgba(0,0,0,.18)}
+.rhDagen{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;margin-top:6px}.rhDagen button{flex:0 0 auto;border:1px solid var(--rand);background:#fff;border-radius:12px;padding:8px 12px;text-align:left;cursor:pointer;color:inherit}.rhDagen button b{display:block}.rhDagen button small{color:#667}.rhDagen button.aan{background:var(--groen);color:#fff;border-color:var(--groen)}.rhDagen button.aan small{color:#dfe}
+.rhCijfers{display:flex;flex-wrap:wrap;gap:6px 16px;margin:4px 0 10px}.rhCijfers b{margin-left:4px}.rhWagens{margin-top:8px}.rhWagens div{padding:3px 0}
 .rhDetail td{text-align:left!important;white-space:normal!important;background:var(--licht,#f3f6f3)}.rhDetailIn{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.rhDetailIn>div>div{margin-top:3px}
 .rhTabel td,.rhTabel th{white-space:nowrap;padding:6px 8px;text-align:right}.rhTabel td:first-child,.rhTabel th:first-child{text-align:left}.rhTabel .rhSub td{font-size:.92em;opacity:.85}
 .tmRooiTip{background:#ffb74d;color:#222;border-radius:10px;padding:8px 10px;margin:4px 6px 8px;font-size:17px}.tmRooiKop{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;font-size:21px;padding:8px 10px}.tmRooiKop small{display:block;font-size:16px;margin-top:3px}
@@ -5210,7 +5212,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v223';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v224';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11425,7 +11427,7 @@ async function pzWeg(id) {
   S.plantplanning = (S.plantplanning || []).filter(x => x.id !== id); render(true);
 }
 /* ---------- ROOIGESCHIEDENIS: per dag en per veld hoeveel meter gerooid, bakken, wagens en tijd per wagen ---------- */
-const RH = {van: null, tot: null, data: null, laadt: false, fout: null, open: {}};
+const RH = {van: null, tot: null, data: null, laadt: false, fout: null, dag: null};
 async function rooiHistLaden() {
   if (!RH.van) { RH.tot = vandaag(); RH.van = dKey(plusDagen(new Date(), -13)); }
   RH.laadt = true; RH.fout = null; render(true);
@@ -11438,72 +11440,89 @@ async function rooiHistLaden() {
   RH.data = {ws: ws.data || [], ww: ww.data || [], ri: ri.data || []}; render(true);
 }
 function rooiHistReken() {
-  const {ws, ww, ri} = RH.data, cel = new Map(), dag = new Map(), veld = new Map();
-  const c = (d, pid) => { const k = d + '|' + (pid || ''); if (!cel.has(k)) cel.set(k, {d, pid, m: 0, s: 0, bak: 0, wagens: [], start: null, eind: null, plan: 0}); return cel.get(k); };
+  const {ws, ww, ri} = RH.data, cel = new Map();
+  const c = (d, pid) => { const k = d + '|' + (pid || ''); if (!cel.has(k)) cel.set(k, {d, pid, m: 0, s: 0, bak: 0, wagens: [], start: null, eind: null, plan: 0, so: new Map()}); return cel.get(k); };
+  const soVan = x => ({so: x ? soort(x.soort_id)?.naam || '?' : '?', ra: x ? partijRas(x) || '?' : '?'});
+  const soBij = (x, info, m, b) => { const k = info.so + '|' + info.ra; if (!x.so.has(k)) x.so.set(k, {...info, m: 0, bak: 0}); const y = x.so.get(k); y.m += m; y.bak += b; };
+  const afst = (a, b) => { const la = (a[0] + b[0]) / 2 * Math.PI / 180, dy = (b[0] - a[0]) * 111320, dx = (b[1] - a[1]) * 111320 * Math.cos(la); return Math.sqrt(dx * dx + dy * dy); };
+  const spoorC = new Map(), spoorBij = (pid, q) => { const k = pid + '|' + q[0].toFixed(5) + '|' + q[1].toFixed(5); if (!spoorC.has(k)) { let r = null; try { r = spoorOpPunt(pid, turf.point([q[1], q[0]])); } catch {} spoorC.set(k, r); } return spoorC.get(k); };
+  // meters uit het kastje, verdeeld over de sporen waar je reed (en dus over de soort en het ras dat daar stond)
   ws.forEach(w => { const m = machine(w.machine_id); if (m && machineSoort(m) !== 'rooier') return; if (!m && w.machine_id) return;
-    const pt = w.lat != null ? turf.point([w.lng, w.lat]) : null, p = pt ? perceelOpPunt(pt) : null, d = dKey(new Date(w.van)), x = c(d, p?.id);
-    x.m += +w.meters || 0; x.s += Math.max(0, (new Date(w.tot) - new Date(w.van)) / 1000);
-    if (!x.start || w.van < x.start) x.start = w.van; if (!x.eind || w.tot > x.eind) x.eind = w.tot; });
-  // per soort en ras: bakken (uit de wagens en de invoer)
-  const sr = new Map(), srDag = new Map();
-  const srBij = (d, partijId, naam, b) => { const x = (S.partijen || []).find(y => y.id === partijId), so = x ? soort(x.soort_id)?.naam || '?' : '?', ra = x ? partijRas(x) || '?' : (naam || '?').split(' ')[0];
-    const k = so + '|' + ra; for (const [doel, kk] of [[sr, k], [srDag, d + '|' + k]]) { if (!doel.has(kk)) doel.set(kk, {so, ra, d, bak: 0, wagens: new Set()}); doel.get(kk).bak += b; } return k; };
-  ww.forEach(w => { const t = S.taken.find(y => y.id === w.taak_id), pid = w.perceel_id || t?.perceel_id, d = dKey(new Date(w.gemeld_op)), x = c(d, pid); x.wagens.push(w); x.bak += +w.bakken || 0;
-    (Array.isArray(w.inhoud) ? w.inhoud : []).forEach(i => { const k = srBij(d, i.partij_id, i.naam, +i.bakken || 0); sr.get(k).wagens.add(w.id); srDag.get(d + '|' + k).wagens.add(w.id); }); });
-  // met de hand ingevoerd (zonder wagen): bakken erbij
-  ri.filter(r => !r.wagen_id && !r.correctie_van).forEach(r => { const pid = (S.partijen || []).find(y => y.id === r.partij_id)?.perceel_id; c(r.datum, pid).bak += +r.bakken || 0; srBij(r.datum, r.partij_id, '', +r.bakken || 0); });
+    const pt = w.lat != null ? turf.point([w.lng, w.lat]) : null, p = pt ? perceelOpPunt(pt) : null, d = dKey(new Date(w.van)), x = c(d, p?.id), mt = +w.meters || 0;
+    x.m += mt; x.s += Math.max(0, (new Date(w.tot) - new Date(w.van)) / 1000);
+    if (!x.start || w.van < x.start) x.start = w.van; if (!x.eind || w.tot > x.eind) x.eind = w.tot;
+    const pts = Array.isArray(w.pts) ? w.pts : [], deel = new Map(); let som = 0;
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], dd = afst(a, b); if (dd > 60) continue;
+      let info = {so: 'onbekend', ra: 'geen partij op dit spoor'};
+      if (p) { const sp = spoorBij(p.id, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), pp = sp ? partijenOpRij(p, sp.zone, sp.spoor) : []; if (pp.length) info = soVan(pp[0]); else if (!sp) info = {so: 'onbekend', ra: 'naast de sporen'}; }
+      const k = info.so + '|' + info.ra; if (!deel.has(k)) deel.set(k, {info, m: 0}); deel.get(k).m += dd; som += dd; }
+    deel.forEach(({info, m: dm}) => soBij(x, info, som ? dm / som * mt : 0, 0)); });
+  // wagens (aantal en tijd); de bakken komen uit de invoer (daar staat per partij wat er op de wagen zat)
+  const wPerceel = new Map();
+  ww.forEach(w => { const t = S.taken.find(y => y.id === w.taak_id), pid = w.perceel_id || t?.perceel_id || null; wPerceel.set(w.id, pid); c(dKey(new Date(w.gemeld_op)), pid).wagens.push(w); });
+  ri.filter(r => !r.correctie_van).forEach(r => { const x0 = (S.partijen || []).find(y => y.id === r.partij_id), pid = (r.wagen_id && wPerceel.get(r.wagen_id)) || x0?.perceel_id || null, b = +r.bakken || 0;
+    const x = c(r.datum, pid); x.bak += b; soBij(x, soVan(x0), 0, b); });
   (S.rooiplanning || []).filter(r => r.datum >= RH.van && r.datum <= RH.tot).forEach(r => { c(r.datum, r.perceel_id).plan += (r.regels || []).reduce((a, g) => a + n0(g.bakken), 0); });
   // tijd per wagen: tussen twee wagens op hetzelfde veld (en de eerste: vanaf het begin met rooien)
   cel.forEach(x => { const t = x.wagens.map(w => new Date(w.gemeld_op).getTime()).sort((a, b) => a - b), tus = [];
     if (t.length && x.start) { const b = new Date(x.start).getTime(); if (t[0] > b && t[0] - b < 3 * 36e5) tus.push(t[0] - b); }
     for (let i = 1; i < t.length; i++) if (t[i] - t[i - 1] < 3 * 36e5) tus.push(t[i] - t[i - 1]);
     x.perWagen = tus.length ? tus.reduce((a, b) => a + b, 0) / tus.length / 60000 : (x.wagens.length && x.s ? x.s / 60 / x.wagens.length : null); });
-  const som = (doel, k, x) => { if (!doel.has(k)) doel.set(k, {m: 0, s: 0, bak: 0, wagens: 0, plan: 0, pw: [], cellen: []}); const y = doel.get(k);
-    y.m += x.m; y.s += x.s; y.bak += x.bak; y.wagens += x.wagens.length; y.plan += x.plan; if (x.perWagen) y.pw.push([x.perWagen, x.wagens.length || 1]); y.cellen.push(x); };
-  cel.forEach(x => { som(dag, x.d, x); som(veld, x.pid || '', x); });
+  const dag = new Map(), veld = new Map(), sr = new Map();
+  const som = (doel, k, x) => { if (!doel.has(k)) doel.set(k, {m: 0, s: 0, bak: 0, wagens: 0, plan: 0, pw: [], cellen: [], dagen: new Set()}); const y = doel.get(k);
+    y.m += x.m; y.s += x.s; y.bak += x.bak; y.wagens += x.wagens.length; y.plan += x.plan; if (x.perWagen) y.pw.push([x.perWagen, x.wagens.length || 1]); y.cellen.push(x); y.dagen.add(x.d); };
+  cel.forEach(x => { som(dag, x.d, x); som(veld, x.pid || '', x);
+    x.so.forEach((v, k) => { if (!sr.has(k)) sr.set(k, {so: v.so, ra: v.ra, m: 0, bak: 0, dagen: new Set()}); const y = sr.get(k); y.m += v.m; y.bak += v.bak; if (v.m > 1 || v.bak) y.dagen.add(x.d); }); });
   const gem = y => { const n = y.pw.reduce((a, [, w]) => a + w, 0); return n ? y.pw.reduce((a, [v, w]) => a + v * w, 0) / n : null; };
   [...dag.values(), ...veld.values()].forEach(y => y.perWagen = gem(y));
-  return {dag, veld, sr, srDag};
-}
-// een dag opengeklikt: welke soorten en welke wagens (met tijd en hoe lang erover gedaan)
-function rhDagDetail(d, y, srDag, pnaam) {
-  const so = [...srDag.values()].filter(x => x.d === d && x.bak).sort((a, b) => b.bak - a.bak);
-  const ws = y.cellen.flatMap(x => x.wagens.map(w => ({...w, pid: x.pid}))).sort((a, b) => String(a.gemeld_op).localeCompare(String(b.gemeld_op)));
-  const tijd = t => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}), vorige = {};
-  y.cellen.forEach(x => { if (x.start) vorige[x.pid || ''] = new Date(x.start).getTime(); });
-  return `<tr class="rhDetail"><td colspan="9"><div class="rhDetailIn">
-    <div><b>🌱 Soorten</b>${so.length ? so.map(x => `<div>${esc(x.so)} · <b>${esc(x.ra)}</b>: ${fmt(x.bak)} bakken${x.wagens.size ? ` (${x.wagens.size} ${x.wagens.size === 1 ? 'wagen' : 'wagens'})` : ''}</div>`).join('') : '<div class="hint">geen bakken ingevoerd</div>'}</div>
-    <div><b>🚛 Wagens</b>${ws.length ? ws.map(w => { const t = new Date(w.gemeld_op).getTime(), v = vorige[w.pid || ''], min = v && t > v && t - v < 3 * 36e5 ? Math.round((t - v) / 60000) : null; vorige[w.pid || ''] = t;
-      return `<div>${tijd(w.gemeld_op)} · ${esc(w.wagen || 'wagen')} · ${fmt(+w.bakken || 0)} bakken · ${pnaam(w.pid)}${min ? ` · <small>${min} min</small>` : ''}</div>`; }).join('') : '<div class="hint">geen wagens weg</div>'}</div>
-  </div></td></tr>`;
+  return {dag, veld, sr};
 }
 function htmlRooiHist() {
   if (!RH.data && !RH.laadt && !RH.fout) setTimeout(rooiHistLaden, 0);
   const kop = `<section class="kaartje"><h4>📈 Rooigeschiedenis</h4>
-    <p class="hint" style="margin-top:0">Meters uit het trekkerkastje (machine in de grond met een rooier eraan), bakken en wagens uit "Wagen weg" en de invoer. Tijd per wagen = gemiddelde tijd tussen twee wagens op hetzelfde veld.</p>
-    <div class="rij" style="flex-wrap:wrap;gap:6px;align-items:end"><div><label>Van</label><input class="veld" type="date" value="${RH.van || ''}" onchange="RH.van=this.value;rooiHistLaden()"></div>
-      <div><label>Tot en met</label><input class="veld" type="date" value="${RH.tot || ''}" onchange="RH.tot=this.value;rooiHistLaden()"></div>
-      ${[[7, 'Laatste week'], [30, 'Laatste maand'], [120, 'Laatste 4 maanden']].map(([n, t]) => `<button class="knop licht klein" onclick="RH.tot=vandaag();RH.van=dKey(plusDagen(new Date(),-${n - 1}));rooiHistLaden()">${t}</button>`).join('')}</div></section>`;
-  if (RH.fout) return kop + `<section class="kaartje"><p class="hint">${esc(RH.fout)}</p></section>`;
-  if (!RH.data) return kop + '<section class="kaartje"><p class="hint">Laden…</p></section>';
-  const {dag, veld, sr, srDag} = rooiHistReken(), m = v => v ? fmt(v) + ' m' : '–', u = sec => sec ? `${Math.floor(sec / 3600)}:${String(Math.round(sec % 3600 / 60)).padStart(2, '0')}` : '–';
+    <div class="rij" style="flex-wrap:wrap;gap:6px;align-items:end"><div><label>Van</label><input class="veld" type="date" value="${RH.van || ''}" onchange="RH.van=this.value;RH.dag=null;rooiHistLaden()"></div>
+      <div><label>Tot en met</label><input class="veld" type="date" value="${RH.tot || ''}" onchange="RH.tot=this.value;RH.dag=null;rooiHistLaden()"></div>
+      ${[[7, 'Laatste week'], [30, 'Laatste maand'], [120, 'Laatste 4 maanden']].map(([n, t]) => `<button class="knop licht klein" onclick="RH.tot=vandaag();RH.van=dKey(plusDagen(new Date(),-${n - 1}));RH.dag=null;rooiHistLaden()">${t}</button>`).join('')}</div>`;
+  if (RH.fout) return kop + `<p class="hint">${esc(RH.fout)}</p></section>`;
+  if (!RH.data) return kop + '<p class="hint">Laden…</p></section>';
+  const {dag, veld, sr} = rooiHistReken(), m = v => v >= 0.5 ? fmt(v) + ' m' : '–', u = sec => sec ? `${Math.floor(sec / 3600)}:${String(Math.round(sec % 3600 / 60)).padStart(2, '0')}` : '–';
   const pw = v => v ? `± ${fmt(v)} min` : '–', per100 = y => y.m > 20 && y.bak ? fmt(y.bak / y.m * 100, 1) : '–', mpu = y => y.s > 60 && y.m ? fmt(y.m / (y.s / 3600)) : '–';
-  const tot = {m: 0, s: 0, bak: 0, wagens: 0}; dag.forEach(y => { tot.m += y.m; tot.s += y.s; tot.bak += y.bak; tot.wagens += y.wagens; });
-  const kopRij = `<tr><th></th><th>Gerooid</th><th>In de grond</th><th>Bakken</th><th>Gepland</th><th>Wagens</th><th>Tijd per wagen</th><th>Bakken / 100 m</th><th>m per uur</th></tr>`;
-  const rij = (naam, y, extra = '') => `<tr ${extra}><td><b>${naam}</b></td><td>${m(y.m)}</td><td>${u(y.s)}</td><td>${y.bak ? fmt(y.bak) : '–'}</td><td>${y.plan ? fmt(y.plan) : '–'}</td><td>${y.wagens || '–'}</td><td>${pw(y.perWagen)}</td><td>${per100(y)}</td><td>${mpu(y)}</td></tr>`;
-  const dagen = [...dag.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  const dagen = [...dag.entries()].filter(([, y]) => y.m >= 0.5 || y.bak || y.wagens).sort((a, b) => b[0].localeCompare(a[0]));
+  if (RH.dag === undefined || RH.dag === null) RH.dag = dagen[0]?.[0] || 'alles';
+  const dagTekst = d => vanKey(d).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'});
   const pnaam = pid => pid ? esc(perceel(pid)?.naam || '?') : '<i>buiten een perceel / onbekend</i>';
-  return kop + `<section class="kaartje"><div class="resTegels">
-      <div class="resTegel"><small>Gerooid</small><b>${m(tot.m)}</b></div><div class="resTegel"><small>Bakken</small><b>${fmt(tot.bak)}</b></div>
-      <div class="resTegel"><small>Wagens</small><b>${tot.wagens}</b></div><div class="resTegel"><small>In de grond</small><b>${u(tot.s)}</b></div></div></section>
-    <section class="kaartje"><h4>Per dag <small>tik op een dag voor de velden</small></h4><div style="overflow-x:auto"><table class="tabel rhTabel">${kopRij}
-      ${dagen.map(([d, y]) => rij(vanKey(d).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}), y, `style="cursor:pointer" onclick="RH.open['${d}']=!RH.open['${d}'];render(true)"`)
-        + (RH.open[d] ? y.cellen.sort((a, b) => b.m - a.m).map(x => rij('&nbsp;&nbsp;↳ ' + pnaam(x.pid), {...x, wagens: x.wagens.length}, 'class="rhSub"')).join('') + rhDagDetail(d, y, srDag, pnaam) : '')).join('')
-        || '<tr><td colspan="9" class="hint">Niets gerooid in deze periode.</td></tr>'}</table></div></section>
-    <section class="kaartje"><h4>Per soort en ras</h4><div style="overflow-x:auto"><table class="tabel rhTabel"><tr><th>Soort</th><th>Ras</th><th>Bakken</th><th>Wagens</th><th>Dagen</th></tr>
-      ${[...sr.values()].sort((a, b) => a.so.localeCompare(b.so, 'nl') || b.bak - a.bak).map(x => `<tr><td><b>${esc(x.so)}</b></td><td style="text-align:left">${esc(x.ra)}</td><td>${fmt(x.bak)}</td><td>${x.wagens.size || '–'}</td><td>${new Set([...srDag.values()].filter(y => y.so === x.so && y.ra === x.ra && y.bak).map(y => y.d)).size}</td></tr>`).join('') || '<tr><td colspan="5" class="hint">Nog geen bakken in deze periode.</td></tr>'}</table></div></section>
-    <section class="kaartje"><h4>Per veld</h4><div style="overflow-x:auto"><table class="tabel rhTabel">${kopRij}
-      ${[...veld.entries()].sort((a, b) => b[1].m - a[1].m).map(([pid, y]) => rij(pnaam(pid), y)).join('') || '<tr><td colspan="9" class="hint">–</td></tr>'}</table></div></section>`;
+  // de dagen bovenaan om aan te klikken
+  const chips = `<div class="rhDagen"><button class="${RH.dag === 'alles' ? 'aan' : ''}" onclick="RH.dag='alles';render(true)"><b>Hele periode</b><small>${dagen.length} ${dagen.length === 1 ? 'dag' : 'dagen'}</small></button>
+    ${dagen.map(([d, y]) => `<button class="${RH.dag === d ? 'aan' : ''}" onclick="RH.dag='${d}';render(true)"><b>${dagTekst(d)}</b><small>${[y.m >= 0.5 ? m(y.m) : '', y.bak ? fmt(y.bak) + ' bakken' : ''].filter(Boolean).join(' · ') || '–'}</small></button>`).join('')}</div>`;
+  const tegels = y => `<div class="resTegels"><div class="resTegel"><small>Gerooid</small><b>${m(y.m)}</b></div><div class="resTegel"><small>Bakken</small><b>${y.bak ? fmt(y.bak) : '–'}</b></div>
+    <div class="resTegel"><small>Wagens</small><b>${y.wagens || '–'}</b></div><div class="resTegel"><small>In de grond</small><b>${u(y.s)}</b></div><div class="resTegel"><small>Tijd per wagen</small><b>${pw(y.perWagen)}</b></div><div class="resTegel"><small>Bakken / 100 m</small><b>${per100(y)}</b></div></div>`;
+  const soTabel = (lijst, metDagen) => { const l = lijst.filter(x => x.m >= 0.5 || x.bak).sort((a, b) => (b.m + b.bak * 50) - (a.m + a.bak * 50));
+    return l.length ? `<div style="overflow-x:auto"><table class="tabel rhTabel"><tr><th>Soort</th><th>Ras</th><th>Gerooid</th><th>Bakken</th><th>Bakken / 100 m</th>${metDagen ? '<th>Dagen</th>' : ''}</tr>
+      ${l.map(x => `<tr><td><b>${esc(x.so)}</b></td><td style="text-align:left">${esc(x.ra)}</td><td>${m(x.m)}</td><td>${x.bak ? fmt(x.bak) : '–'}</td><td>${per100(x)}</td>${metDagen ? `<td>${x.dagen.size}</td>` : ''}</tr>`).join('')}</table></div>` : '<p class="hint">Geen soorten bekend.</p>'; };
+  let body;
+  if (RH.dag !== 'alles' && dag.has(RH.dag)) {
+    const y = dag.get(RH.dag), tijd = t => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
+    body = `<section class="kaartje"><h4>${vanKey(RH.dag).toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long'})}</h4>${tegels(y)}</section>
+      ${y.cellen.filter(x => x.m >= 0.5 || x.bak || x.wagens.length).sort((a, b) => b.m - a.m || b.bak - a.bak).map(x => { let vorige = x.start ? new Date(x.start).getTime() : null;
+        const ws = x.wagens.slice().sort((a, b) => String(a.gemeld_op).localeCompare(String(b.gemeld_op)));
+        return `<section class="kaartje"><h4>🌾 ${pnaam(x.pid)} <small>${x.start ? `${tijd(x.start)}–${tijd(x.eind)}` : ''}</small></h4>
+          <div class="rhCijfers"><span>Gerooid <b>${m(x.m)}</b></span><span>In de grond <b>${u(x.s)}</b></span><span>Bakken <b>${x.bak ? fmt(x.bak) : '–'}</b></span>${x.plan ? `<span>Gepland <b>${fmt(x.plan)}</b></span>` : ''}<span>Wagens <b>${x.wagens.length || '–'}</b></span><span>Per wagen <b>${pw(x.perWagen)}</b></span><span>m per uur <b>${mpu(x)}</b></span></div>
+          ${soTabel([...x.so.values()], false)}
+          ${ws.length ? `<details class="rhWagens"><summary>🚛 ${ws.length} ${ws.length === 1 ? 'wagen' : 'wagens'}</summary>${ws.map(w => { const t = new Date(w.gemeld_op).getTime(), mi = vorige && t > vorige && t - vorige < 3 * 36e5 ? Math.round((t - vorige) / 60000) : null; vorige = t;
+            return `<div>${tijd(w.gemeld_op)} · ${esc(w.wagen || 'wagen')} · ${fmt(+w.bakken || 0)} bakken${mi ? ` · <small>${mi} min</small>` : ''}</div>`; }).join('')}</details>` : ''}</section>`; }).join('')}`;
+  } else {
+    const tot = {m: 0, s: 0, bak: 0, wagens: 0, pw: []}; dag.forEach(y => { tot.m += y.m; tot.s += y.s; tot.bak += y.bak; tot.wagens += y.wagens; if (y.perWagen) tot.pw.push(y.perWagen); });
+    tot.perWagen = tot.pw.length ? tot.pw.reduce((a, b) => a + b, 0) / tot.pw.length : null;
+    const kopRij = `<tr><th></th><th>Gerooid</th><th>In de grond</th><th>Bakken</th><th>Gepland</th><th>Wagens</th><th>Tijd per wagen</th><th>Bakken / 100 m</th><th>m per uur</th></tr>`;
+    const rij = (naam, y, extra = '') => `<tr ${extra}><td><b>${naam}</b></td><td>${m(y.m)}</td><td>${u(y.s)}</td><td>${y.bak ? fmt(y.bak) : '–'}</td><td>${y.plan ? fmt(y.plan) : '–'}</td><td>${y.wagens || '–'}</td><td>${pw(y.perWagen)}</td><td>${per100(y)}</td><td>${mpu(y)}</td></tr>`;
+    body = `<section class="kaartje"><h4>Hele periode</h4>${tegels(tot)}</section>
+      <section class="kaartje"><h4>Per dag <small>tik op een dag</small></h4><div style="overflow-x:auto"><table class="tabel rhTabel">${kopRij}
+        ${dagen.map(([d, y]) => rij(dagTekst(d), y, `style="cursor:pointer" onclick="RH.dag='${d}';render(true);window.scrollTo(0,0)"`)).join('') || '<tr><td colspan="9" class="hint">Niets gerooid in deze periode.</td></tr>'}</table></div></section>
+      <section class="kaartje"><h4>Per soort en ras</h4>${soTabel([...sr.values()], true)}</section>
+      <section class="kaartje"><h4>Per veld</h4><div style="overflow-x:auto"><table class="tabel rhTabel">${kopRij}
+        ${[...veld.entries()].filter(([, y]) => y.m >= 0.5 || y.bak || y.wagens).sort((a, b) => b[1].m - a[1].m).map(([pid, y]) => rij(pnaam(pid), y)).join('') || '<tr><td colspan="9" class="hint">–</td></tr>'}</table></div></section>`;
+  }
+  return kop + chips + `<p class="hint" style="margin:6px 0 0">Meters uit het trekkerkastje (rooier in de grond), verdeeld over de soort en het ras op het spoor waar je reed. Bakken uit de invoer en "Wagen weg". Tijd per wagen = tijd tussen twee wagens op hetzelfde veld.</p></section>` + body;
 }
 function htmlRooiplanning() {
   const ma = new Date(rpDatum); ma.setHours(0, 0, 0, 0); ma.setDate(ma.getDate() - ((ma.getDay() + 6) % 7));
