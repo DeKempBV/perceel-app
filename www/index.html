@@ -608,6 +608,7 @@ body.pgSleept::after{content:'📥 Laat los om de Excel met teeltgegevens in te 
 .weekgrafiek i{display:block;width:100%;background:var(--groen2);border-radius:4px 4px 0 0;min-height:2px}
 .weekgrafiek span{font-size:10px;color:var(--grijs);margin-top:2px}
 .machine{display:flex;align-items:flex-start;gap:6px;padding:9px 0 9px 8px;border-top:1px solid var(--rand);border-left:4px solid transparent}
+#volgCentreer{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:1000;border:0;border-radius:22px;padding:9px 16px;background:#2e7d32;color:#fff;font-weight:700;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer}
 .machine.rood{border-left-color:var(--rood)}.machine.oranje{border-left-color:#f39c12}
 .machine .t{flex:1;min-width:0;cursor:pointer}
 .machine small{display:block;color:var(--grijs);font-size:12px;margin-top:2px}
@@ -5212,7 +5213,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v226';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v227';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6930,7 +6931,7 @@ const LIVE_MS = 2 * 60 * 1000;
 const isEchtLive = t => !!t.bijgewerkt && (heeftKastje(t) ? Date.now() - new Date(t.kastje_gezien).getTime() < LIVE_MS : Date.now() - new Date(t.bijgewerkt).getTime() < LIVE_MS);
 const isLive = t => isEchtLive(t) || !!t.nep_live;   // nep-live: door een beheerder aangezet om te laten zien
 let trSlepen = false;   // beheerder: trekkers op de kaart verslepen
-let volgId = null, routes = {}, rijdt = null, watchId = null, wakeLock = null, laatste = {t: 0}, laatstVerstuurd = 0;
+let volgId = null, volgVast = true, routes = {}, rijdt = null, watchId = null, wakeLock = null, laatste = {t: 0}, laatstVerstuurd = 0;
 function geleden(d) {
   if (!d) return 'nog nooit gezien';
   const s = Math.round((Date.now() - new Date(d).getTime()) / 1000);
@@ -6988,6 +6989,8 @@ function tractorIcoon(t) {
 function tekenTractoren() {
   if (!tractorLaag) return;
   if (!tekenTractoren.zoom && map) { tekenTractoren.zoom = true; map.on('zoomend', () => tekenTractoren()); }
+  // stond de popup van een trekker open? dan na het opnieuw tekenen weer openen (anders verdwijnt hij bij elke beweging)
+  const openId = Object.keys(trMarkers).find(id => trMarkers[id]?.isPopupOpen?.() && tractorLaag.hasLayer(trMarkers[id]));
   tractorLaag.clearLayers();
   if (weergave._tractoren === false || !ziet('tractoren_volgen')) return;
   if (volgId && routes[volgId]?.length > 1) routeTekenen(routes[volgId], tractorLaag);
@@ -7004,6 +7007,7 @@ function tekenTractoren() {
     if (sleep) mk.bindTooltip(esc(t.naam) + ' ✋', {permanent: true, direction: 'bottom', offset: [0, 18], className: 'tractor-label'});   // naam alleen bij verslepen; anders pas bij aantikken
     if (sleep) mk.on('dragend', () => { const ll = mk.getLatLng(); trekkerVerplaatst(t.id, ll.lat, ll.lng); });
     mk._kop = ap ? ap[2] : +t.richting || 0; mk._live3d = !!in3d; mk._sleep = sleep; trMarkers[t.id] = mk;
+    if (t.id === openId) { const pu = mk.getPopup(); if (pu) pu.options.autoPan = false; mk.openPopup(); if (pu) pu.options.autoPan = true; }
   });
 }
 const trMarkers = {};
@@ -7240,13 +7244,13 @@ setInterval(() => {
     const vorig = a.pos, p = animStand(id, nu); if (!p) continue;
     const bewoog = !vorig || vorig[0] !== p[0] || vorig[1] !== p[1] || Math.abs(vorig[2] - p[2]) > .5;
     const mk = trMarkers[id], t = S.tractoren.find(x => x.id === id);
-    if (mk && tractorLaag?.hasLayer(mk) && !mk._sleep && t && !(kaartBeweegt && volgId !== id) && (bewoog || mk._live3d !== !!V2.live3d?.has(id))) {
+    if (mk && tractorLaag?.hasLayer(mk) && !mk._sleep && t && !(kaartBeweegt && !(volgId === id && volgVast)) && (bewoog || mk._live3d !== !!V2.live3d?.has(id))) {
       mk.setLatLng(achterasPlek(t, p));
       const in3d = !!V2.live3d?.has(id);
       if (in3d !== mk._live3d) { mk._live3d = in3d; mk.setIcon(in3d ? trLeegIcoon() : tractorIcoon({...t, richting: p[2]})); mk._kop = p[2]; }
       else if (!in3d && hoekVerschil(p[2], mk._kop ?? p[2]) > 6) { mk.setIcon(tractorIcoon({...t, richting: p[2]})); mk._kop = p[2]; }
     }
-    if (volgId === id && map && !routeTerug && bewoog) map.panTo([p[0], p[1]], {animate: false});
+    if (volgId === id && volgVast && map && !routeTerug && bewoog) map.panTo([p[0], p[1]], {animate: false});
     // trekkertablet: de blauwe stip loopt precies met het trekkertje mee
     if (TM.aan && isApparaat() && t && id === mijnProfiel()?.trekker_id && kastjeActief(t) && !nepTrekker()) {
       TM.pos = {type: 'Feature', properties: {acc: t.nauwkeurigheid ?? 2}, geometry: {type: 'Point', coordinates: [p[1], p[0]]}};
@@ -7371,14 +7375,31 @@ function routeTaak(pid, ts, wnaam) {
 function routeInfoWeg() { if (routeInfoToon.p && map?.hasLayer(routeInfoToon.p)) map.removeLayer(routeInfoToon.p); if (routeInfoToon.tip && map?.hasLayer(routeInfoToon.tip)) map.removeLayer(routeInfoToon.tip); }
 async function volgTractor(id) {
   map?.closePopup();
-  if (volgId === id) { volgId = null; render(true); toast('Je volgt de tractor niet meer'); return; }
-  volgId = id; const t = S.tractoren.find(x => x.id === id);
+  if (volgId === id) { volgId = null; volgKnop(); render(true); toast('Je volgt de tractor niet meer'); return; }
+  volgId = id; volgVast = true; volgKnop(); const t = S.tractoren.find(x => x.id === id);
   if (weergave._tractoren === false) { weergave._tractoren = true; bewaarWeergave(); }
   const vandaagStart = new Date(); vandaagStart.setHours(0, 0, 0, 0);
   { const ruw = await routeLaden(id, vandaagStart, new Date(vandaagStart.getTime() + 864e5)); routes[id] = spoorNaarAchteras(S.tractoren.find(x => x.id === id), ruw); routes[id]._ruw = ruw.slice(); }
   if (t?.lat != null) map.setView([t.lat, t.lng], Math.max(map.getZoom(), 17));
   paneelKlein(); render(true);
   toast(`Je volgt ${t?.naam || 'de tractor'}. De oranje lijn is de route van vandaag.`);
+}
+
+// zelf de kaart verschuiven = niet meer centreren (de oranje route blijft staan); met het 🎯-knopje weer volgen
+function volgKnop() {
+  if (!map) return;
+  if (!volgKnop.klaar) { volgKnop.klaar = true; map.on('dragstart', () => { if (volgId && volgVast) { volgVast = false; volgKnop(); } }); }
+  let k = document.getElementById('volgCentreer');
+  if (!volgId || volgVast) { k?.remove(); return; }
+  const t = S.tractoren.find(x => x.id === volgId);
+  if (!k) { k = document.createElement('button'); k.id = 'volgCentreer'; k.type = 'button';
+    k.onclick = ev => { ev.stopPropagation(); volgCentreer(); }; L.DomEvent.disableClickPropagation(k); map.getContainer().appendChild(k); }
+  k.innerHTML = `🎯 ${esc(t?.naam || 'Trekker')} volgen`;
+}
+function volgCentreer() {
+  if (!volgId) return; volgVast = true; volgKnop();
+  const t = S.tractoren.find(x => x.id === volgId), p = TA[volgId]?.pos;
+  if (p) map.panTo([p[0], p[1]]); else if (t?.lat != null) map.panTo([+t.lat, +t.lng]);
 }
 
 /* ---- deze telefoon als tractor ----
