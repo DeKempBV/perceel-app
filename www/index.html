@@ -5019,8 +5019,8 @@ function renderKaart() {
       fillOpacity: !toonOmtrek ? 0.001 : p.type === 'pand' ? .4 : p.type === 'kas' ? .25 : isA ? .06 : .12}})
       .on('click', () => { if (tmAan) { tmPerceelKiezen(p.id); return; } if (!tekent()) kies(p.id); }).addTo(laag);
     const zb = zichtbaar(p.id);
-    // laag "Sporen" uit = alleen de lijntjes tussen de sporen weg; de kleuren van wat er staat blijven
-    if (!p.uitgeschakeld && !licht) alleZones(p).forEach(z => { { spoorRandAan = zb.sporen; tekenGewasVlak(z, p, isA); tekenZone(z, isA); tekenPlan(z, isA); if (isA && zb.sporen) tekenABLijn(z); spoorRandAan = true; } if (zb.spuit) { tekenSpuit(z); if (isA) tekenVakLetters(z); } });
+    // lijntjes tussen de sporen alleen bij het gekozen perceel (en laag "Sporen" aan); de kleuren van wat er staat blijven altijd
+    if (!p.uitgeschakeld && !licht) alleZones(p).forEach(z => { { spoorRandAan = zb.sporen && (isA || (tmAan && p.id === TM.pid)); tekenGewasVlak(z, p, isA); tekenZone(z, isA); tekenPlan(z, isA); if (isA && zb.sporen) tekenABLijn(z); spoorRandAan = true; } if (zb.spuit) { tekenSpuit(z); if (isA) tekenVakLetters(z); } });
     if (!p.uitgeschakeld && !licht) { try { tekenKopOmtrek(p); } catch (e) { console.warn('kopeinde omtrek', e); } }
     if (isA && !p.uitgeschakeld && !licht && lagenVan(p.id).info && p.type !== 'pand' && map.getZoom() >= 15) { try { tekenPlantInfo(p); } catch (e) { console.warn('plantinfo', e); } }
     if (toonOmtrek) {
@@ -5212,7 +5212,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v225';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v226';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
