@@ -4009,7 +4009,14 @@ function wisselSproeier(z, nr) {
   else if (was) { u.add(nr); nu = false; }               // sproeierspoor uit het patroon: met de hand weghalen
   else if (u.has(nr)) { u.delete(nr); nu = true; }       // weggehaald patroon-sproeierspoor weer terug
   else { l.add(nr); nu = true; }
-  s.sproeier = [...l].sort((a, b) => a - b); s.sproeierUit = [...u].sort((a, b) => a - b); zetSpuit(z, s);
+  s.sproeier = [...l].sort((a, b) => a - b); s.sproeierUit = [...u].sort((a, b) => a - b);
+  if (!nu) {   // echt helemaal weg: ook als het patroon hem nog zou geven, en ook losse stukjes sproeier op dit spoor
+    const z2 = z._vak ? {...z, _vak: {...z._vak, spuit: s}} : {...z, spuit: s};
+    if (rijWaardeRuw(z2, nr) === 3) { u.add(nr); s.sproeierUit = [...u].sort((a, b) => a - b); }
+    const bn = banenVan(z).find(x => x.nr === nr);
+    if (bn && s.stukSproeier) { const st = {...s.stukSproeier}; Object.keys(st).forEach(x => { if (+x.split('|')[0] === bn.k) delete st[x]; }); s.stukSproeier = st; }
+  }
+  zetSpuit(z, s);
   toast(`${z._vak ? z.naam + ' · ' : ''}Spoor ${nr} ${nu ? 'is nu een 💧 sproeierspoor' : 'is geen sproeierspoor meer'}`);
 }
 function patroonVoorbeeld(z) {
@@ -5226,7 +5233,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v229';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v230';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
