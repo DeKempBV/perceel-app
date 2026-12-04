@@ -5233,7 +5233,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v230';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v232';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7707,7 +7707,8 @@ function menuSleep(e, soort, k, blok) {
 }
 
 function toonMenu() {
-  try { sessionStorage.removeItem('plek'); } catch {}   // in het startmenu: na verversen gewoon weer het menu
+  try { sessionStorage.removeItem('plek'); } catch {}
+  if (volgId) { volgId = null; volgVast = true; volgKnop(); tekenTractoren(); }   // terug naar het hoofdmenu = niet meer volgen   // in het startmenu: na verversen gewoon weer het menu
   if (isKoelcelPlek()) { $('#hoofdmenu')?.classList.remove('open'); if (!KOELCEL_TABS.includes(tab)) tab = 'hfscan'; render(true); return; }
   let el = $('#hoofdmenu');
   if (!el) { el = document.createElement('div'); el.id = 'hoofdmenu'; document.body.appendChild(el); }
@@ -11509,7 +11510,17 @@ function rooiHistReken() {
     const x = c(r.datum, pid); x.bak += b; soBij(x, soVan(x0), 0, b); });
   // meters waarvan we het ras niet weten (rij al braak, of niet ingedeeld): verdelen zoals de bakken van die dag op dat veld
   cel.forEach(x => { const onb = x.so.get('?|?'); if (!onb || !onb.m) return; const met = [...x.so.values()].filter(v => v !== onb && v.bak > 0), tb = met.reduce((a, v) => a + v.bak, 0);
-    if (tb) { met.forEach(v => { v.m += onb.m * v.bak / tb; v.geschat = true; }); x.so.delete('?|?'); } else { onb.so = 'onbekend'; onb.ra = 'geen ras bekend'; } });
+    if (tb) { met.forEach(v => { v.m += onb.m * v.bak / tb; v.geschat = true; }); x.so.delete('?|?'); return; }
+    // geen bakken: kijk welke partijen er op dit veld staan (of stonden). Eén soort = die soort; rassen verdeeld naar het aantal sporen
+    const ps = x.pid ? partijenVan(x.pid).filter(y => y.soort_id) : [];
+    if (ps.length) {
+      const rijen = y => (y.sporen || []).reduce((a, e) => a + (e.nrs || []).length, 0), tr = ps.reduce((a, y) => a + rijen(y), 0);
+      const soorten = new Set(ps.map(y => y.soort_id)), m0 = onb.m; x.so.delete('?|?');
+      if (tr) ps.filter(y => rijen(y)).forEach(y => { soBij(x, soVan(y), m0 * rijen(y) / tr, 0); x.so.get(soVan(y).so + '|' + soVan(y).ra).geschat = true; });
+      else if (soorten.size === 1) { const info = {so: soVan(ps[0]).so, ra: new Set(ps.map(partijRas)).size === 1 ? soVan(ps[0]).ra : 'meerdere rassen'}; soBij(x, info, m0, 0); x.so.get(info.so + '|' + info.ra).geschat = true; }
+      else { x.so.set('?|?', onb); onb.so = 'onbekend'; onb.ra = 'geen ras bekend'; }
+      return; }
+    onb.so = 'onbekend'; onb.ra = 'geen ras bekend'; });
   (S.rooiplanning || []).filter(r => r.datum >= RH.van && r.datum <= RH.tot).forEach(r => { c(r.datum, r.perceel_id).plan += (r.regels || []).reduce((a, g) => a + n0(g.bakken), 0); });
   // tijd per wagen: tussen twee wagens op hetzelfde veld (en de eerste: vanaf het begin met rooien)
   cel.forEach(x => { const t = x.wagens.map(w => new Date(w.gemeld_op).getTime()).sort((a, b) => a - b), tus = [];
