@@ -2095,6 +2095,8 @@ function abInvoer(z, bew) {
         <button class="${z.ab_uitlijning === 'rand' ? 'aan' : ''}" onclick="zetABPunt('${z.id}',undefined,'rand')">de rand van een spoor</button></div>` : ''}
   </div>`;
 }
+// A-punt en AB-lijn zijn alleen om de sporen uit te lijnen: alleen laten zien bij de instellingen van het perceel (of tijdens het aanwijzen)
+const abZien = () => !tmAan && (gereedschap === 'ab' || !['info', 'weer', 'oogst', 'partijen', 'film', 'monsters', 'taken', 'historie'].includes(perceelTab));
 function tekenABLijn(z) {
   if (!Array.isArray(z.ab_punt)) return;
   const [x, y] = z.ab_punt, r = +z.richting || 0, bb = turf.bbox(z._vak ? z.geo : z.geo);
@@ -5041,7 +5043,7 @@ function renderKaart() {
       .on('click', () => { if (tmAan) { tmPerceelKiezen(p.id); return; } if (!tekent()) kies(p.id); }).addTo(laag);
     const zb = zichtbaar(p.id);
     // lijntjes tussen de sporen alleen bij het gekozen perceel (en laag "Sporen" aan); de kleuren van wat er staat blijven altijd
-    if (!p.uitgeschakeld && !licht) alleZones(p).forEach(z => { { spoorRandAan = zb.sporen && (isA || (tmAan && p.id === TM.pid)); tekenGewasVlak(z, p, isA); tekenZone(z, isA); tekenPlan(z, isA); if (isA && zb.sporen) tekenABLijn(z); spoorRandAan = true; } if (zb.spuit) { tekenSpuit(z); if (isA) tekenVakLetters(z); } });
+    if (!p.uitgeschakeld && !licht) alleZones(p).forEach(z => { { spoorRandAan = zb.sporen && (isA || (tmAan && p.id === TM.pid)); tekenGewasVlak(z, p, isA); tekenZone(z, isA); tekenPlan(z, isA); if (isA && zb.sporen && abZien()) tekenABLijn(z); spoorRandAan = true; } if (zb.spuit) { tekenSpuit(z); if (isA) tekenVakLetters(z); } });
     if (!p.uitgeschakeld && !licht) { try { tekenKopOmtrek(p); } catch (e) { console.warn('kopeinde omtrek', e); } }
     if (isA && !p.uitgeschakeld && !licht && lagenVan(p.id).info && p.type !== 'pand' && map.getZoom() >= 15) { try { tekenPlantInfo(p); } catch (e) { console.warn('plantinfo', e); } }
     if (toonOmtrek) {
@@ -5233,7 +5235,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v232';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v233';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7290,9 +7292,23 @@ const isWerk = tr => { const r = werkRegel(tr), hefOk = tr?.hef != null && +tr.h
   return r.wijze === 'geen' ? false : r.wijze === 'aftakas' ? ptoOk : r.wijze === 'hef' ? hefOk : hefOk && ptoOk; };
 // ---- de gereden route: staat in de database (elk punt van het kastje of de telefoon), dus altijd terug te kijken ----
 // punten: [lat, lng, werk (1 = hef omlaag + aftakas aan), tijd]
+// Een lange route in één keer ophalen loopt vast (te veel punten: de database stopt na een paar seconden).
+// Daarom in stukken van 2 uur, 3 tegelijk; lukt een stuk niet, dan nog eens in twee helften.
 async function routeLaden(id, van, tot) {
-  const {data, error} = await sb.rpc('trekker_route', {p_tractor: id, p_van: van.toISOString(), p_tot: tot.toISOString()});
-  if (!error && Array.isArray(data)) return data;
+  const STUK = 2 * 3600e3, eind = Math.min(+tot, Date.now() + 60e3), stukken = [];
+  for (let t = +van; t < eind; t += STUK) stukken.push([t, Math.min(t + STUK, eind)]);
+  if (!stukken.length) return [];
+  const haal = async (a, b, diep = 0) => {
+    const {data, error} = await sb.rpc('trekker_route', {p_tractor: id, p_van: new Date(a).toISOString(), p_tot: new Date(b).toISOString()});
+    if (!error && Array.isArray(data)) return data;
+    if (diep < 2 && b - a > 10 * 60e3) { const m = Math.round((a + b) / 2); return [...await haal(a, m, diep + 1), ...await haal(m, b, diep + 1)]; }
+    return error ? routeLadenTabel(id, new Date(a), new Date(b)) : [];
+  };
+  const uit = new Array(stukken.length); let i = 0;
+  await Promise.all([0, 1, 2].map(async () => { while (i < stukken.length) { const k = i++; uit[k] = await haal(...stukken[k]); } }));
+  return uit.flat();
+}
+async function routeLadenTabel(id, van, tot) {
   // zonder de functie (SQL nog niet gedraaid): in stukken van 1000 punten ophalen (meer geeft Supabase niet in één keer)
   const uit = [];
   for (let i = 0; i < 60; i++) {
