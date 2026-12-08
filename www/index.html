@@ -608,7 +608,10 @@ body.pgSleept::after{content:'📥 Laat los om de Excel met teeltgegevens in te 
 .weekgrafiek i{display:block;width:100%;background:var(--groen2);border-radius:4px 4px 0 0;min-height:2px}
 .weekgrafiek span{font-size:10px;color:var(--grijs);margin-top:2px}
 .machine{display:flex;align-items:flex-start;gap:6px;padding:9px 0 9px 8px;border-top:1px solid var(--rand);border-left:4px solid transparent}
-#volgCentreer{display:block;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:10px;padding:8px 12px;background:#2e7d32;color:#fff;font-weight:700;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer}
+#volgCentreer{display:block;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:12px;padding:9px 14px;background:#2e7d32;color:#fff;font-weight:700;font-size:14px;box-shadow:0 3px 12px rgba(0,0,0,.4);cursor:pointer;pointer-events:auto;animation:volgIn .22s ease-out}
+@keyframes volgIn{from{opacity:0;transform:translateY(10px) scale(.9)}}
+body.tmKaart #volgCentreer{font-size:20px;padding:14px 20px;max-width:300px;border-radius:14px;margin:0 10px 10px 0}
+body.tmKaart .leaflet-bottom.leaflet-right{margin-bottom:38px}
 .machine.rood{border-left-color:var(--rood)}.machine.oranje{border-left-color:#f39c12}
 .machine .t{flex:1;min-width:0;cursor:pointer}
 .machine small{display:block;color:var(--grijs);font-size:12px;margin-top:2px}
@@ -5235,7 +5238,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v233';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v234';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7413,29 +7416,43 @@ function routeInfoWeg() { if (routeInfoToon.p && map?.hasLayer(routeInfoToon.p))
 async function volgTractor(id) {
   map?.closePopup();
   if (volgId === id) { volgId = null; volgKnop(); render(true); toast('Je volgt de tractor niet meer'); return; }
+  await volgStart(id);
+}
+// stil = op de trekker-tablet: vanzelf volgen bij het openen van de kaart, zonder melding
+async function volgStart(id, stil) {
   volgId = id; volgVast = true; volgKnop(); const t = S.tractoren.find(x => x.id === id);
   if (weergave._tractoren === false) { weergave._tractoren = true; bewaarWeergave(); }
   const vandaagStart = new Date(); vandaagStart.setHours(0, 0, 0, 0);
-  { const ruw = await routeLaden(id, vandaagStart, new Date(vandaagStart.getTime() + 864e5)); routes[id] = spoorNaarAchteras(S.tractoren.find(x => x.id === id), ruw); routes[id]._ruw = ruw.slice(); }
+  try { const ruw = await routeLaden(id, vandaagStart, new Date(vandaagStart.getTime() + 864e5)); routes[id] = spoorNaarAchteras(S.tractoren.find(x => x.id === id), ruw); routes[id]._ruw = ruw.slice(); } catch {}
+  if (volgId !== id) return;
+  if (stil) { if (volgVast) { const p = TA[id]?.pos; if (p) map.panTo([p[0], p[1]], {animate: false}); else if (t?.lat != null) map.panTo([+t.lat, +t.lng], {animate: false}); } render(true); return; }
   if (t?.lat != null) map.setView([t.lat, t.lng], Math.max(map.getZoom(), 17));
   paneelKlein(); render(true);
   toast(`Je volgt ${t?.naam || 'de tractor'}. De oranje lijn is de route van vandaag.`);
 }
 
-// zelf de kaart verschuiven = niet meer centreren (de oranje route blijft staan); met het 🎯-knopje weer volgen
+// zelf de kaart verschuiven = niet meer centreren (de oranje route blijft staan); dan komt rechtsonder een 🎯-knop om terug te springen
+// Op de computer staat hij bovenaan het knoppenrijtje rechtsonder, op de trekker-tablet rechtsonder in de kaart (boven de groene rij-balk).
+// Op de trekker-tablet volgt de kaart zonder trekker de eigen GPS-plek (tmVolgEigen); TM.volg leest/zet het volgen van allebei.
+let tmVolgEigen = true;
 function volgKnop() {
   if (!map) return;
-  if (!volgKnop.klaar) { volgKnop.klaar = true; map.on('dragstart', () => { if (volgId && volgVast) { volgVast = false; volgKnop(); } }); }
-  // als Leaflet-knop rechtsboven onder de zoomknoppen: Leaflet stapelt die netjes, dus nooit over iets anders heen
-  if (!volgId || volgVast) { if (volgKnop.ctl) { volgKnop.ctl.remove(); volgKnop.ctl = null; } return; }
-  const t = S.tractoren.find(x => x.id === volgId);
-  if (!volgKnop.ctl) { const C = L.Control.extend({onAdd() { const k = L.DomUtil.create('button', 'leaflet-bar'); k.id = 'volgCentreer'; k.type = 'button';
-      L.DomEvent.disableClickPropagation(k); L.DomEvent.on(k, 'click', ev => { L.DomEvent.stop(ev); volgCentreer(); }); return k; }});
-    volgKnop.ctl = new C({position: 'topright'}).addTo(map); }
-  const k = volgKnop.ctl.getContainer(); k.innerHTML = `🎯 ${esc(t?.naam || 'Trekker')}`; k.title = 'Weer met de trekker meebewegen';
+  if (!volgKnop.klaar) { volgKnop.klaar = true; map.on('dragstart', () => { if (volgId ? volgVast : TM.aan && TM.scherm === 'kaart' && tmVolgEigen) TM.volg = false; }); }
+  const tmk = TM.aan && TM.scherm === 'kaart', t = volgId && S.tractoren.find(x => x.id === volgId);
+  const zien = !(tmk && TM.prik) && (volgId ? !volgVast : tmk && !tmVolgEigen && !!TM.pos);
+  let k = $('#volgCentreer');
+  if (!zien) { k?.remove(); return; }
+  const plek = tmk ? map._controlCorners?.bottomright : document.querySelector('#kaartUI .knoppenrechts'); if (!plek) return;
+  if (!k) { k = document.createElement('button'); k.id = 'volgCentreer'; k.type = 'button';
+    L.DomEvent.disableClickPropagation(k); L.DomEvent.disableScrollPropagation(k); L.DomEvent.on(k, 'click', ev => { L.DomEvent.stop(ev); volgCentreer(); }); }
+  if (k.parentNode !== plek || plek.firstChild !== k) plek.insertBefore(k, plek.firstChild);
+  const tekst = `🎯 ${volgId ? esc(t?.naam || 'Trekker') : 'Mijn plek'}`; if (k.innerHTML !== tekst) k.innerHTML = tekst;
+  k.title = volgId ? 'Weer met de trekker meebewegen' : 'Weer met je eigen plek meebewegen';
 }
 function volgCentreer() {
-  if (!volgId) return; volgVast = true; volgKnop();
+  if (TM.aan && TM.scherm === 'kaart') { TM.lijst = false; TM.handmatig = false; const q = TM.pos && perceelOpPunt(TM.pos); if (q) { TM.pid = q.id; actief = q.id; render(true); } }
+  if (!volgId) { tmVolgEigen = true; volgKnop(); tmRender(); tmPlek(); return; }
+  volgVast = true; volgKnop(); if (TM.aan) tmRender();
   const t = S.tractoren.find(x => x.id === volgId), p = TA[volgId]?.pos;
   if (p) map.panTo([p[0], p[1]]); else if (t?.lat != null) map.panTo([+t.lat, +t.lng]);
 }
@@ -12014,6 +12031,8 @@ async function zetBio(id, aan) { await wijzig(id, {bio: aan}); render(true); toa
    Groot en simpel voor de tablet in de trekker: het perceel waar je rijdt (GPS), het spoor, de taken van vandaag
    en snel iets registreren. Start vanzelf als dat op dit apparaat is aangezet (of met ?trekker=1 in de link). */
 const TM = {aan: false, watch: null, pos: null, pid: null, handmatig: false, scherm: 'start', wake: null, klok: null, chauffeur: null, weg: 0};
+// TM.volg = volgt de kaart nu (de trekker als die gevolgd wordt, anders de eigen GPS-plek); uitzetten laat rechtsonder de 🎯-knop zien
+Object.defineProperty(TM, 'volg', {get() { return volgId ? volgVast : tmVolgEigen; }, set(v) { if (volgId) volgVast = !!v; else tmVolgEigen = !!v; volgKnop(); }, enumerable: true});
 const chauffeursLijst = () => S.profielen.filter(u => u.chauffeur && !u.apparaat).sort((a, b) => (a.naam || '').localeCompare(b.naam || '', 'nl'));
 // de trekkertablet meldt wie er op de trekker zit (voor de route: wie reed er op dat moment). Elke 5 min opnieuw zolang hij ingelogd is.
 async function chauffeurMelden() {
@@ -12102,7 +12121,6 @@ function tmRender() {
       <button class="${n >= 3 ? 'aan' : ''}" onclick="${af ? 'tmAfGebiedKlaar()' : 'tmGebiedKlaar()'}">✔ Klaar</button></div>`; }
   else if (TM.scherm === 'kaart') body = tmPerceelInfoHtml() + (TM.lijst ? `<div class="tmLijst">${tmPerceelLijst().map(({p, km}) => `<button class="${p.id === TM.pid ? 'aan' : ''}" onclick="tmNaarPerceel('${p.id}')">${esc(p.naam)}<small>${km != null ? (km < 1 ? Math.round(km * 1000) + ' m' : getal(km, 1) + ' km') + ' hiervandaan' : ''}${p.bio ? ' · 🌿 bio' : ''}</small></button>`).join('') || '<p style="color:#fff">Geen percelen</p>'}</div>` : '') + `<div class="tmBalk">
       <button onclick="tmUitKaart()">◀ Terug</button>
-      <button class="${TM.volg ? 'aan' : ''}" onclick="TM.volg=!TM.volg;if(TM.volg){TM.lijst=false;TM.handmatig=false;const q=TM.pos&&perceelOpPunt(TM.pos);if(q){TM.pid=q.id;actief=q.id;render(true);}}tmRender();tmPlek()">🎯 ${TM.volg ? 'Volgt mij' : 'Volgen'}</button>
       <button class="${TM.lijst ? 'aan' : ''}" onclick="tmAlles()">🗺️ Alle percelen</button>
       <button onclick="alleLagen()">🗂️ Lagen</button>
       ${mag('markeringen_maken') ? '<button onclick="tmPrikStart(\'vlag\')">🚩 Vlag</button><button onclick="tmPrikStart(\'gebied\')">✏️ Gebied</button>' : ''}
@@ -12149,7 +12167,6 @@ function tmRender() {
       ${mag('taken_toevoegen') || mag('werk_registreren') ? `<button class="tmTegel" onclick="tmRegistreren()"><span>🧪</span>Spuiten / bemesten registreren</button>` : ''}
       <button class="tmTegel" onclick="tmVolledigeAppVraag()"><span>🖥️</span>Volledige app<small class="tmKlein2">${isApparaat() && TM.chauffeur ? 'met de pincode van ' + esc(TM.chauffeur.naam.split(' ')[0]) : 'zoals op de computer'}</small></button></div>`;
   if (focus && TM.scherm === 'kaart' && !TM.prik) body = `<div class="tmBalk"><span class="tmRooiLabel">🚜 Rooi-modus</span>
-      <button class="${TM.volg ? 'aan' : ''}" onclick="TM.volg=!TM.volg;tmRender();tmPlek()">🎯 ${TM.volg ? 'Volgt mij' : 'Volgen'}</button>
       <button onclick="alleLagen()">🗂️ Lagen</button>${TM.paneel ? '' : '<button onclick="tmPaneelOpen()">📋 Rijen</button>'}
       ${heeftWagens(mijnBezig()) ? `<button class="aan" onclick="tmWagenStart('${mijnBezig().id}')">🚛 Wagen weg</button>` : ''}</div>`;
   const sc = [el.querySelector('.tmBody')?.scrollTop || 0, el.querySelector('.tmPopupIn')?.scrollTop || 0, el.querySelector('.tmInfo')?.scrollTop || 0], zelfde = tmRender.vorige === TM.scherm;
@@ -12157,6 +12174,7 @@ function tmRender() {
   if (!zij) document.body.classList.remove('tmZijAan');
   el.innerHTML = kop + (zij ? '' : tmBezigBalk()) + zij + `<div class="tmBody">${body}</div>` + tmTaakPopupHtml() + tmRijKeuzeHtml() + tmWagenHtml(); tmRender.vorige = TM.scherm;
   if (TM.scherm === 'kaart') tmTaakTeken();
+  volgKnop();
   if (zelfde) { const zj = el.querySelector('.tmZij'); if (zj) zj.scrollTop = TM.zijScroll || 0; }
   el.querySelector('.tmZij')?.addEventListener('scroll', e => { TM.zijScroll = e.target.scrollTop; }, {passive: true});
   if (zelfde) { const b = el.querySelector('.tmBody'), pp = el.querySelector('.tmPopupIn'), inf = el.querySelector('.tmInfo'); if (b) b.scrollTop = sc[0]; if (pp) pp.scrollTop = sc[1]; if (inf) inf.scrollTop = sc[2]; }
@@ -12505,14 +12523,15 @@ async function tmVlag() {
 // kaart binnen de trekker-modus: groot en simpel, alleen het perceel waar je bent, met je eigen plek
 let tmLaag = null;
 function tmKaart() {
-  TM.scherm = 'kaart'; TM.volg = true; actief = TM.pid || null;
+  TM.scherm = 'kaart'; actief = TM.pid || null; tmVolgEigen = true;
+  { const tr = tmTrekker(); if (tr && volgId !== tr.id) volgStart(tr.id, true); else if (volgId) volgVast = true; }   // op de tablet volgt de kaart vanaf het begin de eigen trekker
   document.body.classList.add('tmKaart'); doos('tmRender'); tmRender(); doos('render'); render(true); doos('render klaar');
   setTimeout(() => { try { map.invalidateSize(); } catch {}
     const p = perceel(TM.pid);
     doos(`inzoomen (${TM.pos ? 'GPS' : 'perceel'}) · ${document.querySelectorAll('#map img').length} tegels, ${document.querySelectorAll('#map path').length} vormen`);
     if (TM.pos) map.setView([TM.pos.geometry.coordinates[1], TM.pos.geometry.coordinates[0]], 18);
     else if (p?.geo) map.fitBounds(L.geoJSON(p.geo).getBounds(), {padding: [30, 30]});
-    tmPlek(); doos('kaart staat'); setTimeout(() => doos(`na 3 s · ${document.querySelectorAll('#map img').length} tegels, ${document.querySelectorAll('#map path').length} vormen, ${document.querySelectorAll('#map .leaflet-marker-icon').length} iconen`), 3000); }, 150);
+    tmPlek(); volgKnop(); doos('kaart staat'); setTimeout(() => doos(`na 3 s · ${document.querySelectorAll('#map img').length} tegels, ${document.querySelectorAll('#map path').length} vormen, ${document.querySelectorAll('#map .leaflet-marker-icon').length} iconen`), 3000); }, 150);
 }
 function tmPlek() {
   if (!map || TM.scherm !== 'kaart') return;
@@ -12523,7 +12542,8 @@ function tmPlek() {
   else { tmLaag.clearLayers();
     tmPlek.c = L.circle([lat, lng], {radius: acc, color: '#1e88e5', weight: 1, fillOpacity: .12, interactive: false}).addTo(tmLaag);
     tmPlek.m = L.circleMarker([lat, lng], {radius: 11, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1, interactive: false}).addTo(tmLaag); }
-  if (TM.volg) map.panTo([lat, lng], Date.now() - (tmPlek.animT || 0) < 1000 ? {animate: false} : {animate: true});   // vloeiend bewegen: elke 0,1 s een stukje
+  volgKnop();
+  if (TM.volg && !(volgId && TA[volgId]?.pos)) map.panTo([lat, lng], Date.now() - (tmPlek.animT || 0) < 1000 ? {animate: false} : {animate: true});   // vloeiend bewegen: elke 0,1 s een stukje
 }
 // vlag op een aangetikte plek, of een gebied tekenen door de hoeken aan te tikken
 let tmTekenLaag = null;
@@ -13265,7 +13285,7 @@ function tmNaarPerceel(id) {
   setTimeout(() => { try { map.fitBounds(L.geoJSON(p.geo).getBounds(), {padding: [40, 40], maxZoom: 19}); } catch {} tmPlek(); }, 80);
 }
 function tmAlles() { TM.lijst = !TM.lijst; TM.volg = false; tmRender(); if (!TM.lijst) return; try { map.fitBounds(L.geoJSON(S.percelen.filter(p => p.geo).map(p => p.geo)).getBounds(), {padding: [30, 30]}); } catch {} }
-function tmUitKaart(naar = 'start') { TM.lijst = false; TM.info = null; document.body.classList.remove('tmZijAan'); tmTaakLaag?.clearLayers(); tmTaakTeken.sleutel = ''; TM.prik = null; TM.prikPunten = []; map?.getContainer().classList.remove('prikken'); tmTekenLaag?.clearLayers(); TM.scherm = naar; document.body.classList.remove('tmKaart'); tmLaag?.clearLayers(); tmRender(); render(true); }
+function tmUitKaart(naar = 'start') { TM.lijst = false; TM.info = null; document.body.classList.remove('tmZijAan'); tmTaakLaag?.clearLayers(); tmTaakTeken.sleutel = ''; TM.prik = null; TM.prikPunten = []; map?.getContainer().classList.remove('prikken'); tmTekenLaag?.clearLayers(); TM.scherm = naar; document.body.classList.remove('tmKaart'); tmLaag?.clearLayers(); if (volgId) volgVast = true; volgKnop(); tmRender(); render(true); }
 
 /* ============ SPOREN OPSCHUIVEN EN LOSSE SPOREN WEGHALEN ============
    Elk spoor heeft een vaste plek in het raster (k). Bij opschuiven of weghalen verandert de nummering,
