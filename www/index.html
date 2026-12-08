@@ -440,7 +440,15 @@ section[data-vbcel].over{outline:3px dashed #2e7d32}
 
 #modal{position:fixed;inset:0;background:rgba(10,20,10,.45);z-index:5300;display:none;align-items:center;justify-content:center;padding:20px}
 #modal.open{display:flex}
-.dialoog{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px}
+.dialoog{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px;max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+@media (max-height:600px){#modal{padding:10px}}
+/* kaartweergave: kop met ✕ en de Klaar-knop blijven altijd zichtbaar, ook met de tablet plat (liggend) */
+.dialoog.lagenDlg{max-width:560px;padding-top:0;padding-bottom:0}
+.lagenDlg .lagenKop{position:sticky;top:0;z-index:2;background:#fff;display:flex;align-items:center;gap:8px;padding:14px 0 8px;margin-bottom:4px;border-bottom:1px solid var(--rand)}
+.lagenDlg .lagenKop h3{flex:1;margin:0}
+.lagenDlg .lagenKop button{border:0;background:#eee;border-radius:12px;width:48px;height:48px;font-size:24px;font-weight:700;cursor:pointer;flex:none}
+.lagenDlg .lagenVoet{position:sticky;bottom:0;z-index:2;background:#fff;padding:10px 0 14px;border-top:1px solid var(--rand);margin-top:8px}
+@media (min-width:700px) and (max-height:700px){.lagenDlg .lagenVinkjes{columns:2;column-gap:20px}.lagenDlg .lagenVinkjes>*{break-inside:avoid}}
 .dialoog.trGeg{max-width:640px;max-height:90vh;overflow:auto}
 .trGroep{font-weight:800;font-size:13px;color:#2e7d32;text-transform:uppercase;letter-spacing:.04em;margin:12px 0 2px}.tovGroep{font-weight:800;font-size:15px;color:#2e7d32;margin:16px 0 8px}
 .teamDicht{padding-top:10px;padding-bottom:10px}.teamDicht:hover{background:#f6f8f4}.teamPijl{color:#78909c;font-size:13px;margin-left:auto;padding:0 6px}
@@ -3688,10 +3696,10 @@ function zetLaag(id, wat) {
 function alleLagen() {
   const aan = (k, std = true) => (weergave[k] ?? std) !== false;
   const rij = (id, label, check) => `<label class="vinkje"><input type="checkbox" id="${id}" ${check ? 'checked' : ''}> ${label}</label>`;
-  $('#modal').innerHTML = `<div class="dialoog"><h3>🗂️ Kaartweergave · alle velden</h3>
+  $('#modal').innerHTML = `<div class="dialoog lagenDlg"><div class="lagenKop"><h3>🗂️ Kaartweergave · alle velden</h3><button type="button" id="kwDicht" title="Sluiten">✕</button></div>
     <div style="font-weight:700;font-size:13px;margin:4px 0 6px">🔠 Grootte van letters, iconen en trekkers</div>
     <div class="grootteRij"><small>A</small><input type="range" id="kwGrootte" min="50" max="250" step="5" value="${Math.round(kaartGrootte() * 100)}"><span style="font-size:20px">A</span><b id="kwGrootteW">${Math.round(kaartGrootte() * 100)}%</b></div>
-    ${rij('kw_sporen', '🟩 Sporen', overal('sporen'))}
+    <div class="lagenVinkjes">${rij('kw_sporen', '🟩 Sporen', overal('sporen'))}
     ${rij('kw_spuit', '🚜 Spuitsporen', overal('spuit'))}
     ${rij('kw_grond', '🟫 Grond (gebieden, kopeindes, lijnen)', overal('grond'))}
     ${rij('kw_vlag', '🚩 Vlaggen', overal('vlag'))}
@@ -3701,7 +3709,7 @@ function alleLagen() {
     ${rij('kwNamen', '🏷️ Namen van velden', aan('_namen'))}
     ${rij('kwGewas', '🍓 Gewas-icoontjes onder de naam', aan('_gewasIcoon'))}
     ${rij('kwOmtrek', '⬜ Omtrekken van velden', aan('_omtrek'))}
-    ${rij('kwTrekkers', '🚜 Tractoren', aan('_tractoren'))}
+    ${rij('kwTrekkers', '🚜 Tractoren', aan('_tractoren'))}</div>
     <div class="aiVelden" style="margin:0 0 6px 28px"><span>Grootte trekkers</span><input type="range" id="kwTrGrootte" min="0.5" max="3" step="0.25" value="${trekkerGrootte()}" style="flex:1"><b id="kwTrG">${Math.round(trekkerGrootte() * 100)}%</b></div>
     ${typeof TM !== 'undefined' && TM.aan ? rij('kwZiektes', '🐛 Ziektes en plagen', aan('_ziektes')) + rij('kwTmVol', '🗺️ Alle velden met alle info (uit = alleen het veld waar je nu bent, de rest alleen de omtrek; lichter voor de tablet)', aan('_tmVol', false)) : ''}
     <div style="font-weight:700;font-size:13px;margin:10px 0 6px">🛰️ Luchtfoto</div>
@@ -3712,8 +3720,8 @@ function alleLagen() {
     ${ziet('voertuigen_zien') ? rij('kwVoertuigen', '🚐 Bussen en auto\'s (FleetGO)', aan('_voertuigen')) : ''}
     <div class="rij" style="margin-top:12px"><button class="knop licht" id="kwAlles">Alles aan</button><button class="knop licht" id="kwNiets">Alles uit</button></div>
     <p class="hint">Per veld kun je lagen ook apart aan- en uitzetten bij het veld zelf.</p>
-    <button class="knop" id="mJa">Klaar</button></div>`;
-  const m = $('#modal'); m.classList.add('open');
+    <div class="lagenVoet"><button class="knop" id="mJa" style="width:100%">Klaar</button></div></div>`;
+  const m = $('#modal'); m.classList.add('open'); m.scrollTop = 0; m.querySelector('.dialoog').scrollTop = alleLagen.scroll || 0;
   const toepassen = () => {
     weergave._g = Object.fromEntries(LAAG.map(k => [k, $('#kw_' + k).checked]));
     weergave._namen = $('#kwNamen').checked; weergave._gewasIcoon = $('#kwGewas').checked; weergave._omtrek = $('#kwOmtrek').checked; weergave._alleTaken = $('#kwAlleTaken').checked; weergave._tractoren = $('#kwTrekkers').checked; if ($('#kwZiektes')) { weergave._ziektes = $('#kwZiektes').checked; weergave._tmVol = $('#kwTmVol').checked; try { tekenWaarnemingen(); } catch {} } if ($('#kwVoertuigen')) weergave._voertuigen = $('#kwVoertuigen').checked;
@@ -3726,7 +3734,10 @@ function alleLagen() {
   gr.onchange = () => { weergave._grootte = gr.value / 100; bewaarWeergave(); };
   const alles = v => { m.querySelectorAll('input[type=checkbox]').forEach(i => i.checked = v); toepassen(); };   // grootte blijft staan
   $('#kwAlles').onclick = () => alles(true); $('#kwNiets').onclick = () => alles(false);
-  $('#mJa').onclick = () => m.classList.remove('open');
+  const dicht = () => { m.classList.remove('open'); m.onclick = null; };
+  $('#mJa').onclick = dicht; $('#kwDicht').onclick = dicht;
+  m.querySelector('.dialoog').onscroll = e => { alleLagen.scroll = e.target.scrollTop; };   // na een knop (luchtfoto, ondergrond) niet terug naar boven springen
+  m.onclick = e => { if (e.target === m) dicht(); };   // naast het venster tikken = sluiten
 }
 
 /* ============ spuitsporen ============ */
@@ -5238,7 +5249,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v234';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v235';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
