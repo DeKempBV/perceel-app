@@ -5249,7 +5249,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v235';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v238';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7534,6 +7534,27 @@ async function schermAan() {
   try { if ('wakeLock' in navigator && !document.hidden) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
 }
 document.addEventListener('visibilitychange', () => { if (rijdt && !document.hidden) schermAan(); });
+// Scherm aanhouden zolang je kijkt: op de trekker-tablets zolang het kastje van die trekker aan staat, en op elk toestel als je een trekker volgt of zelf rijdt.
+// Android laat zo'n 'scherm aan'-slot los zodra het scherm even dimt, je de app wisselt of een melding opent, en dan ging
+// hij na de time-out (± 30 min) toch uit. Daarom: steeds opnieuw aanvragen (bij terugkomen, bij aanraken en elke 20 s).
+// In de APK gebruiken we ook de KeepAwake-plugin als die erin zit (die houdt het scherm vanuit Android zelf aan).
+async function schermWakker() {
+  // trekker-tablet met een kastje: staat dat kastje uit (3 min niets van gehoord, trekker uit), dan mag de tablet weer slapen
+  const tablet = isApparaat() || (typeof TM !== 'undefined' && TM.aan), tr = tablet ? tmTrekker() : null;
+  const kastjeUit = !!tr?.kastje_gezien && Date.now() - new Date(tr.kastje_gezien).getTime() > 180e3;
+  const nodig = !kastjeUit && (tablet || !!rijdt || !!volgId);
+  const ka = window.Capacitor?.Plugins?.KeepAwake;
+  if (ka && schermWakker.native !== nodig) { schermWakker.native = nodig; try { await (nodig ? ka.keepAwake() : ka.allowSleep()); } catch {} }
+  const s = schermWakker.slot;
+  if (!nodig) { if (s && !s.released) { schermWakker.slot = null; try { await s.release(); } catch {} } return; }
+  if (document.hidden || !('wakeLock' in navigator) || (s && !s.released) || schermWakker.bezig) return;
+  schermWakker.bezig = true;
+  try { const n = await navigator.wakeLock.request('screen'); schermWakker.slot = n; n.addEventListener('release', () => setTimeout(schermWakker, 1500)); } catch {}
+  schermWakker.bezig = false;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) schermWakker(); });
+addEventListener('pointerdown', () => { if (!schermWakker.slot || schermWakker.slot.released) schermWakker(); }, {passive: true});
+setInterval(schermWakker, 20000); setTimeout(schermWakker, 3000);
 function toonRijBalk() {
   let b = document.getElementById('rijBalk');
   if (!rijdt) { if (isApparaat() && nepTrekker()) toonNepBalk(nepTrekker()); else b?.remove(); return; }
@@ -7574,6 +7595,87 @@ async function tractorSleutel(id) {
   await vraag('Geheime sleutel (voor een GPS-kastje of Traccar, later)', {waarde: data.sleutel, knop: 'Sluiten',
     uitleg: 'Hiermee kan een apparaat zonder inloggen de positie van deze tractor doorgeven. Deel hem met niemand.'});
 }
+// ---- trekkerkastjes op afstand bijwerken ----
+// firmware.bin gaat in stukjes van 16 kB naar Supabase; de kastjes halen hem zelf op als ze stilstaan (elke 30 min kijken ze).
+// Per trekker kun je een andere versie kiezen: zo test je eerst op één trekker voordat je hem voor alle kastjes actief maakt.
+const FW = {lijst: [], bezig: ''}, FW_STUK = 16384, FW_MAX = 0x1C0000;
+async function fwBeheer() {
+  const {data, error} = await sb.rpc('fw_lijst');
+  if (error) { toast(foutTekst(error) + (/fw_lijst|function/i.test(error.message || '') ? ' · draai eerst kastje_firmware.sql in Supabase' : ''), 1); return; }
+  FW.lijst = data || []; fwTeken();
+}
+function fwTeken() {
+  const L = FW.lijst, act = L.find(f => f.actief), goed = L.filter(f => f.compleet), m = $('#modal');
+  const kastjes = S.tractoren.filter(t => t.kastje_gezien || t.kastje_info).sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+  const kb = n => Math.round(n / 1024) + ' kB';
+  m.innerHTML = `<div class="dialoog breed"><h3>⬆️ Firmware trekkerkastjes</h3>
+    <p>Bouw in PlatformIO met het vinkje (<b>Build</b>) en kies het bestand <code>.pio/build/trekkerkastje/firmware.bin</code>. De kastjes kijken elke 30 minuten (als de trekker stilstaat) of er een nieuwe versie voor ze klaarstaat, halen die via 4G op (± 2-5 min) en starten opnieuw op. Werkt de nieuwe niet, dan zetten ze zelf de oude terug.</p>
+    ${FW.bezig ? `<p style="background:#fff8e1;padding:8px 10px;border-radius:8px;color:#5d4037"><b>${esc(FW.bezig)}</b></p>` : ''}
+    <h4 style="margin:12px 0 6px">Nieuwe versie</h4>
+    <input type="file" id="fwBestand" accept=".bin,application/octet-stream" class="veld" ${FW.bezig ? 'disabled' : ''}>
+    <div class="rij" style="gap:8px"><input id="fwVersie" class="veld" placeholder="Versie (wordt uit het bestand gelezen)" style="flex:1"><input id="fwNotitie" class="veld" placeholder="Wat is er anders (mag leeg)" style="flex:2"></div>
+    <button class="knop" id="fwUpload" ${FW.bezig ? 'disabled' : ''}>⬆️ Uploaden</button>
+    <h4 style="margin:14px 0 6px">Versies</h4>
+    ${L.length ? L.map(f => `<div class="soort"><div class="t"><b>${esc(f.versie)}</b> ${f.actief ? '<span class="badge">✅ voor alle kastjes</span>' : ''}${f.compleet ? '' : ' <span class="badge" style="background:#ffcdd2">onvolledig</span>'}<br>
+        <small>${kb(f.grootte)} · ${datumLang(f.created_at)}${f.door ? ' · ' + esc(f.door) : ''}${f.notitie ? ' · ' + esc(f.notitie) : ''}</small></div>
+        ${f.compleet && !f.actief ? `<button class="knop klein" onclick="fwActief('${esc(f.versie)}')">Voor alle kastjes</button>` : ''}
+        ${f.actief ? `<button class="knop klein licht" onclick="fwActief(null)">⏸ Pauzeren</button>` : `<button class="weg" title="Verwijderen" onclick="fwWeg('${esc(f.versie)}')">×</button>`}</div>`).join('')
+      : '<p class="hint">Nog geen firmware geüpload.</p>'}
+    ${L.length && !act ? '<p class="hint">Geen versie staat aan voor alle kastjes: ze blijven zoals ze zijn (behalve trekkers waarvoor je hieronder een versie kiest).</p>' : ''}
+    <h4 style="margin:14px 0 6px">Kastjes</h4>
+    ${kastjes.map(t => { const ki = t.kastje_info || {}, doel = t.fw_doel || act?.versie || null, klaar = doel && ki.fw === doel;
+      return `<div class="soort"><div class="t"><b>${esc(t.naam)}</b><br><small>nu ${esc(ki.fw || '?')}${doel ? (klaar ? ' · ✅ bijgewerkt' : ` · ⏳ wordt ${esc(doel)}`) : ''}${ki.upd ? ' · ' + esc(ki.upd) : ''} · ${geleden(t.kastje_gezien)}</small></div>
+        <select class="veld" style="width:auto;margin:0" onchange="fwTrekker('${t.id}',this.value)"><option value="">Volgt alle kastjes${act ? ' (' + esc(act.versie) + ')' : ''}</option>${goed.map(f => `<option value="${esc(f.versie)}" ${t.fw_doel === f.versie ? 'selected' : ''}>Alleen deze: ${esc(f.versie)}</option>`).join('')}</select></div>`; }).join('') || '<p class="hint">Nog geen trekkers met een kastje.</p>'}
+    <p class="hint">Tip: kies eerst bij één trekker "Alleen deze" om de nieuwe versie te testen. Werkt hij, zet hem dan "Voor alle kastjes". Op de instelpagina van een kastje (192.168.4.1) kun je ook meteen laten kijken.</p>
+    <button class="knop licht" id="mJa" style="width:100%;margin-top:8px">Sluiten</button></div>`;
+  m.classList.add('open');
+  $('#mJa').onclick = () => { if (FW.bezig) { toast('Even wachten tot het uploaden klaar is', 1); return; } m.classList.remove('open'); };
+  const bestand = $('#fwBestand');
+  bestand.onchange = async () => { const b = bestand.files[0]; if (!b) return;
+    const u = new Uint8Array(await b.arrayBuffer()), tekst = new TextDecoder('latin1').decode(u), v = (tekst.match(/Trekkerkastje\/([0-9A-Za-z._-]{1,20})\r\n/) || [])[1];
+    if (v && !$('#fwVersie').value) $('#fwVersie').value = v; };
+  $('#fwUpload').onclick = fwUploaden;
+}
+async function fwUploaden() {
+  const b = $('#fwBestand').files[0], versie = $('#fwVersie').value.trim(), notitie = $('#fwNotitie').value.trim();
+  if (!b) { toast('Kies eerst firmware.bin', 1); return; }
+  const u = new Uint8Array(await b.arrayBuffer());
+  if (u[0] !== 0xE9 || u.length < 100000) { toast('Dit is geen firmware van het kastje (kies firmware.bin uit .pio/build/trekkerkastje)', 1); return; }
+  if (u.length > FW_MAX) { toast(`Te groot (${Math.round(u.length / 1024)} kB, er past ${Math.round(FW_MAX / 1024)} kB in een programmavak)`, 1); return; }
+  if (!/^[0-9A-Za-z._-]{1,20}$/.test(versie)) { toast('Vul een versienummer in (bijv. 2.3.1)', 1); return; }
+  if (S.tractoren.some(t => t.kastje_info?.fw === versie) && !await bevestigJa('Deze versie draait al', `Er draait al een kastje met ${esc(versie)}. Kastjes halen alleen een versie op die anders heet dan wat ze nu hebben. Toch uploaden?`)) return;
+  const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', u))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const stukken = Math.ceil(u.length / FW_STUK);
+  const b64 = a => { let t = ''; for (let i = 0; i < a.length; i += 8192) t += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(t); };
+  const fout = e => { FW.bezig = ''; toast(foutTekst(e), 1); fwBeheer(); };
+  FW.bezig = `Uploaden van ${versie}: voorbereiden…`; fwTeken();
+  let r = await sb.rpc('fw_nieuw', {p_versie: versie, p_grootte: u.length, p_sha256: sha, p_stukken: stukken, p_notitie: notitie || null}); if (r.error) return fout(r.error);
+  let klaar = 0, mis = null; const rij = [...Array(stukken).keys()];
+  const werker = async () => { while (rij.length && !mis) { const nr = rij.shift();
+    for (let p = 0; p < 3; p++) { const x = await sb.rpc('fw_stuk', {p_versie: versie, p_nr: nr, p_data: b64(u.subarray(nr * FW_STUK, (nr + 1) * FW_STUK))}); if (!x.error) { klaar++; break; } if (p === 2) mis = x.error; }
+    FW.bezig = `Uploaden van ${versie}: ${Math.round(klaar * 100 / stukken)}%`; const el = $('#modal .dialoog p b'); if (el) el.textContent = FW.bezig; } };
+  await Promise.all([werker(), werker(), werker(), werker()]);
+  if (mis) return fout(mis);
+  FW.bezig = `Uploaden van ${versie}: controleren…`; fwTeken();
+  r = await sb.rpc('fw_klaar', {p_versie: versie}); if (r.error) return fout(r.error);
+  FW.bezig = ''; toast(`✅ ${versie} staat klaar. Kies hem bij één trekker om te testen, of zet hem voor alle kastjes.`);
+  await fwBeheer();
+}
+async function fwActief(v) {
+  if (v && !await bevestigJa('Voor alle kastjes?', `Alle trekkerkastjes (behalve die waarvoor je een eigen versie hebt gekozen) halen <b>${esc(v)}</b> op zodra ze stilstaan.`, 'Ja, bijwerken')) return;
+  const {error} = await sb.rpc('fw_activeer', {p_versie: v}); if (error) { toast(foutTekst(error), 1); return; }
+  toast(v ? `${v} gaat naar alle kastjes` : 'Gepauzeerd: de kastjes blijven zoals ze zijn'); fwBeheer();
+}
+async function fwTrekker(id, v) {
+  const {error} = await sb.rpc('fw_trekker', {p_tractor: id, p_versie: v || null}); if (error) { toast(foutTekst(error), 1); return fwBeheer(); }
+  const t = S.tractoren.find(x => x.id === id); if (t) t.fw_doel = v || null;
+  toast(v ? `${t?.naam || 'Deze trekker'} haalt ${v} op zodra hij stilstaat` : `${t?.naam || 'Deze trekker'} volgt weer alle kastjes`); fwTeken();
+}
+async function fwWeg(v) {
+  if (!await bevestig(`Firmware ${v} verwijderen?`, 'Kastjes die hem al hebben houden hem gewoon.')) return;
+  const {error} = await sb.rpc('fw_verwijder', {p_versie: v}); if (error) { toast(foutTekst(error), 1); return; }
+  S.tractoren.forEach(t => { if (t.fw_doel === v) t.fw_doel = null; }); fwBeheer();
+}
 function htmlTractoren() {
   const beh = mag('tractoren_beheren');
   if (!trekkersOvergezet && (S.machines || []).some(m => /trekker|tractor|zelfrijdend/i.test(m.soort || '') && !m.tractor_id)) setTimeout(trekkersOverzetten, 0);
@@ -7599,7 +7701,7 @@ function htmlTractoren() {
         <button class="icoon" title="Geheime sleutel (voor later)" onclick="tractorSleutel('${t.id}')">🔐</button>
         <button class="weg" title="Verwijderen" onclick="tractorWeg('${t.id}')">×</button>` : ''}
     </div>`).join('') || '<p class="hint">Nog geen tractoren.</p>'}
-    ${beh ? `<div class="rij" style="margin-top:8px;flex-wrap:wrap"><button class="knop licht" onclick="trekkersOpKaart()">📍 Alle trekkers op de kaart</button><button class="knop licht ${trSlepen ? 'aan' : ''}" onclick="zetTrSlepen(${!trSlepen})">${trSlepen ? '✋ Klaar met slepen' : '✋ Trekkers verslepen'}</button></div>` : ''}
+    ${beh ? `<div class="rij" style="margin-top:8px;flex-wrap:wrap"><button class="knop licht" onclick="trekkersOpKaart()">📍 Alle trekkers op de kaart</button><button class="knop licht ${trSlepen ? 'aan' : ''}" onclick="zetTrSlepen(${!trSlepen})">${trSlepen ? '✋ Klaar met slepen' : '✋ Trekkers verslepen'}</button>${isBeheerder() ? '<button class="knop licht" onclick="fwBeheer()">⬆️ Firmware kastjes</button>' : ''}</div>` : ''}
     ${beh ? (mag('machines_beheren') ? `<button class="knop" style="margin-top:8px" onclick="trekkerFormulier()">＋ Trekker toevoegen</button>` : `<label>Nieuwe tractor</label><div class="rij"><input id="trNaam" class="veld" placeholder="bijv. Fendt 724" onkeydown="if(event.key==='Enter')tractorErbij()">
       <button class="knop klein" onclick="tractorErbij()">Toevoegen</button></div>`) : ''}
     <p class="hint">🎯 volgen op de kaart (met de route van vandaag) · 🕘 route terugkijken · 📊 live gegevens${beh ? ' · ✋ verslepen (niet bij een echte live locatie) · 🔐 sleutel voor het trekkerkastje' : ''}</p>
