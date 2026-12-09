@@ -1892,7 +1892,7 @@ window.addEventListener('online', () => { if (me) { liveAan(); setTimeout(voorra
 let liveVerstopt = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) liveVerstopt = Date.now(); else if (liveVerstopt && Date.now() - liveVerstopt > 30000) { liveVerstopt = 0; voorraadVerversen(); } });
 // veel live-meldingen vlak na elkaar (een scan maakt er meerdere): één keer tekenen
-const LIVE_SAMEN = new Set(['partij_mutaties', 'etiketten', 'scan_log', 'res_invoer', 'kiep_planning', 'voorraad_reserveringen', 'voorraad_bestemmingen']);
+const LIVE_SAMEN = new Set(['haspels', 'haspel_posities', 'partij_mutaties', 'etiketten', 'scan_log', 'res_invoer', 'kiep_planning', 'voorraad_reserveringen', 'voorraad_bestemmingen']);
 function renderStraks() { clearTimeout(renderStraks.t); renderStraks.t = setTimeout(() => render(), 150); }
 function verwerkLive(pl) {
   // terugkoppeling van onze eigen (snelle) wijzigingen aan een perceel: die hebben we al, en een oudere tussenstand zou het terugzetten
@@ -1936,6 +1936,7 @@ function verwerkLive(pl) {
     if (pl.table === 'percelen') S.percelen.sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
     if (pl.table === 'tractoren') { tractorBewogen(pl.new); if (tab !== 'tractoren') { tekenTractoren(); return; } }
   }
+  if (/^beregening_|^haspels$/.test(pl.table) && TM.aan && TM.scherm === 'beregening') setTimeout(tmRender, 50);
   if (LIVE_SAMEN.has(pl.table)) { renderStraks(); return; }
   render();
 }
@@ -3711,7 +3712,8 @@ function alleLagen() {
     ${rij('kwNamen', '🏷️ Namen van velden', aan('_namen'))}
     ${rij('kwGewas', '🍓 Gewas-icoontjes onder de naam', aan('_gewasIcoon'))}
     ${rij('kwOmtrek', '⬜ Omtrekken van velden', aan('_omtrek'))}
-    ${rij('kwTrekkers', '🚜 Tractoren', aan('_tractoren'))}</div>
+    ${rij('kwTrekkers', '🚜 Tractoren', aan('_tractoren'))}
+    ${rij('kwBeregening', '💧 Beregening (pompen, leidingen, haspels)', weergave._beregening === true)}</div>
     <div class="aiVelden" style="margin:0 0 6px 28px"><span>Grootte trekkers</span><input type="range" id="kwTrGrootte" min="0.5" max="3" step="0.25" value="${trekkerGrootte()}" style="flex:1"><b id="kwTrG">${Math.round(trekkerGrootte() * 100)}%</b></div>
     ${typeof TM !== 'undefined' && TM.aan ? rij('kwZiektes', '🐛 Ziektes en plagen', aan('_ziektes')) + rij('kwTmVol', '🗺️ Alle velden met alle info (uit = alleen het veld waar je nu bent, de rest alleen de omtrek; lichter voor de tablet)', aan('_tmVol', false)) : ''}
     <div style="font-weight:700;font-size:13px;margin:10px 0 6px">🛰️ Luchtfoto</div>
@@ -3726,7 +3728,7 @@ function alleLagen() {
   const m = $('#modal'); m.classList.add('open'); m.scrollTop = 0; m.querySelector('.dialoog').scrollTop = alleLagen.scroll || 0;
   const toepassen = () => {
     weergave._g = Object.fromEntries(LAAG.map(k => [k, $('#kw_' + k).checked]));
-    weergave._namen = $('#kwNamen').checked; weergave._gewasIcoon = $('#kwGewas').checked; weergave._omtrek = $('#kwOmtrek').checked; weergave._alleTaken = $('#kwAlleTaken').checked; weergave._tractoren = $('#kwTrekkers').checked; if ($('#kwZiektes')) { weergave._ziektes = $('#kwZiektes').checked; weergave._tmVol = $('#kwTmVol').checked; try { tekenWaarnemingen(); } catch {} } if ($('#kwVoertuigen')) weergave._voertuigen = $('#kwVoertuigen').checked;
+    weergave._namen = $('#kwNamen').checked; weergave._gewasIcoon = $('#kwGewas').checked; weergave._omtrek = $('#kwOmtrek').checked; weergave._alleTaken = $('#kwAlleTaken').checked; weergave._tractoren = $('#kwTrekkers').checked; weergave._beregening = $('#kwBeregening').checked; if ($('#kwZiektes')) { weergave._ziektes = $('#kwZiektes').checked; weergave._tmVol = $('#kwTmVol').checked; try { tekenWaarnemingen(); } catch {} } if ($('#kwVoertuigen')) weergave._voertuigen = $('#kwVoertuigen').checked;
     bewaarWeergave(); render(true);
   };
   m.querySelectorAll('input[type=checkbox]').forEach(i => i.onchange = toepassen);
@@ -5094,6 +5096,7 @@ function renderKaart() {
   if (ft && !ft.klaar && perceel(ft.perceel_id) && zichtbaar(ft.perceel_id).taken) taakGebied(ft).forEach(g => L.geoJSON(g, {interactive: false,
     style: {color: '#ff00d4', weight: 3, dashArray: '8,5', fillColor: '#ff00d4', fillOpacity: .18}}).addTo(focusLaag));
   tekenTractoren(); tekenVoertuigen(); tekenWaarnemingen();
+  try { tekenBeregening(laag); } catch (e) { console.warn('beregening kaart', e); }
   [focusLaag, tractorLaag, locatieLaag, pijlLaag].forEach(g => g.eachLayer(geenSnap));
   zetKaartSchaal();
 }
@@ -5251,7 +5254,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v239';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v240';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7747,7 +7750,7 @@ function sectieTabsBasis(s) {
   const resBek = ziet('resultaten_bekijken') || mag('resultaten_beheren'), resIn = mag('resultaten_invoeren') || mag('resultaten_beheren') || resBek;
   return ({
     vandaag: [['vandaag', '☀️', 'Vandaag'], ...(ziet('historie_bekijken') ? [['gebeurtenissen', '🔔', 'Gebeurtenissen']] : []), ...(ziet('historie_bekijken') || isBeheerder() ? [['wijzigingen', '↶', 'Wijzigingen']] : [])],
-    velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(ziet('weer_bekijken') ? [['water', '💧', 'Water']] : [])],
+    velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(ziet('weer_bekijken') ? [['water', '💧', 'Beregening']] : [])],
     werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning'], ['plantzaai', '🌱', 'Planten en zaaien']],
     rooien: [['rooiplanning', '🚜', 'Rooiplanning'], ...(resBek || mag('taken_beheren') ? [['rooihist', '📈', 'Rooigeschiedenis']] : [])],
     gewas: [['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten']],
@@ -11227,7 +11230,7 @@ const TAB_INFO = {
   percelen: ['🗺️', 'Kaart', 'Alle percelen, sporen en wat er staat'], watstaatwaar: ['🌱', 'Wat staat waar', 'Waar we echt planten hebben staan'], partijen: ['🏷️', 'Partijen', 'NAK-nummers en batches per perceel'],
   prognose: ['📈', 'Prognose', 'Hoeveel planten per partij'], plantplan: ['🧮', 'Plantplan', 'Voorstel hoe te planten'],
   vruchtwisseling: ['🔄', 'Vruchtwisseling', 'Wat stond waar, over de jaren'], waarnemingen: ['🐛', 'Ziektes en plagen', 'Waarnemingen per spoor'],
-  monsters: ['🧪', 'Monsters', 'Grondmonsters en keuringen'], trekkeruren: ['📊', 'Uren en diesel', 'Werken, rijden, stationair en diesel per trekker'], busuren: ['📊', 'Uren en km', 'Rijden en stationair per bus'], water: ['💧', 'Water', 'Neerslagtekort per perceel en beregening'], taken: ['📋', 'Dagtaken', 'Alle taken en wie wat doet'], rooihist: ['📈', 'Rooigeschiedenis', 'Meters, bakken en tijd per wagen, per dag en per veld'],
+  monsters: ['🧪', 'Monsters', 'Grondmonsters en keuringen'], trekkeruren: ['📊', 'Uren en diesel', 'Werken, rijden, stationair en diesel per trekker'], busuren: ['📊', 'Uren en km', 'Rijden en stationair per bus'], water: ['💧', 'Beregening', 'Planning, haspels, droogte per perceel en registratie'], taken: ['📋', 'Dagtaken', 'Alle taken en wie wat doet'], rooihist: ['📈', 'Rooigeschiedenis', 'Meters, bakken en tijd per wagen, per dag en per veld'],
   weekplanning: ['👥', 'Weekoverzicht', 'Wie doet wat deze week'], rooiplanning: ['🚜', 'Rooiplanning', 'Welke dag, wat, hoeveel en wie'], plantzaai: ['🌱', 'Planten en zaaien', 'Wat waar de grond in gaat (batch komt later)'], teeltplan: ['📊', 'Teeltplanning', 'Van verwachte verkoop naar hectares, moederplanten en PBM'],
   spuiten: ['🧪', 'Spuiten', 'Planning en spuitregister'], bemesten: ['🌱', 'Bemesten', 'Planning en bemestingsregister'],
   tractoren: ['🚜', 'Trekkers', 'Waar de trekkers nu zijn'], logboek: ['📒', 'Logboek', 'Alles wat er onder dit kopje gebeurd is, met ongedaan maken'],
@@ -12286,6 +12289,7 @@ function tmRender() {
     <div class="tmTegels tmMachines"><button class="tmTegel ${!keuze.length ? 'aan' : ''}" onclick="TM.keuze=[];tmRender()"><span>🚫</span>Niets</button>
     ${ms.map(x => { const k = vk(x.naam); return `<button class="tmTegel ${k ? 'aan' : ''}" onclick="tmKeuzeWissel(${esc(JSON.stringify(x.naam))})">${(x.fotos || []).length ? `<img data-foto="${esc(x.fotos[0])}" alt="">` : '<span>⚙️</span>'}${esc(x.naam)}${k ? `<small class="tmKlein2">${k.plek === 'voor' ? '▲ voor' : '▼ achter'}</small>` : ''}</button>`; }).join('')}</div>
     ${!ms.length ? '<p class="tmLeeg">Nog geen werktuigen. Die voeg je toe bij Gegevens aanpassen → Bedrijf → Machines.</p>' : ''}`; }
+  else if (TM.scherm === 'beregening') body = tmBeregeningHtml();
   else if (TM.scherm === 'perceel') body = `<button class="tmTerug" onclick="TM.scherm='start';tmRender()">◀ Terug</button>
     <button class="tmRij" onclick="TM.handmatig=false;TM.pid=TM.pos?perceelOpPunt(TM.pos)?.id||null:null;TM.scherm='start';tmRender()">📡 Automatisch (GPS)</button>
     ${S.percelen.filter(x => x.type !== 'pand' && !x.uitgeschakeld).sort((a, b) => a.naam.localeCompare(b.naam, 'nl')).map(x => `<button class="tmRij ${x.id === TM.pid ? 'aan' : ''}" onclick="TM.handmatig=true;TM.pid='${x.id}';TM.scherm='start';tmRender()">${esc(x.naam)}</button>`).join('')}`;
@@ -12293,6 +12297,7 @@ function tmRender() {
       <button class="tmTegel" onclick="tmKaart()"><span>🗺️</span>Percelen<small class="tmKlein2">kaart · vlaggen · gebieden · info en weer</small></button>
       <button class="tmTegel" onclick="TM.scherm='taken';tmRender()"><span>📋</span>Taken<b>${tmTakenVan('mijn').length}</b><small class="tmKlein2">mijn taken en alle taken</small></button>
       ${tmRooierAan() ? `<button class="tmTegel" style="background:#8d6e63" onclick="tmPaneelOpen()"><span>🚜</span>Rooien<small class="tmKlein2">rooiplanning · rijen · wagen weg</small></button>` : ''}
+      ${berNuLijst().length ? `<button class="tmTegel" style="background:#1565c0" onclick="TM.scherm='beregening';tmRender()"><span>💧</span>Beregening<b>${berNuLijst().length}</b><small class="tmKlein2">${berNuLijst().some(b => b.status === 'bezig') ? 'loopt nu · klaar melden' : 'haspel neerzetten · start'}</small></button>` : ''}
       <button class="tmTegel" onclick="tmMachineOpen()"><span>⚙️</span>Machine<small class="tmKlein2">${esc(aangekoppeldTekst(tmTrekker() || {werktuig: TM.werktuig, werktuig_voor: TM.werktuigVoor}) || 'niets aangekoppeld')}</small></button>
       ${mag('taken_toevoegen') || mag('werk_registreren') ? `<button class="tmTegel" onclick="tmRegistreren()"><span>🧪</span>Spuiten / bemesten registreren</button>` : ''}
       <button class="tmTegel" onclick="tmVolledigeAppVraag()"><span>🖥️</span>Volledige app<small class="tmKlein2">${isApparaat() && TM.chauffeur ? 'met de pincode van ' + esc(TM.chauffeur.naam.split(' ')[0]) : 'zoals op de computer'}</small></button></div>`;
@@ -18610,7 +18615,7 @@ function appTerugStap() {
       if (TM.lijst) { TM.lijst = false; tmRender(); return true; }
       tmUitKaart(); return true;
     }
-    if (['taken', 'perceel', 'machine'].includes(TM.scherm)) { TM.scherm = 'start'; tmRender(); return true; }
+    if (['taken', 'perceel', 'machine', 'beregening'].includes(TM.scherm)) { TM.scherm = 'start'; tmRender(); return true; }
     return true;   // startscherm van de trekker: blijven
   }
   if (isKoelcelPlek()) { if (tab !== 'hfscan') { tab = 'hfscan'; render(true); } return true; }
@@ -19680,6 +19685,7 @@ const droogteGrens = () => +S.inst?.droogte_mm || 40;
 async function laadBeregening() {
   const {data, error} = await sb.from('beregening').select('*').gte('datum', new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)).order('datum', {ascending: false});
   S.beregening = error ? (S.beregening || []) : (data || []);
+  laadBeregeningPlan().catch(e => console.warn('beregening planning', e));
 }
 const waterSleutel = (lat, lng) => `${(Math.round(lat * 50) / 50).toFixed(2)},${(Math.round(lng * 50) / 50).toFixed(2)}`;
 async function waterWeer(lat, lng) {
@@ -19784,7 +19790,10 @@ function htmlWater() {
   const jaarR = (S.beregening || []).filter(x => String(x.datum).startsWith(String(waterJaar)));
   const m3Bron = {}; jaarR.forEach(x => { m3Bron[x.bron] = (m3Bron[x.bron] || 0) + (+x.m3 || 0); });
   const jaren = [...new Set([new Date().getFullYear(), ...(S.beregening || []).map(x => +String(x.datum).slice(0, 4))])].sort((a, c) => c - a);
-  return `<section class="kaartje"><h4>💧 Water en beregening</h4>
+  const seg = `<div class="pnoSeg" style="margin-bottom:10px;flex-wrap:wrap">${[['planning', '🗓️ Planning'], ['droogte', '🌵 Droogte'], ['installatie', '🛠️ Installatie'], ['registratie', '📒 Registratie']].map(([k, l]) => `<button class="${berWeergave === k ? 'aan' : ''}" onclick="berWeergave='${k}';render(true)">${l}</button>`).join('')}</div>`;
+  if (berWeergave === 'planning') return seg + htmlBerPlanning();
+  if (berWeergave === 'installatie') return seg + htmlBerInstallatie();
+  const droog = `<section class="kaartje"><h4>🌵 Droogte per perceel</h4>
       <p class="hint" style="margin-top:0">Neerslagtekort per perceel (verdamping − regen − beregening, laatste 30 dagen), met de verwachting voor de komende week. Boven de <b>${droogteGrens()} mm</b> geeft de app een seintje.</p>
       <div class="rij" style="margin-top:0;flex-wrap:wrap">${magBeregenen() ? '<button class="knop" onclick="beregeningForm()">💧 Beregening registreren</button>' : ''}
         ${magBeheer() ? '<button class="knop licht" onclick="waterInstellingen()">⚙️ Grens</button>' : ''}
@@ -19792,11 +19801,13 @@ function htmlWater() {
     <section class="kaartje"><h4>🌱 Percelen</h4>${rijen.length ? rijen.map(({p, b}) => `<div class="srRij" onclick="perceelTab='info';kies('${p.id}')"><div class="t"><b>${esc(p.naam)}</b>
         <small>${[p.ondergrond?.soort && GROND_ICOON[p.ondergrond.soort], b ? `over 7 dagen ${Math.round(b.straks)} mm` : 'laden…', (() => { const l = (S.beregening || []).find(x => x.perceel_id === p.id); return l ? 'beregend ' + datumKort(l.datum) : ''; })()].filter(Boolean).join(' · ')}</small></div>
         <b style="color:${b ? tekortKleur(b.nu) : 'var(--grijs)'};font-size:18px;white-space:nowrap">${b ? Math.round(b.nu) + ' mm' : '…'}</b></div>`).join('') : '<p class="hint">Geen percelen met een teelt erop.</p>'}</section>
-    <section class="kaartje"><h4>📒 Beregening en onttrekking <select class="veld" style="width:auto;display:inline-block;margin-left:6px;padding:4px 8px" onchange="waterJaar=+this.value;render(true)">${jaren.map(j => `<option ${j === waterJaar ? 'selected' : ''}>${j}</option>`).join('')}</select></h4>
+`;
+  const reg = `<section class="kaartje"><h4>📒 Beregening en onttrekking <select class="veld" style="width:auto;display:inline-block;margin-left:6px;padding:4px 8px" onchange="waterJaar=+this.value;render(true)">${jaren.map(j => `<option ${j === waterJaar ? 'selected' : ''}>${j}</option>`).join('')}</select></h4>
       <div class="pnoKpis">${[['grondwater', 'Grondwater'], ['oppervlaktewater', 'Oppervlaktewater'], ['leiding', 'Leiding'], ['overig', 'Overig']].filter(([k]) => m3Bron[k] || k === 'grondwater').map(([k, l]) => `<div class="pnoKpi"><small>${l} ${waterJaar}</small><b>${fmt(m3Bron[k] || 0)} m³</b></div>`).join('')}</div>
       ${jaarR.length ? jaarR.slice(0, 200).map(x => `<div class="resRij"><div><b>${datumKort(x.datum)} · ${esc(x.perceel_naam || perceel(x.perceel_id)?.naam || '–')}</b><small>${[x.mm != null && mm(+x.mm) + ' mm', x.m3 != null && fmt(+x.m3) + ' m³', x.uren != null && mm(+x.uren) + ' uur', {vorst: '❄️ vorst', spuiten: '🧪 spuitwater', overig: 'overig'}[x.doel], x.bron, x.door].filter(Boolean).map(esc).join(' · ')}${x.notitie ? '<br>' + esc(x.notitie) : ''}</small></div>
         ${x.door_id === me?.id || mag('monsters_beheren') ? `<span class="logknoppen"><button class="weg" onclick="beregeningForm('${x.id}')">✏️</button><button class="weg" onclick="beregeningWeg('${x.id}')">🗑️</button></span>` : ''}</div>`).join('') : '<p class="hint">Nog niets geregistreerd in dit jaar.</p>'}
       ${jaarR.length ? `<button class="knop licht" style="margin-top:8px" onclick="waterExcel()">📥 Excel voor het waterschap</button>` : ''}</section>`;
+  return seg + (berWeergave === 'registratie' ? `<section class="kaartje"><div class="rij" style="margin-top:0">${magBeregenen() ? '<button class="knop" onclick="beregeningForm()">💧 Beregening registreren</button>' : ''}</div></section>` + reg : droog);
 }
 function waterExcel() {
   const l = (S.beregening || []).filter(x => String(x.datum).startsWith(String(waterJaar))).sort((a, c) => String(a.datum).localeCompare(String(c.datum)));
@@ -19820,6 +19831,289 @@ function droogtePercelen() {
   if (!ziet('weer_bekijken') || (typeof TM !== 'undefined' && TM.aan)) return [];
   const ps = waterPercelen(); if (!(typeof TM !== 'undefined' && TM.aan) && ps.some(p => !waterKlaar(p) && !waterFout(p))) setTimeout(laadWaterAlle, 500);
   return ps.map(p => ({p, b: waterBalans(p)})).filter(x => x.b && (x.b.nu >= droogteGrens() || x.b.straks >= droogteGrens())).sort((a, c) => c.b.straks - a.b.straks);
+}
+
+/* =====================================================================================
+   BEREGENING: planning, haspels (live via een tracker op de kanonwagen), installatie op de kaart
+   - Planning per dag: welk perceel, welk systeem (haspel / sproeiers / druppel), welke haspel, welk stuk, hoeveel mm.
+     De app zet de droogste percelen die nog niet gepland zijn als voorstel klaar.
+   - Uitvoeren (ook op de trekker-tablet): ▶ Start (haspel staat hier) en ✅ Klaar (mm van de haspel-computer of de uren).
+     Klaar = meteen een regel in de registratie (voor de waterbalans en het waterschap).
+   - Haspels: de tracker op de kanonwagen meldt zich via meld_haspel; de app rekent uit hoe ver hij is en wanneer hij klaar is.
+   - Installatie: pompen, putten, kranen, haspelplekken (punten) en hoofdleidingen (lijnen) op de kaart; per perceel de systemen.
+   ===================================================================================== */
+const BER_SYS = {haspel: ['🌀', 'Haspel'], sproeiers: ['💦', 'Sproeiers'], druppel: ['💧', 'Druppelslangen']};
+const BER_INST = {pomp: ['⛽', 'Pomp'], put: ['🕳️', 'Put'], kraan: ['🚰', 'Kraan / hydrant'], haspelplek: ['🌀', 'Haspelplek'], leiding: ['〰️', 'Hoofdleiding'], overig: ['📍', 'Overig']};
+const BER_STATUS = {gepland: ['🗓️', 'Gepland', '#607d8b'], bezig: ['💧', 'Bezig', '#1e88e5'], klaar: ['✅', 'Klaar', '#2e7d32'], geannuleerd: ['✖', 'Geannuleerd', '#9e9e9e']};
+let berWeergave = 'planning', berDag = null;
+const berVandaag = () => berDag || vandaag();
+const berPerceel = pid => (S.beregening_perceel || []).find(x => x.perceel_id === pid) || null;
+const berSystemen = pid => berPerceel(pid)?.systemen || [];
+const haspel = id => (S.haspels || []).find(h => h.id === id) || null;
+async function laadBeregeningPlan() {
+  const van = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+  const [b, h, i, p] = await Promise.all([
+    sb.from('beregening_beurten').select('*').gte('datum', van).order('datum').order('volgorde'),
+    sb.from('haspels').select('*').order('naam'), sb.from('beregening_installatie').select('*'), sb.from('beregening_perceel').select('*')]);
+  if (b.error && /does not exist|schema cache/i.test(b.error.message || '')) { S.berPlanOntbreekt = true; return; }
+  S.berPlanOntbreekt = false;
+  S.beregening_beurten = b.data || []; S.haspels = h.data || []; S.beregening_installatie = i.data || []; S.beregening_perceel = p.data || [];
+  if (tab === 'water' || (typeof TM !== 'undefined' && TM.aan && TM.scherm === 'beregening')) { if (TM.aan) tmRender(); else render(); }
+}
+const beurtenOp = dag => (S.beregening_beurten || []).filter(b => b.datum === dag && b.status !== 'geannuleerd').sort((a, c) => (a.volgorde - c.volgorde) || String(a.created_at).localeCompare(String(c.created_at)));
+// wat er nu loopt (ook als het gisteren gestart is) en wat er vandaag nog moet
+const berNuLijst = () => { const d = vandaag(); return (S.beregening_beurten || []).filter(b => b.status === 'bezig' || (b.datum === d && b.status === 'gepland')).sort((a, c) => ((c.status === 'bezig') - (a.status === 'bezig')) || (a.volgorde - c.volgorde)); };
+function berAfstandM(la1, lo1, la2, lo2) { if ([la1, lo1, la2, lo2].some(v => v == null)) return null; return turf.distance([+lo1, +la1], [+lo2, +la2], {units: 'kilometers'}) * 1000; }
+// haspel-beurt: hoe ver (0-1), hoeveel meter nog en wanneer klaar (uit de snelheid sinds de start)
+function haspelVoortgang(b) {
+  const h = b.haspel_id && haspel(b.haspel_id); if (!h || b.status !== 'bezig' || h.lat == null) return null;
+  const oud = !h.gezien || Date.now() - new Date(h.gezien) > 20 * 60e3;
+  const nog = berAfstandM(h.lat, h.lng, b.haspel_lat, b.haspel_lng); if (nog == null) return {oud, nog: null};
+  const totaal = berAfstandM(b.start_lat, b.start_lng, b.haspel_lat, b.haspel_lng) || +h.slang_m || null;
+  const pct = totaal ? Math.max(0, Math.min(1, 1 - nog / totaal)) : null;
+  let eta = null;
+  if (totaal && b.gestart && totaal - nog > 15) { const uur = (Date.now() - new Date(b.gestart)) / 36e5, snel = (totaal - nog) / uur; if (snel > 1) eta = new Date(Date.now() + nog / snel * 36e5); }
+  return {oud, nog, pct, eta, klaar: nog < 20};
+}
+const tijdHHMM = d => d ? new Date(d).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}) : '';
+function beurtRegelHtml(b, groot) {
+  const p = perceel(b.perceel_id), h = b.haspel_id && haspel(b.haspel_id), st = BER_STATUS[b.status] || BER_STATUS.gepland, sys = BER_SYS[b.systeem] || BER_SYS.haspel, v = haspelVoortgang(b);
+  const info = [sys[0] + ' ' + sys[1] + (h ? ' ' + esc(h.naam) : ''), b.strook && esc(b.strook), b.mm_doel != null && mm(+b.mm_doel) + ' mm', b.uitvoerder && '👤 ' + esc(b.uitvoerder),
+    b.status === 'bezig' && b.gestart && 'sinds ' + tijdHHMM(b.gestart), b.status === 'klaar' && b.klaar_op && 'klaar ' + tijdHHMM(b.klaar_op)].filter(Boolean).join(' · ');
+  const balk = v && v.pct != null ? `<div style="height:8px;background:#e0e0e0;border-radius:4px;margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round(v.pct * 100)}%;background:#1e88e5"></div></div>
+    <small>${Math.round(v.pct * 100)}% · nog ${Math.round(v.nog)} m${v.eta ? ' · klaar ± ' + tijdHHMM(v.eta) : ''}${v.klaar ? ' · <b style="color:#2e7d32">lijkt klaar</b>' : ''}${v.oud ? ' · ⚠️ tracker al even niet gezien' : ''}</small>` : v?.oud ? '<small>⚠️ tracker al even niet gezien</small>' : '';
+  const knoppen = b.status === 'gepland' ? `<button class="${groot ? 'tmKlein aan' : 'knop klein'}" onclick="beurtStart('${b.id}')">▶ ${b.systeem === 'haspel' ? 'Haspel staat hier' : 'Start'}</button>`
+    : b.status === 'bezig' ? `<button class="${groot ? 'tmKlein aan' : 'knop klein'}" onclick="beurtKlaar('${b.id}')">✅ Klaar</button>` : '';
+  if (groot) return `<div class="tmTaak ${b.status === 'bezig' ? 'bezig' : ''}"><div><b>${st[0]} ${esc(p?.naam || b.perceel_naam || '–')}</b><small>${info}</small>${balk}</div>${knoppen}</div>`;
+  return `<div class="resRij" style="align-items:center"><div style="flex:1;min-width:0"><b>${esc(p?.naam || b.perceel_naam || '–')} <span class="badge" style="background:${st[2]};color:#fff">${st[0]} ${st[1]}</span></b><small>${info}</small>${balk}</div>
+    <span class="logknoppen" style="white-space:nowrap">${knoppen}${b.status === 'gepland' && magBeregenen() ? `<button class="weg" title="Eerder" onclick="beurtSchuif('${b.id}',-1)">▲</button><button class="weg" title="Later" onclick="beurtSchuif('${b.id}',1)">▼</button>` : ''}
+      ${p ? `<button class="weg" title="Op de kaart" onclick="perceelTab='info';kies('${p.id}')">🗺️</button>` : ''}${magBeregenen() ? `<button class="weg" title="Aanpassen" onclick="beurtForm('${b.id}')">✏️</button>${b.status !== 'klaar' ? `<button class="weg" title="Niet doen" onclick="beurtWeg('${b.id}')">🗑️</button>` : ''}` : ''}</span></div>`;
+}
+function htmlBerPlanning() {
+  if (S.berPlanOntbreekt) return '<section class="kaartje"><p class="hint">Draai eerst <b>beregening_plan.sql</b> in Supabase, dan komen hier de planning, de haspels en de installatie.</p></section>';
+  const dag = berVandaag(), lijst = beurtenOp(dag), bezigElders = (S.beregening_beurten || []).filter(b => b.status === 'bezig' && b.datum !== dag);
+  const schuif = n => { const d = new Date(dag + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  // voorstel: droogste percelen (tekort boven 60 % van de grens, of over 7 dagen boven de grens) die de komende 3 dagen nog niet gepland staan
+  const gepland = new Set((S.beregening_beurten || []).filter(b => b.status !== 'geannuleerd' && b.status !== 'klaar' && b.datum >= vandaag() && b.datum <= schuif(3)).map(b => b.perceel_id));
+  const voorstel = waterPercelen().map(p => ({p, b: waterBalans(p)})).filter(x => x.b && !gepland.has(x.p.id) && (x.b.nu >= droogteGrens() * .6 || x.b.straks >= droogteGrens()))
+    .sort((a, c) => c.b.nu - a.b.nu).slice(0, 8);
+  const haspelsVrij = (S.haspels || []).map(h => ({h, b: (S.beregening_beurten || []).find(b => b.haspel_id === h.id && b.status === 'bezig')}));
+  return `<section class="kaartje"><h4>🗓️ Planning</h4>
+      <div class="rij" style="margin-top:0;align-items:center;flex-wrap:wrap"><button class="knop licht klein" onclick="berDag='${schuif(-1)}';render(true)">◀</button>
+        <b style="min-width:150px;text-align:center">${dag === vandaag() ? 'Vandaag' : dag === schuif(0) && dag === new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? 'Morgen' : ''} ${new Date(dag + 'T12:00').toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'})}</b>
+        <button class="knop licht klein" onclick="berDag='${schuif(1)}';render(true)">▶</button>${dag !== vandaag() ? '<button class="knop licht klein" onclick="berDag=null;render(true)">Vandaag</button>' : ''}
+        ${magBeregenen() ? `<button class="knop" style="width:auto;margin-left:auto" onclick="beurtForm(null,null,'${dag}')">＋ Beregening plannen</button>` : ''}</div>
+      ${bezigElders.length ? `<div class="hint" style="margin:8px 0 2px">Loopt nog van een andere dag:</div>${bezigElders.map(b => beurtRegelHtml(b)).join('')}` : ''}
+      ${lijst.length ? lijst.map(b => beurtRegelHtml(b)).join('') : '<p class="hint">Niets gepland op deze dag.</p>'}</section>
+    ${voorstel.length && magBeregenen() ? `<section class="kaartje"><h4>💡 Voorstel: deze percelen zijn droog</h4><p class="hint" style="margin-top:0">Neerslagtekort van de laatste 30 dagen, droogste eerst. Nog niet gepland voor de komende 3 dagen.</p>
+      ${voorstel.map(({p, b}) => `<div class="resRij" style="align-items:center"><div style="flex:1"><b>${esc(p.naam)}</b><small>${berSystemen(p.id).map(s => BER_SYS[s]?.[0] + ' ' + BER_SYS[s]?.[1]).join(' · ') || 'systeem nog niet ingesteld'} · over 7 dagen ${Math.round(b.straks)} mm</small></div>
+        <b style="color:${tekortKleur(b.nu)};margin-right:8px">${Math.round(b.nu)} mm</b><button class="knop klein" style="width:auto" onclick="beurtForm(null,'${p.id}','${dag}')">Plan</button></div>`).join('')}</section>` : ''}
+    ${(S.haspels || []).length ? `<section class="kaartje"><h4>🌀 Haspels</h4>${haspelsVrij.map(({h, b}) => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${b ? `💧 bezig op ${esc(perceel(b.perceel_id)?.naam || b.perceel_naam || '')}` : 'vrij'}${h.gezien ? ` · tracker ${geleden(h.gezien)}` : ' · geen tracker'}${h.accu != null ? ` · 🔋 ${getal(h.accu)}${+h.accu > 5 ? ' %' : ' V'}` : ''}</small></div>
+      ${h.lat != null ? `<button class="weg" title="Op de kaart" onclick="berNaarHaspel('${h.id}')">🗺️</button>` : ''}</div>`).join('')}</section>` : ''}`;
+}
+function berNaarHaspel(id) { const h = haspel(id); if (!h || h.lat == null) return; weergave._beregening = true; bewaarWeergave(); kaartTonen(true); setTimeout(() => map.setView([h.lat, h.lng], 17), 300); }
+async function beurtForm(id, pid, dag) {
+  if (!magBeregenen()) { toast('Je mag geen beregening plannen', 1); return; }
+  const b = id ? (S.beregening_beurten || []).find(x => x.id === id) : {perceel_id: pid || actief || '', datum: dag || berVandaag(), systeem: berSystemen(pid || actief)[0] || 'haspel'}; if (!b) return;
+  const ps = S.percelen.filter(p => p.type !== 'pand' && !p.uitgeschakeld).sort((a, c) => a.naam.localeCompare(c.naam, 'nl'));
+  const bezet = new Set((S.beregening_beurten || []).filter(x => x.status === 'bezig' && x.id !== id).map(x => x.haspel_id));
+  const w = await formulier(id ? '✏️ Beregening' : '💧 Beregening plannen', [
+    {k: 'perceel_id', label: 'Perceel', type: 'select', waarde: b.perceel_id || '', opties: [['', '— kies —'], ...ps.map(p => [p.id, p.naam + (berSystemen(p.id).length ? ' · ' + berSystemen(p.id).map(s => BER_SYS[s]?.[0]).join('') : '')])]},
+    {k: 'datum', label: 'Datum', type: 'date', waarde: b.datum},
+    {k: 'systeem', label: 'Waarmee', type: 'select', waarde: b.systeem, opties: Object.entries(BER_SYS).map(([k, [i, n]]) => [k, i + ' ' + n])},
+    {k: 'haspel_id', label: 'Welke haspel? (alleen bij haspel)', type: 'select', waarde: b.haspel_id || '', opties: [['', '— geen / weet nog niet —'], ...(S.haspels || []).map(h => [h.id, h.naam + (bezet.has(h.id) ? ' (nu bezig)' : '')])]},
+    {k: 'strook', label: 'Welk stuk? (mag leeg)', waarde: b.strook || '', placeholder: 'bijv. spoor 1-12, of achterste helft'},
+    {k: 'mm_doel', label: 'Hoeveel mm geven?', type: 'number', waarde: b.mm_doel ?? ''},
+    {k: 'notitie', label: 'Opmerking', waarde: b.notitie || ''}], id ? 'Opslaan' : 'Plannen');
+  if (!w) return;
+  if (!w.perceel_id) { toast('Kies een perceel', 1); return; }
+  const p = perceel(w.perceel_id);
+  const rij = {perceel_id: w.perceel_id, perceel_naam: p?.naam || null, datum: w.datum || berVandaag(), systeem: w.systeem, haspel_id: w.systeem === 'haspel' ? (w.haspel_id || null) : null,
+    strook: w.strook?.trim() || null, mm_doel: leesGetal(w.mm_doel, null), notitie: w.notitie?.trim() || null};
+  if (!id) { rij.volgorde = Math.max(0, ...beurtenOp(rij.datum).map(x => x.volgorde)) + 1; rij.door = naamMe(); }
+  const res = id ? await sb.from('beregening_beurten').update(rij).eq('id', id).select().single() : await sb.from('beregening_beurten').insert(rij).select().single();
+  if (res.error) { toast(/does not exist|schema cache/i.test(res.error.message) ? 'Draai eerst beregening_plan.sql in Supabase' : foutTekst(res.error), 1); return; }
+  S.beregening_beurten = [...(S.beregening_beurten || []).filter(x => x.id !== res.data.id), res.data];
+  berDag = rij.datum === vandaag() ? null : rij.datum; berWeergave = 'planning'; if (tab !== 'water') zetTab('water'); render(true); toast(id ? 'Opgeslagen' : '🗓️ Gepland');
+}
+async function beurtSchuif(id, r) {
+  const b = (S.beregening_beurten || []).find(x => x.id === id); if (!b) return;
+  const l = beurtenOp(b.datum), i = l.findIndex(x => x.id === id), j = i + r; if (j < 0 || j >= l.length) return;
+  [l[i], l[j]] = [l[j], l[i]];
+  await Promise.all(l.map((x, k) => x.volgorde === k + 1 ? null : sb.from('beregening_beurten').update({volgorde: k + 1}).eq('id', x.id).then(() => { x.volgorde = k + 1; })));
+  render(true);
+}
+async function beurtWeg(id) {
+  const b = (S.beregening_beurten || []).find(x => x.id === id); if (!b) return;
+  if (!await bevestig('Deze beregening niet doen?', `${b.perceel_naam || ''} · ${datumKort(b.datum)}`)) return;
+  const {error} = await sb.from('beregening_beurten').delete().eq('id', id); if (error) { toast(foutTekst(error), 1); return; }
+  S.beregening_beurten = S.beregening_beurten.filter(x => x.id !== id); render(true);
+}
+// waar sta ik nu? (trekker-tablet: positie van het kastje of de tablet; anders de GPS van het toestel)
+function berMijnPlek() {
+  if (typeof TM !== 'undefined' && TM.pos?.geometry) { const [lng, lat] = TM.pos.geometry.coordinates; return Promise.resolve({lat, lng}); }
+  return new Promise(klaar => { if (!navigator.geolocation) return klaar(null);
+    navigator.geolocation.getCurrentPosition(p => klaar({lat: p.coords.latitude, lng: p.coords.longitude}), () => klaar(null), {enableHighAccuracy: true, timeout: 8000, maximumAge: 30000}); });
+}
+const berWie = () => (typeof TM !== 'undefined' && TM.aan && TM.chauffeur?.naam) || naamMe();
+async function beurtZet(id, status, extra = {}) {
+  const {data, error} = await sb.rpc('beurt_zet', {p_id: id, p_status: status, p_lat: extra.lat ?? null, p_lng: extra.lng ?? null, p_mm: extra.mm ?? null, p_uren: extra.uren ?? null, p_wie: berWie()});
+  if (error) { toast(/beurt_zet|function/i.test(error.message || '') ? 'Draai eerst beregening_plan.sql in Supabase' : foutTekst(error), 1); return null; }
+  S.beregening_beurten = [...(S.beregening_beurten || []).filter(x => x.id !== data.id), data];
+  return data;
+}
+async function beurtStart(id) {
+  const b = (S.beregening_beurten || []).find(x => x.id === id); if (!b) return;
+  let plek = null;
+  if (b.systeem === 'haspel') { toast('📡 Plek van de haspel bepalen…'); plek = await berMijnPlek(); if (!plek) toast('Geen GPS: de voortgang van de haspel kan ik zo niet uitrekenen', 1); }
+  if (!await beurtZet(id, 'bezig', plek || {})) return;
+  toast(b.systeem === 'haspel' ? '🌀 Haspel loopt' : '💧 Beregening loopt');
+  if (typeof TM !== 'undefined' && TM.aan) tmRender(); else render(true);
+}
+async function beurtKlaar(id) {
+  const b = (S.beregening_beurten || []).find(x => x.id === id); if (!b) return;
+  const bp = berPerceel(b.perceel_id), uurGeschat = b.gestart ? Math.round((Date.now() - new Date(b.gestart)) / 36e5 * 10) / 10 : null;
+  const velden = b.systeem === 'haspel'
+    ? [{k: 'mm', label: 'Hoeveel mm? (zie de haspel-computer)', type: 'number', waarde: b.mm_doel ?? ''}, {k: 'uren', label: 'Hoeveel uur heeft hij gelopen? (mag leeg)', type: 'number', waarde: uurGeschat ?? ''}]
+    : [{k: 'uren', label: 'Hoeveel uur aangestaan?', type: 'number', waarde: uurGeschat ?? ''},
+       {k: 'mm', label: bp?.mm_uur ? `Hoeveel mm? (leeg = uren × ${mm(+bp.mm_uur)} mm/u)` : 'Hoeveel mm? (schatting mag)', type: 'number', waarde: ''}];
+  const w = await formulier(`✅ Klaar: ${b.perceel_naam || ''}`, velden, 'Klaar');
+  if (!w) return;
+  let mmW = leesGetal(w.mm, null); const uren = leesGetal(w.uren, null);
+  if (mmW == null && uren != null && bp?.mm_uur) mmW = Math.round(uren * bp.mm_uur * 10) / 10;
+  if (mmW == null && uren == null) { toast('Vul mm of uren in', 1); return; }
+  if (!await beurtZet(id, 'klaar', {mm: mmW, uren})) return;
+  await laadBeregening(); toast('✅ Klaar en geregistreerd' + (mmW != null ? ` (${mm(mmW)} mm)` : ''));
+  if (typeof TM !== 'undefined' && TM.aan) tmRender(); else render(true);
+}
+// ---- installatie: haspels, systemen per perceel, pompen/putten/kranen/leidingen op de kaart ----
+function htmlBerInstallatie() {
+  if (S.berPlanOntbreekt) return htmlBerPlanning();
+  const ps = S.percelen.filter(p => p.type !== 'pand' && !p.uitgeschakeld).sort((a, c) => a.naam.localeCompare(c.naam, 'nl')), inst = S.beregening_installatie || [];
+  return `<section class="kaartje"><h4>🌀 Haspels</h4>
+      ${(S.haspels || []).map(h => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${[h.slang_m && getal(h.slang_m) + ' m slang', h.breedte_m && getal(h.breedte_m) + ' m breed', h.m3_uur && getal(h.m3_uur) + ' m³/u', h.tracker_id && '📡 ' + esc(h.tracker_id), h.gezien ? 'gezien ' + geleden(h.gezien) : 'tracker nog niet gezien'].filter(Boolean).join(' · ')}</small></div>
+        ${magBeregenen() ? `<span class="logknoppen">${isBeheerder() ? `<button class="weg" title="Sleutel voor de tracker" onclick="haspelSleutel('${h.id}')">🔐</button>` : ''}<button class="weg" onclick="haspelForm('${h.id}')">✏️</button><button class="weg" onclick="haspelWeg('${h.id}')">🗑️</button></span>` : ''}</div>`).join('') || '<p class="hint">Nog geen haspels.</p>'}
+      ${magBeregenen() ? '<button class="knop licht" style="margin-top:6px" onclick="haspelForm()">＋ Haspel</button>' : ''}</section>
+    <section class="kaartje"><h4>🌱 Systemen per perceel</h4><p class="hint" style="margin-top:0">Welke beregening ligt er, en hoeveel mm per uur geven de sproeiers of druppelslangen (dan rekent de app uren om naar mm).</p>
+      ${ps.map(p => { const bp = berPerceel(p.id); return `<div class="srRij" ${magBeregenen() ? `onclick="berPerceelForm('${p.id}')"` : ''}><div class="t"><b>${esc(p.naam)}</b><small>${(bp?.systemen || []).map(s => BER_SYS[s]?.[0] + ' ' + BER_SYS[s]?.[1]).join(' · ') || '—'}${bp?.mm_uur ? ' · ' + mm(+bp.mm_uur) + ' mm/u' : ''}</small></div>${magBeregenen() ? '<span>✏️</span>' : ''}</div>`; }).join('')}</section>
+    <section class="kaartje"><h4>🗺️ Op de kaart</h4><p class="hint" style="margin-top:0">Pompen, putten, kranen en haspelplekken (een punt) en de hoofdleidingen (een lijn). Ze staan op de kaart met 🗂️ Lagen → 💧 Beregening.</p>
+      ${inst.map(x => `<div class="resRij"><div><b>${BER_INST[x.soort]?.[0] || '📍'} ${esc(x.naam || BER_INST[x.soort]?.[1] || '')}</b><small>${esc(BER_INST[x.soort]?.[1] || '')}${x.perceel_id ? ' · ' + esc(perceel(x.perceel_id)?.naam || '') : ''}${x.eigenschappen?.m3_uur ? ' · ' + getal(x.eigenschappen.m3_uur) + ' m³/u' : ''}${x.eigenschappen?.info ? ' · ' + esc(x.eigenschappen.info) : ''}</small></div>
+        <span class="logknoppen"><button class="weg" title="Op de kaart" onclick="berInstToon('${x.id}')">🗺️</button>${magBeregenen() ? `<button class="weg" onclick="berInstForm('${x.id}')">✏️</button><button class="weg" onclick="berInstWeg('${x.id}')">🗑️</button>` : ''}</span></div>`).join('') || '<p class="hint">Nog niets ingetekend.</p>'}
+      ${magBeregenen() ? '<button class="knop licht" style="margin-top:6px" onclick="berInstForm()">＋ Op de kaart zetten</button>' : ''}</section>`;
+}
+async function haspelForm(id) {
+  const h = id ? haspel(id) : {}; if (id && !h) return;
+  const w = await formulier(id ? '✏️ Haspel' : '🌀 Haspel toevoegen', [
+    {k: 'naam', label: 'Naam', waarde: h.naam || '', placeholder: 'bijv. Haspel 1 (Bauer)'},
+    {k: 'slang_m', label: 'Lengte van de slang (m)', type: 'number', waarde: h.slang_m ?? ''},
+    {k: 'breedte_m', label: 'Werkbreedte van het kanon (m)', type: 'number', waarde: h.breedte_m ?? ''},
+    {k: 'm3_uur', label: 'Hoeveel m³ per uur?', type: 'number', waarde: h.m3_uur ?? ''},
+    {k: 'tracker_id', label: 'Tracker (IMEI of nummer, mag leeg)', waarde: h.tracker_id || ''}], 'Opslaan');
+  if (!w) return; if (!w.naam?.trim()) { toast('Geef de haspel een naam', 1); return; }
+  const rij = {naam: w.naam.trim(), slang_m: leesGetal(w.slang_m, null), breedte_m: leesGetal(w.breedte_m, null), m3_uur: leesGetal(w.m3_uur, null), tracker_id: w.tracker_id?.trim() || null};
+  const res = id ? await sb.from('haspels').update(rij).eq('id', id).select().single() : await sb.from('haspels').insert(rij).select().single();
+  if (res.error) { toast(/does not exist|schema cache/i.test(res.error.message) ? 'Draai eerst beregening_plan.sql in Supabase' : foutTekst(res.error), 1); return; }
+  S.haspels = [...(S.haspels || []).filter(x => x.id !== res.data.id), res.data].sort((a, c) => a.naam.localeCompare(c.naam, 'nl')); render(true);
+}
+async function haspelWeg(id) {
+  const h = haspel(id); if (!h || !await bevestig(`${h.naam} verwijderen?`, 'De geplande beurten blijven, zonder haspel.')) return;
+  const {error} = await sb.from('haspels').delete().eq('id', id); if (error) { toast(foutTekst(error), 1); return; }
+  S.haspels = S.haspels.filter(x => x.id !== id); render(true);
+}
+async function haspelSleutel(id) {
+  const {data, error} = await sb.rpc('haspel_sleutel', {p_haspel: id}); if (error) { toast(foutTekst(error), 1); return; }
+  const url = (window.CONFIG?.SUPABASE_URL || localStorage.getItem('sb_url') || '') + '/rest/v1/rpc/meld_haspel';
+  await vraag('Sleutel voor de tracker van ' + (haspel(id)?.naam || 'de haspel'), {waarde: data, knop: 'Sluiten',
+    uitleg: `De tracker op de kanonwagen stuurt zijn positie naar ${url} (POST, met apikey) met {"p_sleutel":"…","p_lat":…,"p_lng":…,"p_accu":…}. Deel de sleutel met niemand. Welke tracker je ook koopt: geef het type door, dan maak ik de koppeling.`});
+}
+async function berPerceelForm(pid) {
+  const bp = berPerceel(pid) || {}, p = perceel(pid); if (!p) return;
+  const w = await formulier(`💧 ${p.naam}`, [
+    {k: 'systemen', label: 'Wat ligt er?', type: 'vinkjes', waarde: bp.systemen || [], opties: Object.entries(BER_SYS).map(([k, [i, n]]) => [k, i + ' ' + n])},
+    {k: 'mm_uur', label: 'Sproeiers / druppel: hoeveel mm per uur? (mag leeg)', type: 'number', waarde: bp.mm_uur ?? ''},
+    {k: 'notitie', label: 'Opmerking (bijv. welke kraan)', waarde: bp.notitie || ''}], 'Opslaan');
+  if (!w) return;
+  const rij = {perceel_id: pid, systemen: w.systemen || [], mm_uur: leesGetal(w.mm_uur, null), notitie: w.notitie?.trim() || null, updated_at: new Date().toISOString()};
+  const {data, error} = await sb.from('beregening_perceel').upsert(rij, {onConflict: 'perceel_id'}).select().single();
+  if (error) { toast(/does not exist|schema cache/i.test(error.message) ? 'Draai eerst beregening_plan.sql in Supabase' : foutTekst(error), 1); return; }
+  S.beregening_perceel = [...(S.beregening_perceel || []).filter(x => x.perceel_id !== pid), data]; render(true);
+}
+// lijn aanwijzen op de kaart: punten aantikken, dan Klaar
+function wijsLijnAan(tekst) {
+  return new Promise(klaar => {
+    wijsAan = true; paneelKlein(); const punten = [], tmp = L.polyline([], {color: '#1565c0', weight: 5, dashArray: '8,6'}).addTo(map);
+    const knoppen = () => banner(`<b>〰️ ${tekst}</b><br>Tik de punten van de leiding aan${punten.length ? ` · ${punten.length} punt${punten.length > 1 ? 'en' : ''}` : ''}.`,
+      [['Annuleren', () => af(null)], ...(punten.length ? [['↶ Punt terug', () => { punten.pop(); tmp.setLatLngs(punten); knoppen(); }]] : []), ...(punten.length >= 2 ? [['✔ Klaar', () => af({type: 'Feature', properties: {}, geometry: {type: 'LineString', coordinates: punten.map(x => [x[1], x[0]])}})]] : [])]);
+    const af = v => { wijsAan = false; map.off('click', klik); tmp.remove(); banner(null); map.getContainer().style.cursor = ''; klaar(v); };
+    const klik = e => { punten.push([e.latlng.lat, e.latlng.lng]); tmp.setLatLngs(punten); knoppen(); };
+    map.on('click', klik); map.getContainer().style.cursor = 'crosshair'; knoppen();
+  });
+}
+async function berInstForm(id) {
+  const x = id ? (S.beregening_installatie || []).find(y => y.id === id) : {soort: 'pomp', eigenschappen: {}}; if (!x) return;
+  const ps = S.percelen.filter(p => p.type !== 'pand').sort((a, c) => a.naam.localeCompare(c.naam, 'nl'));
+  const w = await formulier(id ? '✏️ Beregening op de kaart' : '＋ Op de kaart zetten', [
+    {k: 'soort', label: 'Wat is het?', type: 'select', waarde: x.soort, opties: Object.entries(BER_INST).map(([k, [i, n]]) => [k, i + ' ' + n])},
+    {k: 'naam', label: 'Naam (mag leeg)', waarde: x.naam || '', placeholder: 'bijv. Put achter de schuur'},
+    {k: 'perceel_id', label: 'Bij welk perceel? (mag leeg)', type: 'select', waarde: x.perceel_id || '', opties: [['', '—'], ...ps.map(p => [p.id, p.naam])]},
+    {k: 'm3_uur', label: 'Capaciteit m³/u (pomp/put, mag leeg)', type: 'number', waarde: x.eigenschappen?.m3_uur ?? ''},
+    {k: 'info', label: 'Extra info (bijv. diameter, kraannummer)', waarde: x.eigenschappen?.info || ''},
+    ...(id ? [{k: 'opnieuw', label: 'Plek', type: 'select', waarde: 'nee', opties: [['nee', 'Laten staan'], ['ja', 'Opnieuw aanwijzen op de kaart']]}] : [])], id ? 'Opslaan' : 'Aanwijzen op de kaart');
+  if (!w) return;
+  let geo = x.geo;
+  if (!id || w.opnieuw === 'ja') {
+    $('#modal').classList.remove('open'); if (VOL_TABS.has(tab)) kaartTonen(true);
+    if (w.perceel_id) { const p = perceel(w.perceel_id); if (p?.geo) try { map.fitBounds(L.geoJSON(p.geo).getBounds(), {maxZoom: 18}); } catch {} }
+    geo = w.soort === 'leiding' ? await wijsLijnAan('Teken de hoofdleiding') : await wijsPuntAan(`Waar staat de ${(BER_INST[w.soort]?.[1] || 'plek').toLowerCase()}?`);
+    if (!geo) return;
+  }
+  const rij = {soort: w.soort, naam: w.naam?.trim() || null, perceel_id: w.perceel_id || null, geo, eigenschappen: {m3_uur: leesGetal(w.m3_uur, null), info: w.info?.trim() || null}, ...(id ? {} : {door: naamMe()})};
+  const res = id ? await sb.from('beregening_installatie').update(rij).eq('id', id).select().single() : await sb.from('beregening_installatie').insert(rij).select().single();
+  if (res.error) { toast(/does not exist|schema cache/i.test(res.error.message) ? 'Draai eerst beregening_plan.sql in Supabase' : foutTekst(res.error), 1); return; }
+  S.beregening_installatie = [...(S.beregening_installatie || []).filter(y => y.id !== res.data.id), res.data];
+  weergave._beregening = true; bewaarWeergave(); render(true); toast('💧 Op de kaart gezet');
+}
+async function berInstWeg(id) {
+  const x = (S.beregening_installatie || []).find(y => y.id === id); if (!x || !await bevestig('Van de kaart halen?', x.naam || BER_INST[x.soort]?.[1] || '')) return;
+  const {error} = await sb.from('beregening_installatie').delete().eq('id', id); if (error) { toast(foutTekst(error), 1); return; }
+  S.beregening_installatie = S.beregening_installatie.filter(y => y.id !== id); render(true);
+}
+function berInstToon(id) {
+  const x = (S.beregening_installatie || []).find(y => y.id === id); if (!x?.geo) return;
+  weergave._beregening = true; bewaarWeergave(); kaartTonen(true);
+  setTimeout(() => { try { const b = L.geoJSON(x.geo).getBounds(); map.fitBounds(b.pad(.5), {maxZoom: 18}); } catch {} }, 300);
+}
+// op de kaart tekenen (laag "💧 Beregening" in 🗂️ Lagen; op het beregeningsscherm altijd)
+function tekenBeregening(laag) {
+  if (!(weergave._beregening === true || tab === 'water')) return;
+  const ic = (t, kleur = '#1565c0') => L.divIcon({className: '', html: `<div style="font-size:22px;line-height:1;filter:drop-shadow(0 1px 2px #000a)">${t}</div>`, iconSize: [24, 24], iconAnchor: [12, 12]});
+  (S.beregening_installatie || []).forEach(x => { try {
+    const titel = `${BER_INST[x.soort]?.[0] || '📍'} ${esc(x.naam || BER_INST[x.soort]?.[1] || '')}${x.eigenschappen?.m3_uur ? ' · ' + getal(x.eigenschappen.m3_uur) + ' m³/u' : ''}${x.eigenschappen?.info ? '<br>' + esc(x.eigenschappen.info) : ''}`;
+    if (x.geo?.geometry?.type === 'LineString') L.geoJSON(x.geo, {style: {color: '#1565c0', weight: 5, opacity: .85}}).bindTooltip(titel, {sticky: true}).addTo(laag);
+    else if (x.geo?.geometry?.type === 'Point') { const [lng, lat] = x.geo.geometry.coordinates; L.marker([lat, lng], {icon: ic(BER_INST[x.soort]?.[0] || '📍')}).bindTooltip(titel).addTo(laag); }
+  } catch {} });
+  (S.beregening_beurten || []).filter(b => b.status === 'bezig').forEach(b => {
+    const h = b.haspel_id && haspel(b.haspel_id), v = haspelVoortgang(b);
+    if (b.haspel_lat != null) L.marker([b.haspel_lat, b.haspel_lng], {icon: ic('🌀')}).bindTooltip(`🌀 ${esc(h?.naam || 'Haspel')} · ${esc(b.perceel_naam || '')}`).addTo(laag);
+    if (h?.lat != null) {
+      if (b.haspel_lat != null) L.polyline([[b.haspel_lat, b.haspel_lng], [h.lat, h.lng]], {color: '#1e88e5', weight: 4, dashArray: '6,6', interactive: false}).addTo(laag);
+      if (h.breedte_m) L.circle([h.lat, h.lng], {radius: h.breedte_m / 2, color: '#42a5f5', weight: 1, fillOpacity: .15, interactive: false}).addTo(laag);
+      L.marker([h.lat, h.lng], {icon: ic('💦')}).bindTooltip(`💦 Kanon ${esc(h.naam)}${v?.pct != null ? ` · ${Math.round(v.pct * 100)}%` : ''}${v?.eta ? ' · klaar ± ' + tijdHHMM(v.eta) : ''}${v?.oud ? ' · ⚠️ tracker al even weg' : ''}`).addTo(laag);
+    }
+  });
+  (S.haspels || []).filter(h => h.lat != null && !(S.beregening_beurten || []).some(b => b.status === 'bezig' && b.haspel_id === h.id) && h.gezien && Date.now() - new Date(h.gezien) < 7 * 864e5)
+    .forEach(h => L.marker([h.lat, h.lng], {icon: ic('🌀'), opacity: .7}).bindTooltip(`🌀 ${esc(h.naam)} (vrij) · ${geleden(h.gezien)}`).addTo(laag));
+}
+// klaar-seintje: een haspel die bijna binnen is (1x per beurt)
+const berGemeld = new Set();
+setInterval(() => { try {
+  (S.beregening_beurten || []).filter(b => b.status === 'bezig').forEach(b => { const v = haspelVoortgang(b); if (v?.klaar && !berGemeld.has(b.id)) { berGemeld.add(b.id); if (magBeregenen()) toast(`🌀 ${haspel(b.haspel_id)?.naam || 'Haspel'} op ${b.perceel_naam || ''} lijkt klaar`); } });
+} catch {} }, 60e3);
+// trekker-tablet: scherm "💧 Beregening"
+function tmBeregeningHtml() {
+  const l = berNuLijst();
+  return `<div class="rij" style="gap:10px;margin-bottom:12px"><button class="tmTerug" style="margin:0" onclick="TM.scherm='start';tmRender()">◀ Terug</button><div class="tmVraag" style="margin:0;flex:1">💧 Beregening vandaag</div></div>
+    ${l.length ? l.map(b => beurtRegelHtml(b, true)).join('') : '<p class="tmLeeg">Er staat vandaag geen beregening gepland.</p>'}`;
 }
 
 /* =====================================================================================
