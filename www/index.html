@@ -5254,7 +5254,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v240';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v241';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -19847,17 +19847,17 @@ const BER_INST = {pomp: ['⛽', 'Pomp'], put: ['🕳️', 'Put'], kraan: ['🚰'
 const BER_STATUS = {gepland: ['🗓️', 'Gepland', '#607d8b'], bezig: ['💧', 'Bezig', '#1e88e5'], klaar: ['✅', 'Klaar', '#2e7d32'], geannuleerd: ['✖', 'Geannuleerd', '#9e9e9e']};
 let berWeergave = 'planning', berDag = null;
 const berVandaag = () => berDag || vandaag();
-const berPerceel = pid => (S.beregening_perceel || []).find(x => x.perceel_id === pid) || null;
+const berPerceel = pid => (S.beregening_systemen || []).find(x => x.perceel_id === pid) || null;
 const berSystemen = pid => berPerceel(pid)?.systemen || [];
 const haspel = id => (S.haspels || []).find(h => h.id === id) || null;
 async function laadBeregeningPlan() {
   const van = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
   const [b, h, i, p] = await Promise.all([
     sb.from('beregening_beurten').select('*').gte('datum', van).order('datum').order('volgorde'),
-    sb.from('haspels').select('*').order('naam'), sb.from('beregening_installatie').select('*'), sb.from('beregening_perceel').select('*')]);
+    sb.from('haspels').select('*').order('naam'), sb.from('beregening_installatie').select('*'), sb.from('beregening_systemen').select('*')]);
   if (b.error && /does not exist|schema cache/i.test(b.error.message || '')) { S.berPlanOntbreekt = true; return; }
   S.berPlanOntbreekt = false;
-  S.beregening_beurten = b.data || []; S.haspels = h.data || []; S.beregening_installatie = i.data || []; S.beregening_perceel = p.data || [];
+  S.beregening_beurten = b.data || []; S.haspels = h.data || []; S.beregening_installatie = i.data || []; S.beregening_systemen = p.data || [];
   if (tab === 'water' || (typeof TM !== 'undefined' && TM.aan && TM.scherm === 'beregening')) { if (TM.aan) tmRender(); else render(); }
 }
 const beurtenOp = dag => (S.beregening_beurten || []).filter(b => b.datum === dag && b.status !== 'geannuleerd').sort((a, c) => (a.volgorde - c.volgorde) || String(a.created_at).localeCompare(String(c.created_at)));
@@ -20034,9 +20034,9 @@ async function berPerceelForm(pid) {
     {k: 'notitie', label: 'Opmerking (bijv. welke kraan)', waarde: bp.notitie || ''}], 'Opslaan');
   if (!w) return;
   const rij = {perceel_id: pid, systemen: w.systemen || [], mm_uur: leesGetal(w.mm_uur, null), notitie: w.notitie?.trim() || null, updated_at: new Date().toISOString()};
-  const {data, error} = await sb.from('beregening_perceel').upsert(rij, {onConflict: 'perceel_id'}).select().single();
+  const {data, error} = await sb.from('beregening_systemen').upsert(rij, {onConflict: 'perceel_id'}).select().single();
   if (error) { toast(/does not exist|schema cache/i.test(error.message) ? 'Draai eerst beregening_plan.sql in Supabase' : foutTekst(error), 1); return; }
-  S.beregening_perceel = [...(S.beregening_perceel || []).filter(x => x.perceel_id !== pid), data]; render(true);
+  S.beregening_systemen = [...(S.beregening_systemen || []).filter(x => x.perceel_id !== pid), data]; render(true);
 }
 // lijn aanwijzen op de kaart: punten aantikken, dan Klaar
 function wijsLijnAan(tekst) {
