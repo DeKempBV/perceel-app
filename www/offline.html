@@ -4,8 +4,31 @@
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,Segoe UI,Roboto,sans-serif;
 background:linear-gradient(160deg,#1f4d2b,#2f7a3d 60%,#6aa84f);padding:20px;box-sizing:border-box}
 .d{background:#fff;border-radius:20px;padding:28px;max-width:360px;text-align:center}
-h1{color:#1f4d2b;font-size:22px;margin:8px 0}p{color:#6b7568;line-height:1.5}
-button{background:#2f7a3d;color:#fff;border:0;border-radius:10px;padding:12px 20px;font-size:16px;font-weight:600;margin-top:10px;width:100%}</style></head>
+h1{color:#1f4d2b;font-size:22px;margin:8px 0}p{color:#6b7568;line-height:1.5}small{color:#8a9387}
+button{background:#2f7a3d;color:#fff;border:0;border-radius:10px;padding:14px 20px;font-size:17px;font-weight:600;margin-top:10px;width:100%}</style></head>
 <body><div class="d"><div style="font-size:48px">📶</div><h1>Geen verbinding</h1>
-<p>De Perceel App heeft internet nodig. Controleer je wifi of mobiele data en probeer het opnieuw.</p>
-<button onclick="history.back();setTimeout(function(){location.reload()},300)">Opnieuw proberen</button></div></body></html>
+<p>De Perceel App heeft internet nodig. Controleer je wifi of mobiele data.</p>
+<button id="k">Opnieuw proberen</button>
+<p><small id="s">Hij probeert het ook zelf elke 5 seconden.</small></p></div>
+<script>
+// In de APK staat deze pagina in de app zelf (localhost); de app zelf staat op de website.
+// Opnieuw proberen = de app-website laden in de app (niet history.back: dat opende soms de browser).
+var APP = 'https://dekempbv.github.io/perceel-app/';
+var inApp = location.hostname === 'localhost' || location.protocol === 'capacitor:' || location.protocol === 'file:';
+var doel = inApp ? APP : location.href;
+var bezig = false;
+function probeer(handmatig) {
+  if (bezig) return; bezig = true;
+  document.getElementById('s').textContent = 'Verbinding zoeken…';
+  fetch(APP + 'manifest.json?t=' + Date.now(), {mode: 'no-cors', cache: 'no-store'})
+    .then(function () { location.replace(doel); })
+    .catch(function () {
+      bezig = false;
+      document.getElementById('s').textContent = handmatig ? 'Nog geen internet. Hij probeert het zelf elke 5 seconden.' : 'Hij probeert het ook zelf elke 5 seconden.';
+      if (handmatig && !inApp) location.reload();
+    });
+}
+document.getElementById('k').onclick = function () { probeer(true); };
+setInterval(function () { probeer(false); }, 5000);
+window.addEventListener('online', function () { probeer(false); });
+</script></body></html>

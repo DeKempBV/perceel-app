@@ -1827,7 +1827,9 @@ async function opstarten() {
   pgSleepInit();   // plattegrond op de kaart slepen
   const tmLink = /[?&]trekker=1/.test(location.search);
   if (veilig) { TM.aan = false; toonMenu(); window.opstartWeg?.(); laadDoekUit(); toast('🛟 Veilige start: de kaart wordt pas getekend als je een perceel kiest'); stap('veilige start klaar'); opstartGelukt(); toonVorigeVastloper(); return; }
-  stap('menu of trekker'); if (isPrikklok()) { TM.aan = false; await toonKlok(); } else if (isKiep()) { TM.aan = false; await toonKiep(); } else if (isKoelcelPlek()) { TM.aan = false; document.body.classList.add('koelcelPlek'); vrWeergave = 'voorraad'; kiesSectie('voorraad'); tab = 'hfscan'; render(true); } else if (tmLink || tmAltijd() || isApparaat()) await trekkerModus(true); else if (!plekTerug()) toonMenu();
+  stap('menu of trekker'); if (isPrikklok()) { TM.aan = false; await toonKlok(); } else if (isKiep()) { TM.aan = false; await toonKiep(); } else if (isKoelcelPlek()) { TM.aan = false; document.body.classList.add('koelcelPlek'); vrWeergave = 'voorraad'; kiesSectie('voorraad');
+    let w = null; try { w = JSON.parse(sessionStorage.getItem('plek') || 'null'); } catch {}
+    tab = w && Date.now() - w.t < 12 * 36e5 && KOELCEL_TABS.includes(w.tab) ? w.tab : 'hfscan'; render(true); } else if (tmLink || tmAltijd() || isApparaat()) await trekkerModus(true); else if (!plekTerug()) toonMenu();
   try { etUitLink(); } catch {}
   stap('gps'); apparaatGPS(); stap('klaar'); requestAnimationFrame(() => setTimeout(() => { window.opstartWeg?.(); laadDoekUit(); }, 150)); opstartGelukt(); toonVorigeVastloper();   // trekker-tablet: locatie van de gekoppelde trekker delen zolang hij aan staat      // beginnen bij het hoofdmenu (of in de trekker-modus)   // bussen en auto's: elke 20 seconden de nieuwste positie bij FleetGO
   setInterval(() => { if (tab === 'uren' || (tab === 'taken' && S.taken.some(t => t.bezig_door && !t.klaar))) urenVerversen(); }, 30000);   // lopende klokken
@@ -5249,9 +5251,9 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v238';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v239';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
-  clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300);
+  clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
   const a = document.activeElement;
   if (!forceer && a && $('#panel').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) { wachtRender = true; return; }
@@ -12180,11 +12182,24 @@ async function trekkerModus(aan = true) {
   if (!el) { el = document.createElement('div'); el.id = 'trekkerScherm'; document.body.appendChild(el); }
   verbergMenu?.();
   TM.scherm = !TM.chauffeur && chauffeursLijst().length ? 'wie' : 'start';
+  let naarKaart = false;
+  if (!trekkerModus.hersteld) {   // eerste keer na het laden: terug naar waar hij was (bijv. na een update), als dat korter dan 10 min geleden is
+    trekkerModus.hersteld = true;
+    let w = null; try { w = JSON.parse(sessionStorage.getItem('tmplek') || 'null'); } catch {}
+    if (w && Date.now() - w.t < 10 * 60e3) {
+      if (w.chauffeur?.id && S.profielen.some(u => u.id === w.chauffeur.id)) TM.chauffeur = w.chauffeur;
+      if (w.pid && perceel(w.pid)) { TM.pid = w.pid; TM.handmatig = !!w.handmatig; }
+      if (w.popup?.id && S.taken.some(t => t.id === w.popup.id)) TM.popup = w.popup;
+      if (w.scherm && (TM.chauffeur || w.scherm === 'wie' || !chauffeursLijst().length)) { if (w.scherm === 'kaart') { TM.scherm = 'start'; naarKaart = true; } else TM.scherm = w.scherm; }
+    }
+  }
   try { TM.wake = await navigator.wakeLock?.request('screen'); } catch {}
   try { await screen.orientation?.lock?.('landscape'); } catch {}   // lukt alleen in de app/volledig scherm; anders draaien uitzetten op de tablet
   if (navigator.geolocation && TM.watch == null && !rijdt) TM.watch = navigator.geolocation.watchPosition(tmPositie, () => tmRender(), {enableHighAccuracy: true, maximumAge: 3000, timeout: 20000});
   clearInterval(TM.klok); TM.klok = setInterval(() => { const k = $('#tmKlok'); if (k) k.textContent = new Date().toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}); }, 15000);
   tmRender();
+  if (naarKaart) setTimeout(() => { if (TM.aan && TM.scherm !== 'kaart') tmKaart(); }, 300);
+  terugWapen();
 }
 function tmTaken() {
   const ik = TM.chauffeur?.id || me?.id;
@@ -12207,6 +12222,8 @@ function tmPositie(pos) {
 }
 function tmRender() {
   const el = $('#trekkerScherm'); if (!el || !TM.aan) return;
+  // waar de tablet was onthouden: na een update (of herladen) komt hij op hetzelfde scherm terug, met dezelfde chauffeur
+  try { sessionStorage.setItem('tmplek', JSON.stringify({scherm: TM.scherm, pid: TM.pid, handmatig: TM.handmatig, chauffeur: TM.chauffeur, popup: TM.popup || null, t: Date.now()})); } catch {}
   const focus = tmRooiFocus();   // rooi-modus: zolang je met een rooitaak bezig bent, alleen die taak
   if (focus && TM.scherm !== 'kaart' && !TM.popup && !tmRender.naarKaart) { tmRender.naarKaart = true; try { tmPaneelOpen(); } finally { tmRender.naarKaart = false; } return; }
   el.classList.toggle('rooiFocus', focus);
@@ -16639,7 +16656,7 @@ function htmlVoorraad() {
     <div class="ptabs" style="grid-template-columns:repeat(${isKoelcelPlek() ? 2 : 3},1fr)">${[['voorraad', '🧊', 'In de koelcel'], ['leveringen', '🚚', 'Leveringen'], ...(isKoelcelPlek() ? [] : [['zoek', '🔎', 'Terugzoeken']])].map(([k, i, l]) => `<button class="${vrWeergave === k ? 'aan' : ''}" onclick="vrWeergave='${k}';render(true)"><span>${i}</span>${l}</button>`).join('')}</div>
     ${beh ? `<div class="rij"><button class="knop licht" onclick="mutatieFormulier('', 'in')">⬇️ Inslag</button><button class="knop licht" onclick="mutatieFormulier('', 'uit', null, {gekozen: true})">⬆️ Levering</button><button class="knop licht" onclick="mutatieFormulier('', 'veld', null, {gekozen: true})">🌱 Naar het veld</button><button class="knop licht" onclick="mutatieFormulier('', 'uitval', null, {gekozen: true})">🗑️ Uitval</button></div>` : ''}
     <div class="rij">${beh ? '<button class="knop" onclick="kcScan()">❄️ Koelcel inscannen</button>' : ''}<button class="knop licht" onclick="etScan()">📷 Etiket scannen</button>${isKoelcelPlek() ? '' : `<button class="knop licht" onclick="zetTab('etiketten')">🏷️ Etiketten</button>`}</div>
-    ${beh ? '<div class="rij" style="margin-top:4px"><button class="knop licht klein" onclick="kcQrAfdrukken()">🖨️ QR-codes van de koelcellen afdrukken</button></div>' : ''}</section>`;
+    ${beh ? '<div class="rij" style="margin-top:4px"><button class="knop licht klein" onclick="kcQrAfdrukken()">🖨️ Streepjescodes van de koelcellen afdrukken</button></div>' : ''}</section>`;
   if (vrWeergave === 'leveringen') {
     const l = muts.filter(m => m.soort === 'uit').sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
     return kop + `<section class="kaartje">${l.map(m => { const pa = (S.partijen || []).find(x => x.id === m.partij_id);
@@ -16939,7 +16956,7 @@ const planttypeNaam = doel => { const t = planttypeVoluit(doel, true); return t 
 const etPlanttype = v => v.planttype || planttypeNaam((S.partijen || []).find(y => y.id === v.partij_id)?.doel);
 function etPalletHtml(v, code, nr) {
   const sort = [planttypeVoluit(v.sortering, v.per_kist), v.maat].filter(Boolean).join(' ');
-  const qr = code ? qrSvg(etQrTekst(code), 46) : '<div class="etQrLeeg">QR</div>';
+  const qr = code ? bcBlok(code, 105, 24, 14) : '<div class="etQrLeeg" style="width:105mm;height:24mm">Streepjescode</div>';
   return `<div class="etBlad ${v.bio ? 'bio' : ''}">${etKopHtml(v, 'pallet')}${etBandHtml(v)}
     <table class="etT"><colgroup><col style="width:23%"><col style="width:17%"><col style="width:40%"><col style="width:20%"></colgroup>
       <tr><td class="l">Planttype &amp; Sortering</td><td class="l2">Maat</td><td class="w groen" colspan="2" style="font-size:${etPt(sort, 50, 10)}pt">${esc(sort)}</td></tr>
@@ -16950,7 +16967,7 @@ function etPalletHtml(v, code, nr) {
     <div class="etVoet">${qr}<div><b>Pallet ${esc(nr ?? '…')}</b><small>Scan de code om de pallet in te slaan, te verplaatsen of terug te zoeken.</small></div></div></div>`;
 }
 function etBoxHtml(v, code, nr) {
-  const qr = code ? qrSvg(etQrTekst(code), 34) : '<div class="etQrLeeg">QR</div>';
+  const qr = code ? bcBlok(code, 40, 30, 11) : '<div class="etQrLeeg" style="width:40mm;height:30mm">Code</div>';
   return `<div class="etHalf ${v.bio ? 'bio' : ''}">${etKopHtml(v, 'box')}${etBandHtml(v, true)}
     <div class="etRijen"><table class="etT"><colgroup><col style="width:40%"><col style="width:60%"></colgroup>
       <tr><td class="l">Batchnummer</td><td class="w" style="font-size:${etPt(v.batch, 36, 9)}pt">${esc(v.batch || '')}</td></tr>
@@ -17029,7 +17046,7 @@ function htmlEtiketten() {
       <small>${[d.sortering, d.klasse, d.batch && 'batch ' + d.batch, d.perceel, etDatum(d.datum)].filter(Boolean).map(esc).join(' · ')}${l.length === 1 ? ' · ' + etStatus(e) : ''}</small></div>
       <span class="logknoppen"><button class="weg" title="Opnieuw afdrukken" onclick="event.stopPropagation();etOpnieuw(${esc(JSON.stringify(l.map(x => x.code)))})">🖨️</button></span></div>`; }).join('');
   setTimeout(etSchaal, 30);
-  return `<section class="kaartje"><h4>🏷️ Etiketten <small>palletkaart en boxkaart met QR-code</small></h4>
+  return `<section class="kaartje"><h4>🏷️ Etiketten <small>palletkaart en boxkaart met streepjescode</small></h4>
     <div class="ptabs" style="grid-template-columns:1fr 1fr">${[['pallet', '🧱', 'Palletkaart (gesorteerd)'], ['box', '📦', 'Boxkaart (rooibox)']].map(([k, i, l]) => `<button class="${etSoort === k ? 'aan' : ''}" onclick="etSoort='${k}';render(true)"><span>${i}</span>${l}</button>`).join('')}</div>
     ${kan ? `<label>Partij <small>(vult ras, batch, perceel, klasse en bio in)</small></label><select class="veld" onchange="etKiesPartij(this.value)"><option value="">– geen / zelf invullen –</option>${partijen.map(y => `<option value="${y.id}" ${y.id === v.partij_id ? 'selected' : ''}>${esc(partijRas(y) || soort(y.soort_id)?.naam || '?')} · ${esc(y.batch || '')} ${esc(y.klasse || '')} · ${esc(partijPerceelNaam(y) || '')}${y.bio ? ' · BIO' : ''}</option>`).join('')}</select>
     <div class="raster2"><div><label>${pal ? 'Sorteerdatum' : 'Rooidatum'} <small id="etWeekTxt">${v.datum ? 'week ' + etWeek(v.datum) : ''}</small></label><input class="veld" type="date" value="${esc(v.datum)}" oninput="etZet('datum',this.value)"></div>${veld('ras', 'Ras', rassen)}</div>
@@ -17040,9 +17057,9 @@ function htmlEtiketten() {
     <label class="vinkje" style="margin-top:8px"><input type="checkbox" ${v.bio ? 'checked' : ''} onchange="etZet('bio',this.checked)"> 🌿 Bio (met SKAL-nummer en EU-blad)</label>
     <div class="raster2"><div><label>Hoeveel ${pal ? 'palletkaarten' : 'boxkaarten'}?</label><input class="veld" type="number" inputmode="numeric" min="1" value="${esc(v.aantal)}" oninput="etZet('aantal',this.value)"></div>
       ${pal && mag('voorraad_beheren') ? `<div><label>Kistjes op de pallet <small>(voor het inslaan)</small></label><input class="veld" type="number" inputmode="numeric" value="${esc(v.kistjes)}" oninput="etZet('kistjes',this.value)"></div>` : '<div></div>'}</div>
-    ${pal && mag('voorraad_beheren') ? `<label>Meteen inslaan in koelcel? <small>(kan ook later door de QR-code te scannen)</small></label><select class="veld" onchange="etZet('koelcel',this.value)"><option value="">– nee, later –</option>${cellen.map(c => `<option ${c === v.koelcel ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
+    ${pal && mag('voorraad_beheren') ? `<label>Meteen inslaan in koelcel? <small>(kan ook later door de streepjescode te scannen)</small></label><select class="veld" onchange="etZet('koelcel',this.value)"><option value="">– nee, later –</option>${cellen.map(c => `<option ${c === v.koelcel ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
     <div class="rij" style="flex-wrap:wrap"><button class="knop" onclick="etAfdrukken()">🖨️ Afdrukken</button><button class="knop licht" onclick="etScan()">📷 Scannen</button>${mag('voorraad_beheren') || magBeheer() ? '<button class="knop licht" onclick="etInstellingen()">⚙️ Lijsten en kleuren</button>' : ''}</div>
-    ${!etAdres() ? '<p class="hint">⚠️ De QR-code bevat nog geen adres van de app, dus een gewone telefooncamera opent hem niet. Vul bij ⚙️ het adres van de app in (de link van de website).</p>' : ''}`
+`
     : `<div class="rij"><button class="knop" onclick="etScan()">📷 Etiket scannen</button></div><p class="hint">Je mag geen etiketten afdrukken; je kunt ze wel scannen.</p>`}</section>
     ${kan ? `<section class="kaartje"><h4>Voorbeeld <small>${pal ? '1 per A4' : '2 onder elkaar op A4'}</small></h4><div class="etVbB" id="etVbB"><div class="etVb" id="etVoorbeeld">${etVoorbeeldHtml()}</div></div></section>` : ''}
     ${etModus === 'zelf' ? '' : `<section class="kaartje"><h4>Laatst afgedrukt</h4>${recent || '<p class="hint">Nog niets afgedrukt.</p>'}</section>`}`;
@@ -17257,7 +17274,7 @@ function etScanStop() { clearTimeout(etScanTimer); try { etStroom?.getTracks().f
 async function etScan() {
   const m = $('#modal');
   m.innerHTML = `<div class="dialoog"><h3>📷 Etiket scannen</h3><div class="etScanVak"><video id="etVideo" playsinline muted></video></div>
-    <p class="hint" id="etScanTip">Houd de QR-code van de pallet- of boxkaart voor de camera.</p>
+    <p class="hint" id="etScanTip">Houd de streepjescode van de pallet- of boxkaart voor de camera.</p>
     <label>Of typ het nummer</label><div class="rij" style="margin-top:0"><input class="veld" id="etCodeIn" placeholder="bijv. P17 of B230" onkeydown="if(event.key==='Enter')$('#etCodeOk').click()"><button class="knop" id="etCodeOk" style="width:auto" onclick="const c=etCodeUit($('#etCodeIn').value)||$('#etCodeIn').value;etScanStop();etOpen(c)">Openen</button></div>
     <div class="rij"><button class="knop licht" onclick="etScanStop();$('#modal').classList.remove('open')">Sluiten</button></div></div>`;
   m.classList.add('open');
@@ -17266,7 +17283,8 @@ async function etScan() {
     $('#etScanTip').innerHTML = 'Scannen in de app werkt op dit apparaat niet. Open de <b>camera-app</b> van je telefoon en richt die op de QR-code: dan opent het etiket vanzelf. Of typ hieronder het nummer.'; return;
   }
   try {
-    const det = new BarcodeDetector({formats: ['qr_code']});
+    let formats = ['qr_code', 'code_128']; try { const ok = await BarcodeDetector.getSupportedFormats(); formats = formats.filter(f => ok.includes(f)); } catch {}
+    const det = new BarcodeDetector({formats});
     etStroom = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false});
     const vid = $('#etVideo'); if (!vid) { etScanStop(); return; } vid.srcObject = etStroom; await vid.play();
     const kijk = async () => { if (!etStroom || !$('#etVideo')) { etScanStop(); return; }
@@ -17340,14 +17358,13 @@ const kcZoekNaam = n => kcLijst().find(c => normTekst(c.naam) === normTekst(n))?
 // QR-codes van alle koelcellen afdrukken (één per A4, groot, om op de deur te hangen)
 async function kcQrAfdrukken() {
   const l = kcLijst(); if (!l.length) { toast('Voeg eerst een koelcel toe', 1); return; }
-  const w = await formulier('🖨️ QR-codes van de koelcellen', [{k: 'vorm', label: 'Hoe afdrukken?', type: 'select', waarde: 'samen', opties: [['samen', 'Alles op één A4 (plus de KIEP-code)'], ['los', 'Eén koelcel per A4 (groot, om op te hangen)']]}], 'Afdrukken');
+  const w = await formulier('🖨️ Streepjescodes van de koelcellen', [{k: 'vorm', label: 'Hoe afdrukken?', type: 'select', waarde: 'samen', opties: [['samen', 'Alles op één A4 (plus de KIEP-code)'], ['los', 'Eén koelcel per A4 (groot, om op te hangen)']]}], 'Afdrukken');
   if (!w) return;
-  if (!etAdres()) toast('Tip: vul bij Etiketten → ⚙️ het adres van de app in, dan opent de camera-app van een telefoon meteen de koelcel', 0);
-  const items = [...l.map(c => ({kop: 'Koelcel', naam: c.naam, qr: kcQrTekst(c.naam)})), {kop: 'Sorteerlijn', naam: '🧺 KIEP', qr: kiepQrTekst()}];
+  const items = [...l.map(c => ({kop: 'Koelcel', naam: c.naam, bc: kcBcTekst(c.naam)})), {kop: 'Sorteerlijn', naam: '🧺 KIEP', bc: 'KIEP'}];
   if (w.vorm === 'los') {
     etPrintVenster(items.map((x, i) => `<div class="etPagina" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10mm;height:270mm;${i < items.length - 1 ? 'page-break-after:always;' : ''}font-family:Arial,sans-serif">
       <div style="font-size:16pt;color:#555">${x.kop}</div><div style="font-size:64pt;font-weight:800;text-align:center;line-height:1">${esc(x.naam)}</div>
-      <div style="width:130mm;height:130mm">${qrSvg(x.qr, 130)}</div>
+      <div style="padding:6mm 0">${bcBlok(x.bc, 170, 55, 20)}</div>
       <div style="font-size:13pt;color:#555;text-align:center;max-width:160mm">${x.kop === 'Koelcel' ? 'Scan eerst de pallets of bakken, daarna deze code: nog nergens = erin, al in deze koelcel = eruit, in een andere koelcel = verplaatsen.' : 'Scan eerst de bakken (of de pallet), daarna deze code: dan zijn ze gekiept.'}</div></div>`).join(''));
     return;
   }
@@ -17357,7 +17374,7 @@ async function kcQrAfdrukken() {
     <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6mm"><div style="font-size:20pt;font-weight:800">Koelcellen</div><div style="font-size:10pt;color:#555">Eerst de pallets of bakken scannen, dan de koelcel (erin · eruit · verplaatsen) of KIEP</div></div>
     <div style="display:grid;grid-template-columns:repeat(${kol},1fr);gap:6mm">${items.map(x => `<div style="border:1px solid #bbb;border-radius:4mm;padding:4mm;display:flex;flex-direction:column;align-items:center;gap:2mm;break-inside:avoid">
       <div style="font-size:${kol === 2 ? 26 : 18}pt;font-weight:800;text-align:center;line-height:1.1">${esc(x.naam)}</div>
-      <div style="width:${qrMm}mm;height:${qrMm}mm">${qrSvg(x.qr, qrMm)}</div></div>`).join('')}</div></div>`);
+      <div style="padding:2mm 0">${bcBlok(x.bc, kol === 2 ? 82 : 54, Math.max(16, Math.min(30, qrMm / 2.2)), 10)}</div></div>`).join('')}</div></div>`);
 }
 let KS = null;   // scan-sessie: {cel, log: [], bezig}
 function kcScan(cel) {
@@ -17369,7 +17386,7 @@ function kcScan(cel) {
 function kcScanTeken() {
   const m = $('#modal'); if (!KS) return;
   const vak = $('#kcVideo') ? null : `<div class="etScanVak"><video id="kcVideo" playsinline muted></video></div>`;
-  const info = `<div class="kcScanStap ${KS.cel ? 'ok' : ''}">${KS.cel ? `📍 <b>${esc(KS.cel)}</b><small>Scan nu de pallets of boxen die erin gaan</small>` : `<b>1. Scan de QR-code van de koelcel</b><small>op de deur of de muur</small>`}</div>
+  const info = `<div class="kcScanStap ${KS.cel ? 'ok' : ''}">${KS.cel ? `📍 <b>${esc(KS.cel)}</b><small>Scan nu de pallets of boxen die erin gaan</small>` : `<b>1. Scan de streepjescode van de koelcel</b><small>op de deur of de muur</small>`}</div>
     <div class="kcScanLog">${KS.log.slice(-8).reverse().map(r => `<div class="${r.fout ? 'fout' : ''}">${esc(r.t)}</div>`).join('')}</div>
     <label>Of kies / typ</label><div class="rij" style="margin-top:0">
       <select class="veld" onchange="if(this.value){KS.cel=this.value;KS.log.push({t:'📍 '+this.value});kcScanTeken()}"><option value="">${KS.cel ? 'Andere koelcel…' : 'Koelcel kiezen…'}</option>${kcLijst().map(c => `<option>${esc(c.naam)}</option>`).join('')}</select>
@@ -17387,7 +17404,8 @@ async function kcScanCamera() {
     $('#kcScanTip').innerHTML = 'Scannen in de app werkt op dit apparaat niet. Kies de koelcel hierboven en typ de nummers, of gebruik de camera-app van je telefoon.'; return;
   }
   try {
-    const det = new BarcodeDetector({formats: ['qr_code']});
+    let formats = ['qr_code', 'code_128']; try { const ok = await BarcodeDetector.getSupportedFormats(); formats = formats.filter(f => ok.includes(f)); } catch {}
+    const det = new BarcodeDetector({formats});
     etStroom = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false});
     const vid = $('#kcVideo'); if (!vid) { etScanStop(); return; } vid.srcObject = etStroom; await vid.play();
     let laatst = '', laatstT = 0;
@@ -17403,7 +17421,7 @@ async function kcScanCode(raw) {
   const kc = kcCodeUit(raw);
   if (kc) { const n = kcZoekNaam(kc); if (!n) { log(`⚠️ Koelcel "${kc}" bestaat niet`, 1); return; } KS.cel = n; log(`📍 ${n}`); return; }
   const code = etCodeUit(raw) || String(raw || '').trim().toUpperCase(); if (!code) return;
-  if (!KS.cel) { log('Scan eerst de QR-code van de koelcel', 1); return; }
+  if (!KS.cel) { log('Scan eerst de streepjescode van de koelcel', 1); return; }
   KS.bezig = true;
   try {
     const e = await etZoek(code); if (!e) { log(`⚠️ ${code} niet gevonden`, 1); return; }
@@ -18529,7 +18547,7 @@ async function kkKoppeling() {
       <li>Rechtsklik op <code>kistkaart-print.ps1</code> → <b>Uitvoeren met PowerShell</b>. Er komen vier bestandjes bij: <code>kistkaart-wit.csv</code> (wit), <code>-standaard.csv</code> (blauw), <code>-vgs.csv</code> en <code>-cac.csv</code> (geel). Zet eerst één kistkaart klaar in de app, dan staan er gegevens in om mee te koppelen.</li>
       <li>Open elk kaartje in BarTender → <b>Bestand → Database-verbinding instellen</b> → <b>Tekstbestand</b> → kies het bijbehorende csv-bestand (scheidingsteken: puntkomma, eerste regel = veldnamen).</li>
       <li>Klik op elk tekstveld op het kaartje → <b>Gegevensbron</b> → <b>Databaseveld</b> en kies het veld: Titel, Ras, Sortering, Partij, Jaar, Registratie, Certificaat, Categorie, Afgifte, PerKist. Haal de vragen uit het invulscherm weg.</li>
-      <li>Zet rechtsonder een <b>QR-code</b> met als bron het veld <b>Barcode</b> (de code per batch en sortering, bijv. K260018-A2+).</li>
+      <li>Zet rechtsonder een <b>streepjescode (Code 128)</b> met als bron het veld <b>Barcode</b> (de code per batch en sortering, bijv. K260018-A2+). Geen QR-code: de scanners op de heftrucks lezen alleen streepjescodes.</li>
       <li><b>Bestand → Afdrukken</b> → bij Aantal kopieën: <b>Uit databaseveld</b> → <b>Aantal</b>. Opslaan.</li>
       <li>Werkt het? Plan het programma in: open PowerShell in die map en typ <code>powershell -ExecutionPolicy Bypass -File kistkaart-print.ps1 -Installeer</code>.</li>
     </ol>
@@ -18556,19 +18574,78 @@ function code128Svg(tekst, breedteMm = 60, hoogteMm = 12) {
   [...strepen].forEach((d, i) => { const w = +d; if (i % 2 === 0) uit += `<rect x="${x}" y="0" width="${w}" height="1"/>`; x += w; });
   return `<svg class="bc" viewBox="0 0 ${modules} 1" preserveAspectRatio="none" style="width:${breedteMm}mm;height:${hoogteMm}mm;display:block" shape-rendering="crispEdges" fill="#000">${uit}</svg>`;
 }
+// streepjescode met de tekst eronder, voor de kaarten (de scanners op de heftrucks lezen alleen streepjescodes, geen QR).
+// Inhoud zo kort mogelijk: P17 / B230 / KC:Cel 1 / KIEP (de scan-code van de app herkent die al). Breder = van verder te lezen.
+const bcTekstAscii = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '');
+function bcBlok(tekst, breedteMm, hoogteMm, tekstPt = 12) {
+  const t = bcTekstAscii(tekst); if (!t) return '';
+  return `<div style="display:flex;flex-direction:column;align-items:center;gap:1mm;width:${breedteMm}mm">${code128Svg(t, breedteMm, hoogteMm)}<div style="font:700 ${tekstPt}pt/1 Arial,sans-serif;letter-spacing:.5pt">${esc(t)}</div></div>`;
+}
+const kcBcTekst = naam => 'KC:' + bcTekstAscii(naam);
+/* ---------- terugknop: die van de browser (website) en die van Android (tablet/APK) ----------
+   De app zet één extra stap in de geschiedenis. Druk je op terug, dan doet de app zelf één stap terug
+   (venster dicht, trekker-scherm terug, van een pagina naar de blokjes, naar het hoofdmenu) en zet die stap opnieuw.
+   Op de website ga je in het hoofdmenu met nog een keer terug gewoon weg; op een tablet blijft de app altijd open. */
+const TERUG = {gewapend: false};
+const isTabletApp = () => isApp() || isApparaat() || isKoelcelPlek() || isKiep() || isPrikklok();
+const opHoofdmenu = () => !!$('#hoofdmenu.open') && !$('#modal')?.classList.contains('open') && !(typeof TM !== 'undefined' && TM.aan);
+function terugWapen() {
+  try { if (TERUG.gewapend || (!isTabletApp() && opHoofdmenu())) return;
+    history.pushState({perceelApp: 1}, '', location.href); TERUG.gewapend = true; } catch {}
+}
+function appTerugStap() {
+  const m = $('#modal');
+  if (m?.classList.contains('open')) {   // venster open: dicht (via zijn eigen Annuleren/Sluiten/✕, zodat wachtende vragen netjes stoppen)
+    try { etScanStop?.(); } catch {}
+    const k = m.querySelector('#mNee, #kwDicht') || [...m.querySelectorAll('button')].find(b => /^(✕|✖|×|Annuleren|Sluiten|Terug|◀ Terug)$/i.test(b.textContent.trim()));
+    if (k) k.click(); if (m.classList.contains('open')) m.classList.remove('open');
+    return true;
+  }
+  if ($('#hfCam')) { hfCamStop(); return true; }
+  if (typeof TM !== 'undefined' && TM.aan) {
+    if (TM.prik) { tmPrikStop(); return true; }
+    if (TM.popup) { TM.popup = null; tmRender(); return true; }
+    if (TM.scherm === 'kaart') {
+      if (TM.info) { TM.info = null; tmRender(); setTimeout(tmKaartRuimte, 50); return true; }
+      if (TM.lijst) { TM.lijst = false; tmRender(); return true; }
+      tmUitKaart(); return true;
+    }
+    if (['taken', 'perceel', 'machine'].includes(TM.scherm)) { TM.scherm = 'start'; tmRender(); return true; }
+    return true;   // startscherm van de trekker: blijven
+  }
+  if (isKoelcelPlek()) { if (tab !== 'hfscan') { tab = 'hfscan'; render(true); } return true; }
+  if ($('#hoofdmenu.open')) {
+    if (isApparaat() && TM.terug) { TM.terug = false; $('#tmTerugKnop')?.remove(); verbergMenu(); trekkerModus(true); return true; }
+    return isTabletApp();   // website: nog een keer terug = weg van de site
+  }
+  if (actief && tab === 'percelen') { actief = null; render(true); return true; }
+  if (tab !== '_blok' && sectie && blokMetTegels(sectie)) { zetTab('_blok'); return true; }
+  toonMenu(); return true;
+}
+addEventListener('popstate', () => {
+  TERUG.gewapend = false;
+  let ok = true; try { ok = appTerugStap(); } catch (e) { console.warn('terug', e); }
+  if (ok) terugWapen();
+});
+// browsers tellen een extra stap pas mee na een aanraking: dan (opnieuw) zetten
+addEventListener('pointerdown', () => terugWapen(), {passive: true, capture: true});
+
 /* ---------- handscanner (Bluetooth of USB): die "typt" de code en een Enter ---------- */
-const HS = {buf: '', t: 0, snel: 0};
+const HS = {buf: '', t: 0, snel: 0, timer: null};
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || typeof e.key !== 'string') return;   // automatisch invullen (wachtwoorden) geeft toetsen zonder key
   const el = document.activeElement, inVeld = el && /INPUT|TEXTAREA|SELECT/.test(el.tagName) && !['kcCodeIn', 'etCodeIn', 'hfKaIn'].includes(el.id);
   const nu = performance.now(), gat = nu - HS.t; HS.t = nu;
   if (gat > 80) { HS.buf = ''; HS.snel = 0; }
+  clearTimeout(HS.timer);
   if (e.key === 'Enter' || e.key === 'Tab') {
     const code = HS.buf.trim(); HS.buf = '';
     if (code.length >= 2 && HS.snel >= code.length - 2 && !inVeld) { e.preventDefault(); handscan(code); }
     return;
   }
-  if (e.key.length === 1) { HS.buf += e.key; if (gat < 50 || HS.buf.length === 1) HS.snel++; }
+  if (e.key.length === 1) { HS.buf += e.key; if (gat < 50 || HS.buf.length === 1) HS.snel++;
+    // scanners zonder Enter erachter (Zebra staat zo standaard): 150 ms na het laatste teken is de code compleet
+    if (!inVeld) HS.timer = setTimeout(() => { const code = HS.buf.trim(); if (code.length >= 3 && HS.snel >= code.length - 2) { HS.buf = ''; handscan(code); } }, 150); }
 }, true);
 function handscan(raw) {
   try {
