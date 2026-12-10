@@ -50,6 +50,22 @@ jobs:
           sed -i 's/^          //' android/app/src/main/res/values/background_geolocation.xml
           sed -i 's/versionCode [0-9]*/versionCode ${{ github.run_number }}/; s/versionName "[^"]*"/versionName "1.0.${{ github.run_number }}"/' android/app/build.gradle
 
+      - name: Ook als startscherm te kiezen (dan opent de app vanzelf na het opstarten van de tablet)
+        run: |
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          extra = ('\n            <intent-filter>\n'
+                   '                <action android:name="android.intent.action.MAIN" />\n'
+                   '                <category android:name="android.intent.category.HOME" />\n'
+                   '                <category android:name="android.intent.category.DEFAULT" />\n'
+                   '            </intent-filter>')
+          i = s.find('android.intent.category.LAUNCHER')
+          j = s.find('</intent-filter>', i) + len('</intent-filter>')
+          if i < 0 or 'category.HOME' in s: print('startscherm: niets gedaan')
+          else: s = s[:j] + extra + s[j:]; open(p, 'w').write(s); print('startscherm: toegevoegd')
+          PY
+
       - name: Vaste sleutel gebruiken (zodat updates over de oude versie heen installeren)
         run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
 
