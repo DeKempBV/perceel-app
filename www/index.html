@@ -5388,7 +5388,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v282';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v283';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6803,20 +6803,8 @@ const teamOpen = new Set(); let nieuwOpen = false;
 function teamKlap(id) { if (teamOpen.has(id)) { teamOpen.delete(id); if (openRechten === id) openRechten = undefined; } else teamOpen.add(id); render(true); }
 function htmlTeam() {
   const lijst = [...S.profielen].sort((a, b) => (a.rol === b.rol ? a.naam.localeCompare(b.naam, 'nl') : a.rol === 'beheerder' ? -1 : 1));
-  return `<section class="kaartje">${!nieuwOpen ? `<button class="knop" style="width:100%" onclick="nieuwOpen=true;render(true)">＋ Nieuwe medewerker</button></section>` : `<h4 style="cursor:pointer;display:flex;justify-content:space-between" onclick="nieuwOpen=false;render(true)">Nieuwe medewerker <span class="teamPijl">▴ inklappen</span></h4>
-      <label>Naam</label><input class="veld" id="tNaam" placeholder="bijv. Jan de Vries" autocomplete="off">
-      <label>E-mail (hiermee logt hij in)</label><input class="veld" id="tMail" type="email" placeholder="jan@voorbeeld.nl" autocomplete="off">
-      <label>Wachtwoord (minimaal 6 tekens)</label><input class="veld" id="tWw" type="text" placeholder="bijv. Trekker2026" autocomplete="off">
-      ${isBeheerder() ? `<label>Rol</label><select class="veld" id="tRol" onchange="document.getElementById('tRechten').style.display=this.value==='beheerder'?'none':''"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select>` : '<input type="hidden" id="tRol" value="medewerker">'}
-      <div id="tRechten"><label>Wat mag deze medewerker?</label>
-        ${sjabloonKnoppen('sjabloonKiezen')}${rechtenLijst(k => STANDAARD[k] && (isBeheerder() || recht(k)), k => `data-recht="${k}" ${isBeheerder() || recht(k) ? '' : 'disabled title="Dit recht heb je zelf niet"'}`)}</div>
-      <label class="vinkje"><input type="checkbox" id="tChauffeur"> 🚜 Chauffeur: staat in de lijst "wie rijdt er?" op de trekker-tablets</label>
-      ${isBeheerder() ? '<label class="vinkje"><input type="checkbox" id="tApparaat"> 📱 Dit is een trekker-tablet (gedeeld apparaat): start in de trekker-modus en kan geen persoonlijke gegevens zien</label>' : ''}
-      <button class="knop" id="tKnop" onclick="maakMedewerker()">Account aanmaken</button>
-      <p class="hint">Geef de medewerker zijn e-mail en wachtwoord door. Hij kan het wachtwoord daarna zelf wijzigen met 🔑.</p>
-    </section>`}
-    <section class="kaartje"><h4>Team (${lijst.length})</h4>
-      ${lijst.map(u => { const open = teamOpen.has(u.id); const kop = `<b>${esc(u.naam)}</b> ${u.rol === 'beheerder' ? '<span class="badge">Beheerder</span>' : ''}${u.prikklok ? '<span class="badge">⏰ Prikklok</span>' : u.werkplek === 'kiep' ? '<span class="badge">🧺 Kieplijst</span>' : u.werkplek === 'koelcel' ? '<span class="badge">❄️ Koelcel</span>' : u.apparaat ? '<span class="badge">📱 Trekker-tablet</span>' : ''}${u.chauffeur ? ' <small title="Chauffeur">🚜</small>' : ''}${u.id === me.id ? ' <small>(jij)</small>' : ''}`;
+  const mensen = lijst.filter(u => !isTabletAccount(u)), apparaten = lijst.filter(isTabletAccount);
+  const rij = u => { const open = teamOpen.has(u.id); const kop = `<b>${esc(u.naam)}</b> ${u.rol === 'beheerder' ? '<span class="badge">Beheerder</span>' : ''}${u.prikklok ? '<span class="badge">⏰ Prikklok</span>' : u.werkplek === 'kiep' ? '<span class="badge">🧺 Kieplijst</span>' : u.werkplek === 'koelcel' ? '<span class="badge">❄️ Koelcel</span>' : u.apparaat ? '<span class="badge">📱 Trekker-tablet</span>' : ''}${u.chauffeur ? ' <small title="Chauffeur">🚜</small>' : ''}${u.id === me.id ? ' <small>(jij)</small>' : ''}`;
         if (!open) return `<div class="soort teamDicht" style="cursor:pointer" onclick="teamKlap('${u.id}')"><div class="t">${kop}</div><span class="teamPijl">▾</span></div>`;
         return `<div class="soort">
         <div class="t"><span style="cursor:pointer" onclick="teamKlap('${u.id}')">${kop} <span class="teamPijl">▴</span></span><br><small>${esc(u.email || '')}</small>
@@ -6836,9 +6824,51 @@ function htmlTeam() {
       ${openRechten === u.id && u.rol !== 'beheerder' ? `<div class="rechten"><b>Wat mag ${esc(u.naam)}?</b>
         ${sjabloonKnoppen('sjabloonVoor', u.id)}${rechtenLijst(k => ({...STANDAARD, ...(u.rechten || {})})[k],
         k => `onchange="zetRecht('${u.id}','${k}',this.checked)" ${isBeheerder() || recht(k) ? '' : 'disabled title="Dit recht heb je zelf niet"'}`, u.id)}
-        <p class="hint">Wijzigingen gelden meteen.</p></div>` : ''}`; }).join('')}
-      <p class="hint">Tik op een naam om alles van die persoon te zien. ✏️ naam, e-mail, wachtwoord en rol · 🔑 nieuw wachtwoord · 🛡️ rechten${isBeheerder() ? ' · ⭐ beheerder/medewerker' : ''} · × verwijderen. Beheerders mogen alles.${isBeheerder() ? '' : ' Je kunt alleen rechten geven die je zelf hebt, en geen beheerders aanpassen.'}</p>
-    </section>`;
+        <p class="hint">Wijzigingen gelden meteen.</p></div>` : ''}`; };
+  return `<section class="kaartje">${!nieuwOpen ? `<div class="rij" style="margin:0"><button class="knop" style="margin:0" onclick="nieuwOpen='mens';render(true)">＋ Nieuwe medewerker</button>${isBeheerder() ? `<button class="knop licht" style="margin:0" onclick="nieuwOpen='tablet';render(true)">＋ Nieuwe tablet</button>` : ''}</div></section>`
+    : nieuwOpen === 'tablet' ? htmlNieuweTablet() : `<h4 style="cursor:pointer;display:flex;justify-content:space-between" onclick="nieuwOpen=false;render(true)">Nieuwe medewerker <span class="teamPijl">▴ inklappen</span></h4>
+      <label>Naam</label><input class="veld" id="tNaam" placeholder="bijv. Jan de Vries" autocomplete="off">
+      <label>E-mail (hiermee logt hij in)</label><input class="veld" id="tMail" type="email" placeholder="jan@voorbeeld.nl" autocomplete="off">
+      <label>Wachtwoord (minimaal 6 tekens)</label><input class="veld" id="tWw" type="text" placeholder="bijv. Trekker2026" autocomplete="off">
+      ${isBeheerder() ? `<label>Rol</label><select class="veld" id="tRol" onchange="document.getElementById('tRechten').style.display=this.value==='beheerder'?'none':''"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select>` : '<input type="hidden" id="tRol" value="medewerker">'}
+      <div id="tRechten"><label>Wat mag deze medewerker?</label>
+        ${sjabloonKnoppen('sjabloonKiezen')}${rechtenLijst(k => STANDAARD[k] && (isBeheerder() || recht(k)), k => `data-recht="${k}" ${isBeheerder() || recht(k) ? '' : 'disabled title="Dit recht heb je zelf niet"'}`)}</div>
+      <label class="vinkje"><input type="checkbox" id="tChauffeur"> 🚜 Chauffeur: staat in de lijst "wie rijdt er?" op de trekker-tablets</label>
+      <button class="knop" id="tKnop" onclick="maakMedewerker()">Account aanmaken</button>
+      <p class="hint">Geef de medewerker zijn e-mail en wachtwoord door. Hij kan het wachtwoord daarna zelf wijzigen met 🔑.</p>
+    </section>`}
+    ${teamLijst('👥 Medewerkers', mensen, rij)}
+    ${apparaten.length ? teamLijst('📱 Tablets en werkplekken', apparaten, rij, 'Gedeelde apparaten: trekker-tablets, de prikklok in de kantine, de heftruck/koelcel en de kieplijst-telefoon.') : ''}
+    <section class="kaartje"><p class="hint" style="margin:0">Tik op een naam om alles te zien. ✏️ naam, e-mail, wachtwoord en rol · 🔑 nieuw wachtwoord · 🛡️ rechten${isBeheerder() ? ' · ⭐ beheerder/medewerker' : ''} · × verwijderen. Beheerders mogen alles.${isBeheerder() ? '' : ' Je kunt alleen rechten geven die je zelf hebt, en geen beheerders aanpassen.'}</p></section>`;
+}
+const isTabletAccount = u => !!(u.apparaat || u.prikklok || u.werkplek);
+const teamLijst = (titel, l, rij, uitleg = '') => `<section class="kaartje"><h4>${titel} (${l.length})</h4>${uitleg ? `<p class="hint" style="margin-top:0">${uitleg}</p>` : ''}${l.map(rij).join('') || '<p class="hint">Nog niemand.</p>'}</section>`;
+function htmlNieuweTablet() {
+  return `<h4 style="cursor:pointer;display:flex;justify-content:space-between" onclick="nieuwOpen=false;render(true)">Nieuwe tablet <span class="teamPijl">▴ inklappen</span></h4>
+    <label>Wat voor tablet?</label><select class="veld" id="nbSoort" onchange="document.getElementById('nbTrekWrap').style.display=this.value==='trekker'?'':'none'">
+      <option value="trekker">🚜 Trekker-tablet</option><option value="prikklok">⏰ Prikklok (iPad in de kantine om in te klokken)</option>
+      <option value="koelcel">❄️ Heftruck / koelcel (scannen, koelcellen en kiepen)</option><option value="kiep">🧺 Kieplijst (telefoon van de heftruck bij de sorteerlijn)</option></select>
+    <label>Naam</label><input class="veld" id="nbNaam" placeholder="bijv. T6 311" autocomplete="off">
+    <div id="nbTrekWrap"><label>In welke trekker?</label><select class="veld" id="nbTrekker"><option value="">— nog geen —</option>${S.tractoren.map(t => `<option value="${t.id}">${esc(t.naam)}</option>`).join('')}</select></div>
+    <label>Inlognaam (e-mail)</label><input class="veld" id="nbMail" type="email" placeholder="bijv. t6@jullie-bedrijf.nl" autocomplete="off">
+    <label>Wachtwoord (minimaal 6 tekens)</label><input class="veld" id="nbWw" type="text" autocomplete="off">
+    <button class="knop" id="nbKnop" onclick="maakTablet()">Tablet aanmaken</button>
+    <p class="hint">Log met deze inlognaam en dit wachtwoord in op de tablet. De tablet kan geen persoonlijke gegevens zien en uitloggen kan alleen met het wachtwoord.</p></section>`;
+}
+async function maakTablet() {
+  const soort = $('#nbSoort').value, naam = $('#nbNaam').value.trim(), email = $('#nbMail').value.trim(), ww = $('#nbWw').value, trekker = $('#nbTrekker')?.value || '';
+  if (!naam || !email || !ww) { toast('Vul naam, inlognaam en wachtwoord in', 1); return; }
+  const rechten = soort === 'trekker' ? sjabloonRechten('trekker') : {...STANDAARD};
+  $('#nbKnop').disabled = true;
+  const {error} = await sb.rpc('maak_medewerker', {p_email: email, p_wachtwoord: ww, p_naam: naam, p_rol: 'medewerker', p_rechten: rechten});
+  $('#nbKnop').disabled = false;
+  if (error) { toast(foutTekst(error), 1); return; }
+  await laadTeam(); const u = S.profielen.find(x => (x.email || '').toLowerCase() === email.toLowerCase());
+  if (!u) { toast('Aangemaakt, maar niet teruggevonden: stel het soort apparaat in bij de naam', 1); nieuwOpen = false; render(true); return; }
+  if (soort === 'trekker') { const {error: e2} = await sb.rpc('zet_profiel_vlag', {p_id: u.id, p_chauffeur: null, p_apparaat: true}); if (e2) toast(foutTekst(e2), 1); else u.apparaat = true; if (trekker) await zetTrekker(u.id, trekker); }
+  else if (soort === 'prikklok') await zetPrikklok(u.id, true);
+  else await zetWerkplek(u.id, soort);
+  nieuwOpen = false; await laadTeam(); toast(`📱 ${naam} aangemaakt`);
 }
 const foutTekst = e => { const t = (e?.message || String(e)).replace(/^.*?ERROR:\s*/, ''), k = t.match(/NIET_INGEKLOKT:\s*(.*)/), b = t.match(/BEZIG_ANDER:\s*(.*)/);
   if (b) return `${b[1]}. Alleen die persoon zelf of een beheerder kan dat stoppen.`; return k ? `⏰ ${k[1].charAt(0).toUpperCase() + k[1].slice(1)}. Klok eerst in op de iPad in de kantine.` : t; };
