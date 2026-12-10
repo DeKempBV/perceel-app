@@ -1445,6 +1445,7 @@ const isBeheerder = () => mijnProfiel()?.rol === 'beheerder';
 const perceel = id => S.percelen.find(p => p.id === id);
 let wijsAan = false;   // bezig met een punt aanwijzen op de kaart
 const geenSnap = l => { if (l?.eachLayer) l.eachLayer(geenSnap); if (l?.options) l.options.snapIgnore = true; return l; };   // niet op deze laag snappen
+let perceelKlikMs = 0;
 const tekent = () => !!(map && (map.pm.globalDrawModeEnabled() || vormLaag || wijsAan || (typeof TM !== 'undefined' && TM.aan && TM.prik)));   // ook bij vlag/gebied aantikken in de trekker-app
 const TYPES = {
   veld: {naam: 'Veld', emoji: '🌾', kleur: '#f4c430'},
@@ -3769,7 +3770,7 @@ function alleLagen() {
     ${rij('kwTrekkers', '🚜 Tractoren', aan('_tractoren'))}
     ${rij('kwBeregening', '💧 Beregening (pompen, leidingen, haspels)', weergave._beregening === true)}</div>
     <div class="aiVelden" style="margin:0 0 6px 28px"><span>Grootte trekkers</span><input type="range" id="kwTrGrootte" min="0.5" max="3" step="0.25" value="${trekkerGrootte()}" style="flex:1"><b id="kwTrG">${Math.round(trekkerGrootte() * 100)}%</b></div>
-    ${typeof TM !== 'undefined' && TM.aan ? rij('kwZiektes', '🐛 Ziektes en plagen', aan('_ziektes')) + rij('kwTmVol', '🗺️ Alle velden met alle info (uit = alleen het veld waar je nu bent, de rest alleen de omtrek; lichter voor de tablet)', aan('_tmVol', false)) : ''}
+    ${typeof TM !== 'undefined' && TM.aan ? rij('kwZiektes', '🐛 Ziektes en plagen', aan('_ziektes')) : ''}${rij('kwTmVol', '🗺️ Alle velden met alle info (uit = alleen het aangetikte veld; de rest alleen de omtrek en vlaggen, veel lichter)', aan('_tmVol', false))}
     <div style="font-weight:700;font-size:13px;margin:10px 0 6px">🛰️ Luchtfoto</div>
     <div class="pnoSeg" style="flex-wrap:wrap">${[['esri', 'Esri (licht)'], ['pdok', 'PDOK (scherper, zwaarder)']].map(([k, l]) => `<button class="${(pdokGebruiken() ? 'pdok' : 'esri') === k ? 'aan' : ''}" onclick="zetLuchtfoto('${k}');alleLagen()">${l}</button>`).join('')}</div>
     <div style="font-weight:700;font-size:13px;margin:10px 0 6px">🌍 Ondergrond (PDOK, alleen in Nederland)</div>
@@ -3782,7 +3783,7 @@ function alleLagen() {
   const m = $('#modal'); m.classList.add('open'); m.scrollTop = 0; m.querySelector('.dialoog').scrollTop = alleLagen.scroll || 0;
   const toepassen = () => {
     weergave._g = Object.fromEntries(LAAG.map(k => [k, $('#kw_' + k).checked]));
-    weergave._namen = $('#kwNamen').checked; weergave._gewasIcoon = $('#kwGewas').checked; weergave._omtrek = $('#kwOmtrek').checked; weergave._alleTaken = $('#kwAlleTaken').checked; weergave._tractoren = $('#kwTrekkers').checked; weergave._beregening = $('#kwBeregening').checked; if ($('#kwZiektes')) { weergave._ziektes = $('#kwZiektes').checked; weergave._tmVol = $('#kwTmVol').checked; try { tekenWaarnemingen(); } catch {} } if ($('#kwVoertuigen')) weergave._voertuigen = $('#kwVoertuigen').checked;
+    weergave._namen = $('#kwNamen').checked; weergave._gewasIcoon = $('#kwGewas').checked; weergave._omtrek = $('#kwOmtrek').checked; weergave._alleTaken = $('#kwAlleTaken').checked; weergave._tractoren = $('#kwTrekkers').checked; weergave._beregening = $('#kwBeregening').checked; if ($('#kwTmVol')) weergave._tmVol = $('#kwTmVol').checked; if ($('#kwZiektes')) { weergave._ziektes = $('#kwZiektes').checked; try { tekenWaarnemingen(); } catch {} } if ($('#kwVoertuigen')) weergave._voertuigen = $('#kwVoertuigen').checked;
     bewaarWeergave(); render(true);
   };
   m.querySelectorAll('input[type=checkbox]').forEach(i => i.onchange = toepassen);
@@ -4995,6 +4996,14 @@ function initKaart() {
   laag = L.layerGroup().addTo(map); markLaag = L.layerGroup().addTo(map); focusLaag = L.layerGroup().addTo(map); pijlLaag = L.layerGroup().addTo(map);
   tractorLaag = L.layerGroup().addTo(map); locatieLaag = L.layerGroup().addTo(map); voertuigLaag = L.layerGroup().addTo(map);
   map.on('zoomend', zetKaartSchaal);
+  // naast een perceel tikken (op de kaart, niet op een veld) = niets meer gekozen
+  map.on('click', e => {
+    if (Date.now() - perceelKlikMs < 400 || tekent() || wijsAan || kwast !== undefined || gekozenPlant !== undefined || gereedschap || partijKwast) return;
+    try { if (perceelOpPunt(puntGeo([e.latlng.lng, e.latlng.lat]))) return; } catch {}   // toch op een veld (bijv. een vlag of ziekte aangetikt): niets doen
+    if (typeof TM !== 'undefined' && TM.aan) return;
+    if (MW.aan) { if (MW.perceel) mwPerceelDicht(); return; }
+    if (actief && tab === 'percelen') { actief = null; render(true); }
+  });
   // plantinfo komt pas bij inzoomen: opnieuw tekenen als je over die grens zoomt
   let zoomNiv = map.getZoom() >= 16 ? 2 : map.getZoom() >= 15 ? 1 : 0;
   map.on('moveend', () => { clearTimeout(plekTimer); plekTimer = setTimeout(plekBewaar, 300); });   // kaartpositie onthouden voor na verversen
@@ -5106,33 +5115,55 @@ function renderKaart() {
   if (trekker3d) { const tk = S.taken.find(x => x.id === trekker3d.id); if (!tk || tk.klaar || !zichtbaar(tk.perceel_id || tk.van_perceel)?.taken || taakFocus !== tk.id) verbergTrekker3d(); }
   laag.clearLayers(); pijlLaag.clearLayers(); tractorLaag.clearLayers();
   const toonNamen = weergave._namen !== false, toonOmtrek = weergave._omtrek !== false, toonGewas = weergave._gewasIcoon !== false;
+  // Niet aangetikte velden: alleen de omtrek (en de vlaggen, die tekent tekenMarkeringen). Het aangetikte veld krijgt alles.
+  // Via 🗂️ Lagen → "Alle velden met alle info" kun je het oude beeld terugzetten.
+  const gekozen = p => p.id === actief || (tmAan && p.id === TM.pid) || (MW.aan && p.id === MW.perceel);
+  const probeer = (wat, f) => { try { f(); } catch (e) { console.warn(wat, e); meldFout(e); } };
+  const klikPerceel = p => ev => {
+    if (tmAan) { if (TM.prik) return; L.DomEvent.stopPropagation(ev); tmPerceelKiezen(p.id); return; }
+    if (MW.aan) { if (wijsAan) return; L.DomEvent.stopPropagation(ev); mwPerceel(p.id); return; }
+    if (tekent()) return; L.DomEvent.stopPropagation(ev); perceelKlikMs = Date.now(); kies(p.id); };
   S.percelen.forEach(p => { if (!p?.geo) return;
-    const licht = tmAan && p.id !== TM.pid && weergave._tmVol !== true;   // trekker-kaart: via 🗂️ Lagen in te stellen   // trekker-kaart: van de andere percelen alleen de omtrek en de naam (scheelt geheugen)
-    try {
-    const isA = p.id === actief;
-    const T = typeVan(p);
-    L.geoJSON(p.geo, {style: {stroke: false, fillColor: T.kleur,
-      fillOpacity: !toonOmtrek ? 0.001 : p.type === 'pand' ? .4 : p.type === 'kas' ? .25 : isA ? .06 : .12}})
-      .on('click', () => { if (tmAan) { tmPerceelKiezen(p.id); return; } if (MW.aan && !wijsAan) { mwPerceel(p.id); return; } if (!tekent()) kies(p.id); }).addTo(laag);
+    const isA = p.id === actief, licht = !gekozen(p) && weergave._tmVol !== true;
+    probeer('perceel vlak ' + p.naam, () => {
+      const T = typeVan(p);
+      L.geoJSON(p.geo, {style: {stroke: false, fillColor: T.kleur,
+        fillOpacity: !toonOmtrek || licht ? 0.001 : p.type === 'pand' ? .4 : p.type === 'kas' ? .25 : isA ? .06 : .12}}).on('click', klikPerceel(p)).addTo(laag);
+    });
+    if (p.uitgeschakeld || licht) return;
     const zb = zichtbaar(p.id);
-    // lijntjes tussen de sporen alleen bij het gekozen perceel (en laag "Sporen" aan); de kleuren van wat er staat blijven altijd
-    if (!p.uitgeschakeld && !licht) alleZones(p).forEach(z => { { spoorRandAan = zb.sporen && (isA || (tmAan && p.id === TM.pid)); tekenGewasVlak(z, p, isA); tekenZone(z, isA); tekenPlan(z, isA); if (isA && zb.sporen && abZien()) tekenABLijn(z); spoorRandAan = true; } if (zb.spuit) { tekenSpuit(z); if (isA) tekenVakLetters(z); } });
-    if (!p.uitgeschakeld && !licht) { try { tekenKopOmtrek(p); } catch (e) { console.warn('kopeinde omtrek', e); } }
-    if (isA && !p.uitgeschakeld && !licht && lagenVan(p.id).info && p.type !== 'pand' && map.getZoom() >= 15) { try { tekenPlantInfo(p); } catch (e) { console.warn('plantinfo', e); } }
-    if (toonOmtrek) {
-      (p.vakken || []).map(v => vakZone(p, v).binnen).filter(Boolean).forEach(g => L.geoJSON(g, {interactive: false,
-        style: {color: '#ffffff', weight: isA ? 2.5 : 1.5, dashArray: '6,5', fill: false, opacity: .9}}).addTo(laag));
-      L.geoJSON(p.geo, {interactive: false, style: p.uitgeschakeld ? {color: '#9e9e9e', weight: isA ? 3 : 2, dashArray: '6,6', fill: false}
-        : {color: T.kleur, weight: isA ? 5 : 2.5, fill: false}}).addTo(laag);   // gekozen perceel: zelfde kleur (geel), alleen dikker
-    }
-    const ic = toonGewas && !p.uitgeschakeld && isA ? gewasIcoontjes(p, 6) : '';   // niet gekozen perceel: alleen de naam
-    if (toonNamen || ic) {
-      const pt = turf.pointOnFeature(p.geo).geometry.coordinates;
-      const naam = toonNamen ? (p.type && p.type !== 'veld' ? T.icoon + ' ' : '') + esc(p.naam) + (p.uitgeschakeld ? ' ⏸️' : '') : '';
-      L.tooltip({permanent: true, direction: 'center', className: 'perceel-label' + (toonNamen ? '' : ' alleen-iconen'), interactive: false})
-        .setLatLng([pt[1], pt[0]]).setContent(naam + (ic ? `<div class="labelgewas">${ic}</div>` : '')).addTo(laag);
-    }
-  } catch (e) { console.warn('Perceel tekenen mislukt:', p.naam, e); } });
+    // lijntjes tussen de sporen alleen bij het gekozen perceel (en laag "Sporen" aan)
+    alleZones(p).forEach(z => {
+      spoorRandAan = zb.sporen && gekozen(p);
+      probeer('gewasvlak ' + p.naam, () => tekenGewasVlak(z, p, isA));
+      probeer('sporen ' + p.naam, () => tekenZone(z, isA));
+      probeer('plan ' + p.naam, () => tekenPlan(z, isA));
+      if (isA && zb.sporen && abZien()) probeer('AB-lijn', () => tekenABLijn(z));
+      spoorRandAan = true;
+      if (zb.spuit) probeer('spuit/sproeier ' + p.naam, () => { tekenSpuit(z); if (isA) tekenVakLetters(z); });
+    });
+    probeer('kopeinde omtrek', () => tekenKopOmtrek(p));
+    if (isA && lagenVan(p.id).info && p.type !== 'pand' && map.getZoom() >= 15) probeer('plantinfo', () => tekenPlantInfo(p));
+  });
+  // omtrekken en namen in een tweede ronde: altijd bovenop alles, ook bovenop de sporen van het buurveld
+  S.percelen.forEach(p => { if (!p?.geo) return;
+    probeer('omtrek ' + p.naam, () => {
+      const isA = p.id === actief || gekozen(p), T = typeVan(p);
+      if (toonOmtrek) {
+        if (isA) (p.vakken || []).map(v => vakZone(p, v).binnen).filter(Boolean).forEach(g => L.geoJSON(g, {interactive: false,
+          style: {color: '#ffffff', weight: 2.5, dashArray: '6,5', fill: false, opacity: .9}}).addTo(laag));
+        L.geoJSON(p.geo, {interactive: false, style: p.uitgeschakeld ? {color: '#9e9e9e', weight: isA ? 3 : 2, dashArray: '6,6', fill: false}
+          : {color: T.kleur, weight: isA ? 5 : 2.5, fill: false}}).addTo(laag);   // gekozen perceel: zelfde kleur (geel), alleen dikker
+      }
+      const ic = toonGewas && !p.uitgeschakeld && isA ? gewasIcoontjes(p, 6) : '';   // niet gekozen perceel: alleen de naam
+      if (toonNamen || ic) {
+        const pt = turf.pointOnFeature(p.geo).geometry.coordinates;
+        const naam = toonNamen ? (p.type && p.type !== 'veld' ? T.icoon + ' ' : '') + esc(p.naam) + (p.uitgeschakeld ? ' ⏸️' : '') : '';
+        L.tooltip({permanent: true, direction: 'center', className: 'perceel-label' + (toonNamen ? '' : ' alleen-iconen'), interactive: false})
+          .setLatLng([pt[1], pt[0]]).setContent(naam + (ic ? `<div class="labelgewas">${ic}</div>` : '')).addTo(laag);
+      }
+    });
+  });
   tekenMarkeringen();
   focusLaag.clearLayers();
   taakKnopKaart();
@@ -5339,7 +5370,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v260';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v261';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
