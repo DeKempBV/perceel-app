@@ -2991,13 +2991,13 @@ function locLatLng(t, kant) {
 }
 const locNaam = (t, kant) => t[kant + '_punt'] ? '📍 punt op de kaart' : perceel(t[kant + '_perceel'])?.naam || '?';
 const verplaatsTekst = t => `${t.aantal ? (+t.aantal).toLocaleString('nl-NL') + ' ' + esc(t.aantal_eenheid || '') + ' ' : ''}${esc(t.wat || '')}: ${esc(locNaam(t, 'van'))} → ${esc(locNaam(t, 'naar'))}`;
-function wijsPuntAan(tekst) {
+function wijsPuntAan(tekst, stopTekst = 'Annuleren') {
   return new Promise(klaar => {
     wijsAan = true; paneelKlein(); document.body.classList.add('mwWijs');
     const af = v => { wijsAan = false; document.body.classList.remove('mwWijs'); map.off('click', klik); banner(null); map.getContainer().style.cursor = ''; klaar(v); };
     const klik = e => af({type: 'Feature', properties: {}, geometry: {type: 'Point', coordinates: [e.latlng.lng, e.latlng.lat]}});
     map.on('click', klik); map.getContainer().style.cursor = 'crosshair';
-    banner(`<b>📍 ${tekst}</b><br>Tik op de kaart op de juiste plek.`, [['Annuleren', () => af(null)]]);
+    banner(`<b>📍 ${tekst}</b><br>Tik op de kaart op de juiste plek.`, [[stopTekst, () => af(null)]]);
   });
 }
 async function verplaatsFormulier(id, voor = {}) {
@@ -5375,7 +5375,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v264';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v266';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20272,7 +20272,7 @@ function droogtePercelen() {
    - Installatie: pompen, putten, kranen, haspelplekken (punten) en hoofdleidingen (lijnen) op de kaart; per perceel de systemen.
    ===================================================================================== */
 const BER_SYS = {haspel: ['🌀', 'Haspel'], sproeiers: ['💦', 'Sproeiers'], druppel: ['💧', 'Druppelslangen']};
-const BER_INST = {pomp: ['⛽', 'Pomp'], put: ['🕳️', 'Put'], kraan: ['🚰', 'Kraan'], hydrant: ['🧯', 'Hydrant'], bestuurshok: ['🛖', 'Bestuurshok'], haspelplek: ['🌀', 'Haspelplek'], leiding: ['〰️', 'Hoofdleiding'], overig: ['📍', 'Overig']};
+const BER_INST = {pomp: ['⛽', 'Pomp'], put: ['🕳️', 'Put'], kraan: ['🚰', 'Kraan'], hydrant: ['💧', 'Hydrant'], bestuurshok: ['💻', 'Bestuurshok'], haspelplek: ['🌀', 'Haspelplek'], leiding: ['〰️', 'Hoofdleiding'], overig: ['📍', 'Overig']};
 const BER_STATUS = {gepland: ['🗓️', 'Gepland', '#607d8b'], bezig: ['💧', 'Bezig', '#1e88e5'], klaar: ['✅', 'Klaar', '#2e7d32'], geannuleerd: ['✖', 'Geannuleerd', '#9e9e9e']};
 let berWeergave = 'planning', berDag = null;
 const berVandaag = () => berDag || vandaag();
@@ -20493,12 +20493,14 @@ async function berInstForm(id) {
   const ps = S.percelen.filter(p => p.type !== 'pand').sort((a, c) => a.naam.localeCompare(c.naam, 'nl'));
   const w = await formulier(id ? '✏️ Beregening op de kaart' : '＋ Op de kaart zetten', [
     {k: 'soort', label: 'Wat is het?', type: 'select', waarde: x.soort, opties: Object.entries(BER_INST).map(([k, [i, n]]) => [k, i + ' ' + n])},
+    ...(id ? [] : [{k: 'meer', label: 'Hoeveel?', type: 'select', waarde: 'meer', opties: [['meer', '📍📍 Meerdere achter elkaar aantikken (zonder naam)'], ['een', '📍 Eén, met naam en info']]}]),
     {k: 'naam', label: 'Naam (mag leeg)', waarde: x.naam || '', placeholder: 'bijv. Put achter de schuur'},
     {k: 'perceel_id', label: 'Bij welk perceel? (mag leeg)', type: 'select', waarde: x.perceel_id || '', opties: [['', '—'], ...ps.map(p => [p.id, p.naam])]},
     {k: 'm3_uur', label: 'Capaciteit m³/u (pomp/put, mag leeg)', type: 'number', waarde: x.eigenschappen?.m3_uur ?? ''},
     {k: 'info', label: 'Extra info (bijv. diameter, kraannummer)', waarde: x.eigenschappen?.info || ''},
     ...(id ? [{k: 'opnieuw', label: 'Plek', type: 'select', waarde: 'nee', opties: [['nee', 'Laten staan'], ['ja', 'Opnieuw aanwijzen op de kaart']]}] : [])], id ? 'Opslaan' : 'Aanwijzen op de kaart');
   if (!w) return;
+  if (!id && w.meer === 'meer' && w.soort !== 'leiding') { berInstMeer(w); return; }
   let geo = x.geo;
   if (!id || w.opnieuw === 'ja') {
     $('#modal').classList.remove('open'); if (VOL_TABS.has(tab)) kaartTonen(true);
@@ -20511,6 +20513,23 @@ async function berInstForm(id) {
   if (res.error) { toast(/does not exist|schema cache/i.test(res.error.message) ? 'Draai eerst beregening_plan.sql in Supabase' : foutTekst(res.error), 1); return; }
   S.beregening_installatie = [...(S.beregening_installatie || []).filter(y => y.id !== res.data.id), res.data];
   weergave._beregening = true; bewaarWeergave(); render(true); toast('💧 Op de kaart gezet');
+}
+// meerdere putten/hydranten/kranen achter elkaar: elke tik is er één (het perceel zoekt hij zelf), tot je op Klaar tikt
+async function berInstMeer(w) {
+  $('#modal').classList.remove('open'); if (VOL_TABS.has(tab)) kaartTonen(true);
+  weergave._beregening = true; bewaarWeergave();
+  if (w.perceel_id) { const p = perceel(w.perceel_id); if (p?.geo) try { map.fitBounds(L.geoJSON(p.geo).getBounds(), {maxZoom: 18}); } catch {} }
+  const naam = (BER_INST[w.soort]?.[1] || 'plek').toLowerCase(); let n = 0;
+  for (;;) {
+    const geo = await wijsPuntAan(`${BER_INST[w.soort]?.[0] || '📍'} Tik op de plek van ${n ? 'de volgende ' : 'een '}${naam}${n ? ` (${n} gezet)` : ''}`, '✓ Klaar');
+    if (!geo) break;
+    let pid = null; try { pid = perceelOpPunt(geo)?.id || w.perceel_id || null; } catch {}
+    const rij = {soort: w.soort, naam: null, perceel_id: pid, geo, eigenschappen: {m3_uur: leesGetal(w.m3_uur, null), info: w.info?.trim() || null}, door: naamMe()};
+    const res = await sb.from('beregening_installatie').insert(rij).select().single();
+    if (res.error) { toast(/does not exist|schema cache|check constraint/i.test(res.error.message) ? 'Draai eerst de nieuwe beregening_plan.sql in Supabase' : foutTekst(res.error), 1); break; }
+    S.beregening_installatie = [...(S.beregening_installatie || []), res.data]; n++; render(true);
+  }
+  if (n) toast(`💧 ${n} ${n === 1 ? naam : ({put: 'putten', hydrant: 'hydranten', kraan: 'kranen', pomp: 'pompen', bestuurshok: 'bestuurshokken', haspelplek: 'haspelplekken'}[w.soort] || 'plekken')} op de kaart gezet`);
 }
 async function berInstWeg(id) {
   const x = (S.beregening_installatie || []).find(y => y.id === id); if (!x || !await bevestig('Van de kaart halen?', x.naam || BER_INST[x.soort]?.[1] || '')) return;
