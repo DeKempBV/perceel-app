@@ -5375,7 +5375,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v266';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v268';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20544,7 +20544,9 @@ function berInstToon(id) {
 // op de kaart tekenen (laag "💧 Beregening" in 🗂️ Lagen; op het beregeningsscherm altijd)
 function tekenBeregening(laag) {
   if (!(weergave._beregening === true || tab === 'water')) return;
-  const ic = (t, kleur = '#1565c0') => L.divIcon({className: '', html: `<div style="font-size:22px;line-height:1;filter:drop-shadow(0 1px 2px #000a)">${t}</div>`, iconSize: [24, 24], iconAnchor: [12, 12]});
+  // klein houden (ver uitgezoomd nog kleiner), zodat ze het veld niet bedekken
+  const px = map.getZoom() >= 18 ? 16 : map.getZoom() >= 16 ? 13 : 11;
+  const ic = (t, kleur = '#1565c0') => L.divIcon({className: '', html: `<div style="font-size:${px}px;line-height:1;filter:drop-shadow(0 1px 1px #000a)">${t}</div>`, iconSize: [px + 2, px + 2], iconAnchor: [(px + 2) / 2, (px + 2) / 2]});
   (S.beregening_installatie || []).forEach(x => { try {
     const titel = `${BER_INST[x.soort]?.[0] || '📍'} ${esc(x.naam || BER_INST[x.soort]?.[1] || '')}${x.eigenschappen?.m3_uur ? ' · ' + getal(x.eigenschappen.m3_uur) + ' m³/u' : ''}${x.eigenschappen?.info ? '<br>' + esc(x.eigenschappen.info) : ''}`;
     if (x.geo?.geometry?.type === 'LineString') L.geoJSON(x.geo, {style: {color: '#1565c0', weight: 5, opacity: .85}}).bindTooltip(titel, {sticky: true}).addTo(laag);
@@ -21977,8 +21979,11 @@ async function open3D(opt = {}) {
   if (drieD) { try { drieD.remove(); } catch {} drieD = null; }
   const c = map.getCenter();
   drieD = new maplibregl.Map({maxZoom: 24, container: 'drieDKaart', center: [c.lng, c.lat], zoom: Math.max(map.getZoom() - .5, 12), pitch: 62, bearing: -20, maxPitch: 80, attributionControl: {compact: true},
-    style: {version: 8, sources: {sat: {type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Esri'}},
-      layers: [{id: 'achtergrond', type: 'background', paint: {'background-color': '#c9d6bf'}}, {id: 'sat', type: 'raster', source: 'sat', paint: {'raster-fade-duration': 150}}]}});
+    // zelfde scherpe luchtfoto als op de gewone kaart: PDOK (8 cm, alleen Nederland) over Esri heen; Esri tot zoom 19
+    style: {version: 8, sources: {sat: {type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 19, attribution: 'Esri'},
+        ...(pdokGebruiken() ? {pdok: {type: 'raster', tiles: ['https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg'], tileSize: 256, minzoom: 6, maxzoom: 20, bounds: [3.2, 50.7, 7.3, 53.6], attribution: 'Beeldmateriaal Nederland (PDOK)'}} : {})},
+      layers: [{id: 'achtergrond', type: 'background', paint: {'background-color': '#c9d6bf'}}, {id: 'sat', type: 'raster', source: 'sat', paint: {'raster-fade-duration': 150}},
+        ...(pdokGebruiken() ? [{id: 'pdok', type: 'raster', source: 'pdok', paint: {'raster-fade-duration': 150}}] : [])]}});
   drieD.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'top-right');
   ['mousedown', 'touchstart', 'wheel'].forEach(e => drieD.getCanvas().addEventListener(e, () => { stopOrbit(); if (film.aan) stopFilm(); }, {passive: true}));
   drieD.on('load', () => {
