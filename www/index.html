@@ -678,6 +678,8 @@ details.szblok summary h4{margin:6px 0}
 .mKop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.mLogo{font-weight:800;opacity:.8}
 .mKop h1{font-size:clamp(26px,5vw,36px);margin:8px 0 4px;letter-spacing:-.5px}.mKop p{margin:0;opacity:.85;text-transform:capitalize}
 .mUit{border:0;background:rgba(255,255,255,.15);color:#fff;border-radius:12px;padding:8px 12px;font-size:18px;cursor:pointer}
+.mKnoppen{display:flex;gap:8px;align-items:center;flex:none}.mSimpel{font-size:14px;font-weight:700;white-space:nowrap}
+body.menuOpen #mwWissel{display:none}
 .mTegels{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:24px}
 .mTegel{display:flex;align-items:center;gap:14px;text-align:left;border:0;border-radius:18px;padding:18px;background:#fff;color:var(--tekst);box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:pointer;transition:transform .15s}
 .mTegel:hover{transform:translateY(-2px)}.mTegel:active{transform:scale(.98)}
@@ -1091,6 +1093,7 @@ body.sleept #panel,body.sleept #map,body.sleept #kaartUI,body.sleept #paneelKnop
 #mwScherm{position:fixed;inset:0;z-index:2500;pointer-events:none;display:flex;flex-direction:column}
 #mwScherm>*{pointer-events:auto}
 body.mwAan #panel,body.mwAan #paneelKnop,body.mwAan #rand,body.mwAan #hoofdmenu,body.mwAan #kaartUI .zoek,body.mwAan #filmKnop,body.mwAan .drieknop,body.mwAan #kaartUI .fab,body.mwAan #radarKnop{display:none!important}
+body.mwAan #aiKnop{display:none!important}   /* in de simpele app: knop "Vraag het de app" op Vandaag */
 body.mwAan #map,body.mwAan #kaartUI{left:0!important;bottom:calc(62px + env(safe-area-inset-bottom))!important;top:0!important}
 body.mwAan .knoppenrechts{bottom:12px!important}
 .mwInhoud{flex:1;overflow:auto;background:#f3f6f1;padding:calc(14px + env(safe-area-inset-top)) 14px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -1100,7 +1103,6 @@ body.mwAan .knoppenrechts{bottom:12px!important}
 .mwNav button.aan{color:var(--groen2);font-weight:700}.mwNav button.aan span{filter:none;opacity:1}
 .mwNav em{position:absolute;top:-4px;right:-12px;background:#e53935;color:#fff;font-style:normal;font-size:11px;font-weight:700;border-radius:9px;padding:1px 5px;line-height:1.3}
 #mwWissel{position:fixed;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:3600;border:0;border-radius:18px;background:#1f4d2b;color:#fff;font-weight:700;font-size:13px;padding:8px 12px;box-shadow:0 3px 12px rgba(0,0,0,.3);cursor:pointer}
-body.menuOpen #mwWissel{right:calc(70px + env(safe-area-inset-right))}
 body.mwKaart #mwWissel{top:calc(64px + env(safe-area-inset-top))}
 .mwKop{padding:4px 96px 12px 2px}.mwPaginaKop{padding-right:96px}.mwKop h1{font-size:24px;color:var(--groen)}.mwKop p{color:var(--grijs);font-size:14px;margin-top:2px}
 .mwKlok{border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px;font-weight:600}.mwKlok.in{background:#e8f5e9;color:#1b5e20}.mwKlok.uit{background:#fff3e0;color:#e65100}
@@ -5388,7 +5390,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v283';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v285';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -8106,7 +8108,7 @@ function toonMenu() {
     <div class="mKop"><div><div class="mLogo">🌾 Perceel App</div><h1>${groet}, ${esc((naamMe() || '').split(' ')[0])}</h1>
       <p>${new Date().toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long'})} · teeltjaar ${esc(seizoenNaam(bekeken))}${isApparaat() ? ` · <b>🚜 tablet ${esc(tabletNaam())}</b>` : ''}
         · <a href="#" class="mVersie" onclick="event.preventDefault();appBijwerken(true)" title="Kijken of er een nieuwe versie is">🔄 ${APP_VERSIE}</a></p></div>
-      <button class="mUit" title="Uitloggen" onclick="${isApparaat() ? 'tmUitloggen()' : 'uitloggen()'}">🚪</button></div>
+      <div class="mKnoppen">${!isApparaat() && !isKoelcelPlek() && !isPrikklok() && mwMagUitgebreid() ? '<button class="mUit mSimpel" title="Naar de simpele app" onclick="mwAanzetten()">📱 Simpel</button>' : ''}<button class="mUit" title="Uitloggen" onclick="${isApparaat() ? 'tmUitloggen()' : 'uitloggen()'}">🚪</button></div></div>
     <div class="mTegels">
       ${blokkenVolgorde().filter(k => blokZichtbaar(k)).map(k => tegel(k, '', '', blokInfo(k))).join('')}
     </div>
@@ -8204,6 +8206,7 @@ function mwVandaagHtml() {
       ${mwKnop('🚩', 'Vlag zetten', "mwVlag()")}
       ${magBestellen() ? mwKnop('🛒', 'Iets aanvragen', "mwGa('ik','bestellen')") : ''}
       ${mwKnop('🤒', ziekNu ? 'Ziek / beter' : 'Ziek melden', "mwGa('uren')")}
+      ${magAI() ? mwKnop('💬', 'Vraag het de app', 'aiOpen(true)') : ''}
     </div>
     <section class="kaartje"><h4>📋 Jouw werk vandaag ${mijn.length ? `<span class="mwTel">${mijn.length}</span>` : ''}</h4>
       ${mijn.length ? mijn.slice(0, 4).map(t => taakHtml(t, true)).join('') + (mijn.length > 4 ? `<button class="link" onclick="mwGa('taken')">Nog ${mijn.length - 4} meer ›</button>` : '')
@@ -11464,7 +11467,7 @@ const tmRooiFocus = () => { const t = mijnBezig(); try { return !!(t && !isRolTa
    Nieuwe schermen of functies bouwt de AI niet zelf (dat gaat via de ontwikkelaar); wel gegevens vastleggen en regels instellen.
    ===================================================================================== */
 const AI = {open: false, berichten: [], bezig: false, bijlage: null, refs: {}, luistert: false};
-const magAI = () => !isApparaat() && !isPrikklok() && (isBeheerder() || recht('ai_gebruiken'));
+const magAI = () => !isApparaat() && !isPrikklok() && (isBeheerder() || recht('ai_gebruiken') || recht('uitgebreide_app'));   // wie mag wisselen naar de uitgebreide app, mag ook de AI vragen
 function aiKnop() {
   let b = $('#aiKnop');
   if (!magAI() || (typeof TM !== 'undefined' && TM.aan)) { b?.remove(); return; }
