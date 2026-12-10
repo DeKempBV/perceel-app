@@ -5266,7 +5266,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v251';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v252';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18693,14 +18693,32 @@ function terugWapen() {
   try { if (TERUG.gewapend || (!isTabletApp() && opHoofdmenu())) return;
     history.pushState({perceelApp: 1}, '', location.href); TERUG.gewapend = true; } catch {}
 }
+// een venster dichtdoen via zijn eigen Annuleren/Sluiten/✕ (zodat wachtende vragen netjes stoppen)
+const SLUIT_TEKST = /^(✕|✖|×|✕ Annuleren|Annuleren|Sluiten|Terug|◀ Terug|Nee)$/i;
+function modalSluiten() {
+  const m = $('#modal'); if (!m?.classList.contains('open')) return false;
+  try { etScanStop?.(); } catch {}
+  const k = m.querySelector('#mNee, #kwDicht') || [...m.querySelectorAll('button')].find(b => SLUIT_TEKST.test(b.textContent.trim()));
+  if (k) k.click(); if (m.classList.contains('open')) m.classList.remove('open');
+  return true;
+}
+function tmPopupSluiten(pop) {
+  const k = [...pop.querySelectorAll('button')].find(b => SLUIT_TEKST.test(b.textContent.trim()));
+  if (k) { k.click(); return; }
+  if (TM.rijKeuze) TM.rijKeuze = null; else if (TM.wagen) TM.wagen = null; else TM.popup = null;
+  tmRender();
+}
+// naast een venster tikken = dicht (alleen als je ook naast het venster begon te tikken, niet bij slepen/scrollen erin)
+let tikBegin = null;
+addEventListener('pointerdown', e => { tikBegin = e.target; }, true);
+addEventListener('click', e => {
+  const t = e.target; if (t !== tikBegin || !t.isConnected) return;
+  if (t.id === 'modal' && t.classList.contains('open')) { modalSluiten(); return; }
+  if (t.classList?.contains('tmPopup')) tmPopupSluiten(t);
+});
 function appTerugStap() {
   const m = $('#modal');
-  if (m?.classList.contains('open')) {   // venster open: dicht (via zijn eigen Annuleren/Sluiten/✕, zodat wachtende vragen netjes stoppen)
-    try { etScanStop?.(); } catch {}
-    const k = m.querySelector('#mNee, #kwDicht') || [...m.querySelectorAll('button')].find(b => /^(✕|✖|×|Annuleren|Sluiten|Terug|◀ Terug)$/i.test(b.textContent.trim()));
-    if (k) k.click(); if (m.classList.contains('open')) m.classList.remove('open');
-    return true;
-  }
+  if (m?.classList.contains('open')) { modalSluiten(); return true; }
   if ($('#hfCam')) { hfCamStop(); return true; }
   if (typeof TM !== 'undefined' && TM.aan) {
     if (TM.prik) { tmPrikStop(); return true; }
