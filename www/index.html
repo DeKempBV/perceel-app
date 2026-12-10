@@ -5080,7 +5080,7 @@ function renderKaart() {
       (p.vakken || []).map(v => vakZone(p, v).binnen).filter(Boolean).forEach(g => L.geoJSON(g, {interactive: false,
         style: {color: '#ffffff', weight: isA ? 2.5 : 1.5, dashArray: '6,5', fill: false, opacity: .9}}).addTo(laag));
       L.geoJSON(p.geo, {interactive: false, style: p.uitgeschakeld ? {color: '#9e9e9e', weight: isA ? 3 : 2, dashArray: '6,6', fill: false}
-        : {color: isA ? '#ffffff' : T.kleur, weight: isA ? 3.5 : 2.5, fill: false}}).addTo(laag);
+        : {color: T.kleur, weight: isA ? 5 : 2.5, fill: false}}).addTo(laag);   // gekozen perceel: zelfde kleur (geel), alleen dikker
     }
     const ic = toonGewas && !p.uitgeschakeld && isA ? gewasIcoontjes(p, 6) : '';   // niet gekozen perceel: alleen de naam
     if (toonNamen || ic) {
@@ -5266,7 +5266,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v249';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v251';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7046,9 +7046,8 @@ function tekenTractoren() {
   // stond de popup van een trekker open? dan na het opnieuw tekenen weer openen (anders verdwijnt hij bij elke beweging)
   const openId = Object.keys(trMarkers).find(id => trMarkers[id]?.isPopupOpen?.() && tractorLaag.hasLayer(trMarkers[id]));
   tractorLaag.clearLayers();
-  if (weergave._tractoren === false || !ziet('tractoren_volgen')) return;
-  if (volgId && routes[volgId]?.length > 1) routeTekenen(routes[volgId], tractorLaag);
-  if (routeTerug?.pts?.length > 1) routeTekenen(routeTerug.pts, tractorLaag);
+  if (weergave._tractoren === false || !ziet('tractoren_volgen')) { routeLaagLeeg(); return; }
+  routesBijwerken();
   S.tractoren.forEach(t => {
     if (t.lat == null || t.lng == null) return;
     const info = `<b>${esc(t.naam)}</b>${aangekoppeldTekst(t) ? `<br><small>⚙️ ${esc(aangekoppeldTekst(t))}</small>` : ''}<br>${isLive(t) ? `🟢 live${t.snelheid != null ? ' · ' + Math.round(t.snelheid) + ' km/u' : ''}` : '⚪ ' + geleden(t.bijgewerkt)}${t.bestuurder && isLive(t) ? '<br>👤 ' + esc(t.bestuurder) : ''}`;
@@ -7349,19 +7348,37 @@ async function routeLadenTabel(id, van, tot) {
   return uit;
 }
 // dik oranje = hef omlaag en aftakas aan (aan het werk), dun = rijden met de hef omhoog. Grote sprong (geen ontvangst) = geen lijn
+// De oranje route(s) staan in een eigen laag en worden alleen opnieuw getekend als er genoeg bij is gekomen (± 10 s),
+// bij in- of uitzoomen of bij een andere trekker. Eerder ging de hele route van vandaag (5 punten per seconde = tienduizenden)
+// bij elke beweging opnieuw de kaart op: daar liep de tablet op vast.
+let routeLaag = null, routeSleutel = '';
+const routeCanvas = typeof L !== 'undefined' ? L.canvas({padding: .3}) : null;
+function routeLaagLeeg() { routeLaag?.clearLayers(); routeSleutel = ''; }
+function routesBijwerken() {
+  if (!map) return;
+  routeLaag ||= L.layerGroup().addTo(map);
+  const r = volgId && routes[volgId]?.length > 1 ? routes[volgId] : null, rt = routeTerug?.pts?.length > 1 ? routeTerug.pts : null;
+  const sl = [volgId || '', r ? Math.floor(r.length / 50) : 0, rt ? routeTerug.id + rt.length : '', map.getZoom()].join('|');
+  if (sl === routeSleutel) return;
+  routeSleutel = sl; routeLaag.clearLayers();
+  if (r) routeTekenen(r, routeLaag); if (rt) routeTekenen(rt, routeLaag);
+}
 function routeTekenen(pts, laag) {
   const metWerk = pts.some(x => x[2]); let stuk = [], w = null;
   // aan het werk: zo breed als de werkbreedte van de machine (in meters op de kaart), zodat je ziet welk stuk bewerkt is
   const ppm = map ? 256 * Math.pow(2, map.getZoom()) / (40075016.686 * Math.cos((pts[0]?.[0] || 52) * Math.PI / 180)) : 1;
-  const stijl = ww => { if (!metWerk) return {color: '#ff6d00', weight: 4, opacity: .85, interactive: false};
+  const stijl0 = ww => { if (!metWerk) return {color: '#ff6d00', weight: 4, opacity: .85, interactive: false};
     if (!ww) return {color: '#ffab40', weight: 3, opacity: .75, interactive: false};
     const b = +String(ww).split('|')[1] || 0; return b ? {color: '#ff6d00', weight: Math.max(6, b * ppm), opacity: .55, lineCap: 'butt', interactive: false} : {color: '#ff6d00', weight: 6, opacity: .95, interactive: false}; };
+  const stijl = ww => ({...stijl0(ww), renderer: routeCanvas || undefined, smoothFactor: 1.5});
+  // punten die minder dan ± 0,4 m van het vorige liggen (stilstaan, langzaam rijden met 5 per seconde) overslaan
+  const kl = Math.cos((pts[0]?.[0] || 52) * Math.PI / 180), dicht = (a, b) => { const dy = (a[0] - b[0]) * 111320, dx = (a[1] - b[1]) * 111320 * kl; return dx * dx + dy * dy < .16; };
   const weg = () => { if (stuk.length > 1) L.polyline(stuk, stijl(w)).addTo(laag); };
   for (let i = 0; i < pts.length; i++) {
     const x = pts[i], v = pts[i - 1], ww = metWerk ? (x[2] ? '1|' + (+x[9] || 0) : '') : null;
     if (v && hefMeters([v[1], v[0]], [x[1], x[0]]) > 150) { weg(); stuk = []; }
     else if (ww !== w && stuk.length) { stuk.push([x[0], x[1]]); weg(); stuk = [[x[0], x[1]]]; w = ww; continue; }
-    w = ww; stuk.push([x[0], x[1]]);
+    w = ww; if (stuk.length && i < pts.length - 1 && dicht(stuk[stuk.length - 1], x)) continue; stuk.push([x[0], x[1]]);
   }
   weg();
 }
