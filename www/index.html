@@ -618,8 +618,9 @@ body.pgSleept::after{content:'📥 Laat los om de Excel met teeltgegevens in te 
 .machine{display:flex;align-items:flex-start;gap:6px;padding:9px 0 9px 8px;border-top:1px solid var(--rand);border-left:4px solid transparent}
 #volgCentreer{display:block;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:12px;padding:9px 14px;background:#2e7d32;color:#fff;font-weight:700;font-size:14px;box-shadow:0 3px 12px rgba(0,0,0,.4);cursor:pointer;pointer-events:auto;animation:volgIn .22s ease-out}
 @keyframes volgIn{from{opacity:0;transform:translateY(10px) scale(.9)}}
-body.tmKaart #volgCentreer{font-size:20px;padding:14px 20px;max-width:300px;border-radius:14px;margin:0 10px 10px 0}
-body.tmKaart .leaflet-bottom.leaflet-right{margin-bottom:38px}
+body.tmKaart #volgCentreer{font-size:20px;padding:14px 20px;max-width:300px;border-radius:14px 0 0 0;margin:0}
+body.tmKaart .leaflet-control-attribution{display:none}   /* trekker-tablet: geen bronvermelding in beeld */
+body.tmKaart:has(#rijBalk.klein:not([hidden])) .leaflet-bottom.leaflet-right{margin-bottom:38px}
 .machine.rood{border-left-color:var(--rood)}.machine.oranje{border-left-color:#f39c12}
 .machine .t{flex:1;min-width:0;cursor:pointer}
 .machine small{display:block;color:var(--grijs);font-size:12px;margin-top:2px}
@@ -785,6 +786,8 @@ body.tmKaart #panel,body.tmKaart .kop,body.tmKaart #tabs,body.tmKaart .fab,body.
 .tmSporen{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.tmSporen button{min-width:62px;height:56px;border:0;border-radius:12px;background:#455a64;color:#fff;font-size:20px;font-weight:700}.tmSporen button.aan{background:#2e7d32;outline:3px solid #a5d6a7}.tmSporen h4{width:100%;margin:8px 0 0;font-size:18px;color:#c8e6c9}
 .tmInfo{background:rgba(31,61,39,.97);color:#fff;padding:14px 18px;pointer-events:auto;max-height:40vh;overflow:auto;font-size:19px}.tmInfo h3{margin:0 0 6px;font-size:26px;display:flex;justify-content:space-between;gap:10px}.tmInfo h3 button{border:0;background:#455a64;color:#fff;border-radius:10px;font-size:20px;width:46px;height:46px}
 .tmWeer{display:flex;gap:14px;flex-wrap:wrap;background:#24442d;border-radius:14px;padding:10px 14px;margin:8px 0;font-size:20px}.tmWeer b{font-size:24px}
+/* tablet plat (liggend): de info van een perceel links naast de kaart in plaats van onderin */
+@media (orientation:landscape) and (min-width:800px){#trekkerScherm.kaart .tmInfo{position:absolute;left:0;top:var(--tmBoven,0px);bottom:0;width:min(42vw,480px);max-height:none;box-shadow:4px 0 16px rgba(0,0,0,.35);z-index:2}}
 .tmZij{position:absolute;left:0;top:var(--tmBoven,0px);bottom:0;width:min(42vw,480px);background:#1f3d27;color:#fff;overflow:auto;padding:14px 16px 20px;pointer-events:auto;box-shadow:4px 0 16px rgba(0,0,0,.35);z-index:2}
 .tmZij h2{margin:0 0 6px;font-size:26px;line-height:1.15}.tmZij .dtRij{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:18px}.tmZij .dtRij>span{min-width:28px}
 .tmZij .dtOmschr{background:#24442d;border-radius:12px;padding:10px 12px;font-size:19px;margin:6px 0}.tmZij .bezigregel,.tmZij .dtKlaar,.tmZij .vgtbalk,.tmZij .dtWeer{font-size:17px;margin:4px 0}.tmZij small{color:#c8e6c9}
@@ -5263,7 +5266,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v244';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v249';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12232,6 +12235,14 @@ function tmPositie(pos) {
   if (TM.scherm === 'kaart') { tmPlek(); if (anders) { actief = TM.pid; render(true); } }
   if (anders || Date.now() - tmLaatsteRender > 4000) { tmLaatsteRender = Date.now(); tmRender(); }   // niet bij elke GPS-stip alles opnieuw opbouwen
 }
+// trekkerkastje van deze tablet al even niet gehoord: oranje ! (na 3 min), rood ! (na 15 min). Tik = hoe lang al.
+function tmKastjeSein() {
+  const tr = typeof tmTrekker === 'function' ? tmTrekker() : null; if (!tr?.kastje_gezien) return '';
+  const min = (Date.now() - new Date(tr.kastje_gezien)) / 60e3; if (min < 3) return '';
+  const rood = min >= 15, tekst = `Het trekkerkastje is ${geleden(tr.kastje_gezien)} voor het laatst gehoord${rood ? ' (staat hij uit, of geen 4G?)' : ''}`;
+  return `<button onclick="toast('${tekst.replace(/'/g, '')}', ${rood ? 1 : 0})" title="${esc(tekst)}" style="border:0;border-radius:50%;width:34px;height:34px;margin-right:8px;font-weight:900;font-size:22px;line-height:34px;padding:0;color:#fff;background:${rood ? '#d32f2f' : '#f57c00'};box-shadow:0 0 0 2px #fff4">!</button>`;
+}
+setInterval(() => { const el = document.getElementById('tmKastjeSein'); if (el) { const h = tmKastjeSein(); if (el.innerHTML !== h) el.innerHTML = h; } }, 15000);
 function tmRender() {
   const el = $('#trekkerScherm'); if (!el || !TM.aan) return;
   // waar de tablet was onthouden: na een update (of herladen) komt hij op hetzelfde scherm terug, met dezelfde chauffeur
@@ -12248,7 +12259,7 @@ function tmRender() {
         if (kastje) return `🛰️ Positie van het trekkerkastje (${esc(kastjeGpsTekst(kastje))})${aangekoppeldTekst(kastje) ? ` · ⚙️ ${esc(aangekoppeldTekst(kastje))}` : ''}${hefTekst(kastje) ? ` · ${esc(hefTekst(kastje))}` : ''}`;
         return rijdt ? `📡 Op de kaart als <b>${esc(tr?.naam || 'trekker')}</b>${aangekoppeldTekst(tr) ? ` · ⚙️ ${esc(aangekoppeldTekst(tr))}` : ''}` : isApparaat() ? (tid ? '📡 Locatie wordt niet gedeeld (tablet niet aan de stroom?)' : '⚠️ Deze tablet is nog niet aan een trekker gekoppeld') : ''; })()}</div>
       <div class="tmSpoor">${sp ? `Spoor <b>${sp.spoor}</b>${sp.vak ? ` · vak ${sp.vak}` : ''}${sp.zoneNaam ? ` · ${esc(sp.zoneNaam)}` : ''}` : p ? 'naast de sporen' : ''}${TM.pos?.properties?.acc ? ` <small>(±${Math.round(TM.pos.properties.acc)} m)</small>` : ''}</div></div>
-    <div class="tmRechts">${isApparaat() ? `<span class="tmTabletNaam" title="Op deze tablet ingelogd als">🚜 ${esc(tabletNaam())}</span>` : ''}${TM.chauffeur ? `<button class="tmWie" onclick="tmAfmelden()" title="Iemand anders rijdt">👤 ${esc(TM.chauffeur.naam)}</button>` : ''}<span id="tmKlok">${new Date().toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}</span><button class="tmX" onclick="tmUitloggen()" title="Uitloggen (wachtwoord nodig)">🔒</button>${isApparaat() ? '' : '<button class="tmX" onclick="trekkerModus(false)">✕</button>'}</div></div>`;
+    <div class="tmRechts"><span id="tmKastjeSein">${tmKastjeSein()}</span>${isApparaat() ? `<span class="tmTabletNaam" title="Op deze tablet ingelogd als">🚜 ${esc(tabletNaam())}</span>` : ''}${TM.chauffeur ? `<button class="tmWie" onclick="tmAfmelden()" title="Iemand anders rijdt">👤 ${esc(TM.chauffeur.naam)}</button>` : ''}<span id="tmKlok">${new Date().toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}</span><button class="tmX" onclick="tmUitloggen()" title="Uitloggen (wachtwoord nodig)">🔒</button>${isApparaat() ? '' : '<button class="tmX" onclick="trekkerModus(false)">✕</button>'}</div></div>`;
   let body = '';
   el.classList.toggle('kaart', TM.scherm === 'kaart');
   if (TM.scherm !== 'kaart') document.body.classList.remove('tmKaart');
@@ -12315,7 +12326,8 @@ function tmRender() {
   if (focus && TM.scherm === 'kaart' && !TM.prik) body = `<div class="tmBalk"><span class="tmRooiLabel">🚜 Rooi-modus</span>
       <button onclick="alleLagen()">🗂️ Lagen</button>${TM.paneel ? '' : '<button onclick="tmPaneelOpen()">📋 Rijen</button>'}
       ${heeftWagens(mijnBezig()) ? `<button class="aan" onclick="tmWagenStart('${mijnBezig().id}')">🚛 Wagen weg</button>` : ''}</div>`;
-  const sc = [el.querySelector('.tmBody')?.scrollTop || 0, el.querySelector('.tmPopupIn')?.scrollTop || 0, el.querySelector('.tmInfo')?.scrollTop || 0], zelfde = tmRender.vorige === TM.scherm;
+  const sc = [el.querySelector('.tmBody')?.scrollTop || 0, el.querySelector('.tmPopupIn')?.scrollTop || 0, el.querySelector('.tmInfo')?.scrollTop || 0, el.querySelector('.tmPercLijst')?.scrollTop || 0], zelfde = tmRender.vorige === TM.scherm;
+  const spInfo = el.querySelector('#tmSpInfo:not([hidden])')?.innerHTML;   // percelen-scherm: getikt spoor laten staan
   const bz0 = mijnBezig(), zij = TM.scherm === 'kaart' && TM.paneel && !TM.prik ? (bz0 && !isRolTaak(bz0) ? tmZijHtml(bz0) : !bz0 && tmRooierAan() ? tmRooiZijHtml() : '') : '';
   if (!zij) document.body.classList.remove('tmZijAan');
   el.innerHTML = kop + (zij ? '' : tmBezigBalk()) + zij + `<div class="tmBody">${body}</div>` + tmTaakPopupHtml() + tmRijKeuzeHtml() + tmWagenHtml(); tmRender.vorige = TM.scherm;
@@ -12323,7 +12335,9 @@ function tmRender() {
   volgKnop();
   if (zelfde) { const zj = el.querySelector('.tmZij'); if (zj) zj.scrollTop = TM.zijScroll || 0; }
   el.querySelector('.tmZij')?.addEventListener('scroll', e => { TM.zijScroll = e.target.scrollTop; }, {passive: true});
-  if (zelfde) { const b = el.querySelector('.tmBody'), pp = el.querySelector('.tmPopupIn'), inf = el.querySelector('.tmInfo'); if (b) b.scrollTop = sc[0]; if (pp) pp.scrollTop = sc[1]; if (inf) inf.scrollTop = sc[2]; }
+  if (zelfde) { const b = el.querySelector('.tmBody'), pp = el.querySelector('.tmPopupIn'), inf = el.querySelector('.tmInfo'); if (b) b.scrollTop = sc[0]; if (pp) pp.scrollTop = sc[1]; if (inf) inf.scrollTop = sc[2];
+    const pl = el.querySelector('.tmPercLijst'); if (pl) pl.scrollTop = sc[3];
+    const si = el.querySelector('#tmSpInfo'); if (si && spInfo) { si.innerHTML = spInfo; si.hidden = false; } }
   if (TM.scherm === 'kaart') requestAnimationFrame(tmKaartRuimte);
 }
 function tmRegistreren() { if (!TM.pid) { toast('Kies eerst het perceel', 1); TM.scherm = 'perceel'; tmRender(); return; } actief = TM.pid;
@@ -13393,9 +13407,10 @@ async function pinInstellen(uid) {
 // de kaart precies tussen de kop en de knoppen, zodat er niets (zoals een popup) achter verdwijnt
 function tmKaartRuimte() {
   const el = $('#trekkerScherm'); if (!el || TM.scherm !== 'kaart') return;
-  const kop = el.querySelector('.tmKop'), eerste = el.querySelector('.tmBody')?.firstElementChild;
+  const plat = matchMedia('(orientation:landscape) and (min-width:800px)').matches, infoLinks = plat && el.querySelector('.tmInfo');
+  const kop = el.querySelector('.tmKop'), eerste = [...(el.querySelector('.tmBody')?.children || [])].find(c => !(infoLinks && c.classList.contains('tmInfo')));
   const boven = Math.round(Math.max(kop?.getBoundingClientRect().bottom || 0, el.querySelector('.tmBezig')?.getBoundingClientRect().bottom || 0)), onder = Math.round(eerste ? innerHeight - eerste.getBoundingClientRect().top : 0);
-  const r = document.documentElement.style, zij = el.querySelector('.tmZij'), links = zij ? Math.round(zij.getBoundingClientRect().width) : 0;
+  const r = document.documentElement.style, zij = el.querySelector('.tmZij') || infoLinks, links = zij ? Math.round(zij.getBoundingClientRect().width) : 0;
   document.body.classList.toggle('tmZijAan', !!zij);
   if (r.getPropertyValue('--tmBoven') === boven + 'px' && r.getPropertyValue('--tmOnder') === onder + 'px' && r.getPropertyValue('--tmLinks') === links + 'px') return;
   r.setProperty('--tmBoven', boven + 'px'); r.setProperty('--tmOnder', onder + 'px'); r.setProperty('--tmLinks', links + 'px');
@@ -13479,7 +13494,7 @@ function tmPercelenHtml() {
 }
 function tmPercOpKaart(id) {
   const p = perceel(id); if (!p) return;
-  TM.pid = id; TM.handmatig = true; tmKaart();
+  tmKaart();   // alleen bekijken: het perceel waar je werkt (📍) blijft hetzelfde
   setTimeout(() => { TM.volg = false; try { map.fitBounds(L.geoJSON(p.geo).getBounds(), {padding: [30, 30], maxZoom: 18}); } catch {} }, 450);
 }
 function tmAlles() { TM.selPerceel = TM.pid || TM.selPerceel; tmUitKaart('percelen'); }
