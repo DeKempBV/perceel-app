@@ -805,6 +805,7 @@ body.tmKaart #panel,body.tmKaart .kop,body.tmKaart #tabs,body.tmKaart .fab,body.
 .tmZij .tmKnoppen{grid-template-columns:repeat(2,1fr)}.tmZij .dtKnoppen{display:none}
 .tmZijAan #trekkerScherm.kaart .tmBody{margin-left:var(--tmLinks,0px)}body.tmKaart.tmZijAan #map{left:var(--tmLinks,0px)!important}
 .leaflet-tmTaak-pane>svg{pointer-events:none}
+.leaflet-routePane-pane,.leaflet-routePane-pane>canvas{pointer-events:none!important}
 .rpKaart{border:1px solid #dfe7dc;border-left:5px solid #f9a825;border-radius:12px;padding:10px 12px;margin:8px 0;background:#fffdf6}.rpKaart.klaar{border-left-color:#2e7d32;opacity:.75}
 .rpKop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}.rpRij{display:flex;gap:8px;padding:3px 0;font-size:14px}.rpRij>span{width:22px;flex:0 0 22px}
 .rpNaam{display:inline-block;background:#e8f5e9;border-radius:10px;padding:1px 8px;margin:1px 2px 1px 0}.rpNaam.chauf{background:#c8e6c9;font-weight:700}.rpNaam.dubbel{background:#ffe0b2;outline:2px solid #fb8c00}
@@ -5266,7 +5267,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v256';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v257';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7394,7 +7395,9 @@ function snelCanvas(o) {
   return new snelCanvas.K(o);
 }
 let routeLaag = null, routeSleutel = '';
-const routeCanvas = typeof L !== 'undefined' ? snelCanvas({padding: .3}) : null;
+// eigen laag-vlak dat geen klikken opvangt: anders lag dit canvas bovenop de percelen en kon je geen spoor meer aantikken
+const routeCanvas = typeof L !== 'undefined' ? snelCanvas({padding: .3, pane: 'routePane'}) : null;
+function routePaneKlaar() { if (map && !map.getPane('routePane')) { const p = map.createPane('routePane'); p.style.zIndex = 401; p.style.pointerEvents = 'none'; } }
 function routeLaagLeeg() { routeLaag?.clearLayers(); routeSleutel = ''; }
 function routesBijwerken() {
   if (!map) return;
@@ -7413,6 +7416,7 @@ function routeTekenen(pts, laag) {
   const stijl0 = ww => { if (!metWerk) return {color: '#ff6d00', weight: 4, opacity: .85, interactive: false};
     if (!ww) return {color: '#ffab40', weight: 3, opacity: .75, interactive: false};
     const b = +String(ww).split('|')[1] || 0; return b ? {color: '#ff6d00', weight: Math.max(6, b * ppm), opacity: .55, lineCap: 'butt', interactive: false} : {color: '#ff6d00', weight: 6, opacity: .95, interactive: false}; };
+  routePaneKlaar();
   const stijl = ww => ({...stijl0(ww), renderer: routeCanvas || undefined, smoothFactor: 1.5});
   // punten die minder dan ± 0,4 m van het vorige liggen (stilstaan, langzaam rijden met 5 per seconde) overslaan
   const kl = Math.cos((pts[0]?.[0] || 52) * Math.PI / 180), dicht = (a, b) => { const dy = (a[0] - b[0]) * 111320, dx = (a[1] - b[1]) * 111320 * kl; return dx * dx + dy * dy < .16; };
