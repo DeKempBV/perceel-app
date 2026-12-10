@@ -5266,7 +5266,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v252';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v253';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7496,10 +7496,13 @@ function volgKnop() {
 }
 function volgCentreer() {
   if (TM.aan && TM.scherm === 'kaart') { TM.lijst = false; TM.handmatig = false; const q = TM.pos && perceelOpPunt(TM.pos); if (q) { TM.pid = q.id; actief = q.id; render(true); } }
-  if (!volgId) { tmVolgEigen = true; volgKnop(); tmRender(); tmPlek(); return; }
+  const Z = Math.max(map.getZoom(), 18);   // terugspringen = ook weer inzoomen
+  if (!volgId) { tmVolgEigen = true; volgKnop(); tmRender();
+    if (TM.pos) { const [lng, lat] = TM.pos.geometry.coordinates; map.setView([lat, lng], Z); tmPlek.animT = Date.now(); }
+    tmPlek(); return; }
   volgVast = true; volgKnop(); if (TM.aan) tmRender();
   const t = S.tractoren.find(x => x.id === volgId), p = TA[volgId]?.pos;
-  if (p) map.panTo([p[0], p[1]]); else if (t?.lat != null) map.panTo([+t.lat, +t.lng]);
+  if (p) map.setView([p[0], p[1]], Z); else if (t?.lat != null) map.setView([+t.lat, +t.lng], Z);
 }
 
 /* ---- deze telefoon als tractor ----
