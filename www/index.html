@@ -2150,7 +2150,7 @@ async function richtingOmzetten(pid, vakId, n) {
   bron.richting = voor; banenCache.delete(vakId ? (alleZones(p).find(z => z._vak?.id === vakId)?.id ?? vakId) : p.id);
   if ((+voor || 0) === n) { render(true); return; }
   const z = vakId ? alleZones(p).find(x => x._vak?.id === vakId) : p; if (!z) return;
-  await sporenOmzetten(pid, z.id, {richting: n}, `🧭 ${v ? v.naam + ': ' : ''}richting ${String(Math.round(n * 100) / 100).replace('.', ',')}°`);
+  await sporenOmzetten(pid, z.id, {richting: n}, `🧭 ${v ? v.naam + ': ' : ''}richting ${String(Math.round(n * 1000) / 1000).replace('.', ',')}°`);
 }
 function liveRichting(v) {
   const p = perceel(actief); if (p._richtingVoor === undefined) p._richtingVoor = p.richting ?? 0; p.richting = +v;
@@ -4940,7 +4940,7 @@ function initKaart() {
     };
     L.GridLayer.mergeOptions({keepBuffer: 6, updateWhenIdle: false});
   }
-  map = L.map('map', {zoomControl: false, maxZoom: 23, preferCanvas: true, renderer: L.canvas({padding: 0.6})}).setView([52.2, 5.4], 8);
+  map = L.map('map', {zoomControl: false, maxZoom: 23, preferCanvas: true, renderer: snelCanvas({padding: 0.4})}).setView([52.2, 5.4], 8);
   const SatLaag = L.TileLayer.extend({getTileUrl: c => satTegelUrl(c.z, c.x, c.y)});
   basis.sat = new SatLaag('', {maxZoom: 23, maxNativeZoom: 20, attribution: 'Luchtfoto: Beeldmateriaal Nederland (PDOK) · buiten NL: Esri'});
   basis.sat.on('tileerror', e => { const t = e.tile, c = e.coords; if (!t.dataset.esri) { t.dataset.esri = '1'; t.src = ESRI_SAT(Math.min(c.z, 19), c.x >> Math.max(0, c.z - 19), c.y >> Math.max(0, c.z - 19)); } });
@@ -5266,7 +5266,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v253';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v256';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5750,7 +5750,7 @@ function htmlDetail(p) {
     ${bew ? `<div class="richting">${kompasSVG(+p.richting || 0)}
       <div class="flex1"><label style="margin-top:0">Richting AB-lijn (graden)</label>
         <div class="rij"><input type="range" ${uit} min="0" max="359.5" step="0.5" value="${+p.richting || 0}" oninput="liveRichting(this.value)" onchange="zetGetal('richting',this.value)">
-        <input id="richtingGetal" ${uit} class="veld klein" type="number" inputmode="decimal" step="any" min="0" max="360" value="${Math.round((+p.richting || 0) * 100) / 100}" onchange="zetGetal('richting',this.value)"></div></div></div>
+        <input id="richtingGetal" ${uit} class="veld klein" type="number" inputmode="decimal" step="any" min="0" max="360" value="${Math.round((+p.richting || 0) * 1000) / 1000}" onchange="zetGetal('richting',this.value)"></div></div></div>
     <div class="raster3">
       <div><label>Breedte (m)</label><input class="veld" ${uit} type="number" inputmode="decimal" step="0.01" min="0.1" value="${+p.breedte}" onchange="zetGetal('breedte',this.value)"></div>
       <div><label>Aantal sporen</label><input class="veld" ${uit} type="number" inputmode="numeric" min="0" placeholder="alles" value="${+p.aantal || ''}" onchange="zetGetal('aantal',this.value||0)"></div>
@@ -5823,7 +5823,7 @@ function htmlVakken(p, bew) {
       ${sporenAan ? `<div class="richting">${kompasSVG(+v.richting || 0, 'naald_' + vid)}
         <div class="flex1"><label style="margin-top:0">Richting sporen (graden)</label>
           <div class="rij"><input type="range" min="0" max="359.5" step="0.5" value="${+v.richting || 0}" oninput="liveVakRichting('${v.id}',this.value)" onchange="zetVak('${v.id}','richting',this.value)">
-          <input id="vakRichting_${vid}" class="veld klein" type="number" inputmode="decimal" step="any" min="0" max="360" value="${Math.round((+v.richting || 0) * 100) / 100}" onchange="zetVak('${v.id}','richting',this.value)"></div></div></div>
+          <input id="vakRichting_${vid}" class="veld klein" type="number" inputmode="decimal" step="any" min="0" max="360" value="${Math.round((+v.richting || 0) * 1000) / 1000}" onchange="zetVak('${v.id}','richting',this.value)"></div></div></div>
       <div class="raster3">
         <div><label>Breedte (m)</label><input class="veld" type="number" inputmode="decimal" step="0.01" value="${z.breedte}" onchange="zetVak('${v.id}','breedte',this.value)"></div>
         <div><label>Aantal sporen</label><input class="veld" type="number" inputmode="numeric" min="0" placeholder="alles" value="${+v.aantal || ''}" onchange="zetVak('${v.id}','aantal',this.value||0)"></div>
@@ -7212,14 +7212,25 @@ function tractorBewogen(t) {
   }
   const tr = S.tractoren.find(x => x.id === t.id) || t, nieuw = animPunten(tr);
   if (routes[t.id]) { const w = isWerk(tr) ? 1 : 0, r = routes[t.id], basis = r._ruw ||= [];
-    for (const x of nieuw) basis.push([x[1], x[2], w]);
+    for (const x of nieuw) basis.push([x[1], x[2], w, Math.round(x[0] / 1000)]);
     const nieuwStuk = spoorNaarAchteras(tr, basis.slice(-(nieuw.length + 40))).slice(-nieuw.length); r.push(...nieuwStuk); }
 }
 /* ============ VLOEIEND BEWEGEN ============
    Het kastje stuurt elke 5 s een pakket met alle punten (5 per seconde). In plaats van elke 5 s te verspringen speelt de
    kaart die punten netjes af, een paar seconden achter de werkelijkheid. De trekkertablet gebruikt dezelfde plek, dus
    het trekkertje en de blauwe stip van de tablet lopen altijd gelijk. */
-const TA = {};   // per trekker: q = [[ms, lat, lng, koers]], lag = vertraging (ms), speel = afgespeeld tot (ms), pos = [lat, lng, koers]
+const TA = {};
+const START_STIL = 60e3, START_RUST = 5e3;   // na meer dan 60 s stilte telt het als opnieuw starten; de eerste 5 s daarna niet tekenen
+// route: na elke start (eerste punt, of meer dan 60 s niets) de eerste 5 s weglaten (x[3] = tijd in seconden)
+function rustigStart(pts) {
+  if (!pts?.length || !pts.some(x => x[3] != null)) return pts;
+  let vt = null, st = null; const uit = [];
+  for (const x of pts) { const t = x[3] == null ? null : +x[3] * 1000;
+    if (t == null) { uit.push(x); continue; }
+    if (vt == null || t - vt > START_STIL) st = t; vt = t;
+    if (t - st >= START_RUST) uit.push(x); }
+  return uit;
+}   // per trekker: q = [[ms, lat, lng, koers]], lag = vertraging (ms), speel = afgespeeld tot (ms), pos = [lat, lng, koers]
 function animPunten(t) {
   if (!t?.id) return [];
   const a = TA[t.id] ||= {q: [], lag: null, speel: 0, pos: null, laatst: 0, afst: 0, bij: 0};
@@ -7228,6 +7239,9 @@ function animPunten(t) {
     : t.lat != null ? [[t.bijgewerkt ? new Date(t.bijgewerkt).getTime() : nu, +t.lat, +t.lng, t.richting == null ? null : +t.richting]] : [];
   nieuw = nieuw.filter(x => x[0] > a.laatst && isFinite(x[1]) && isFinite(x[2]));
   if (!nieuw.length) return [];
+  // net gestart (meer dan 60 s niets gehoord): de eerste 5 s overslaan, dan zoekt de GPS nog zijn plek en springt hij heen en weer
+  { let vt = a.laatst; nieuw = nieuw.filter(x => { if (vt && x[0] - vt > START_STIL) a.start = x[0]; vt = Math.max(vt, x[0]); return !(a.start && x[0] - a.start < START_RUST); });
+    if (!nieuw.length) { a.laatst = vt; return []; } }
   const vorig = a.laatst; a.q.push(...nieuw); a.laatst = nieuw[nieuw.length - 1][0]; a.bij = nu;
   // vertraging zo kiezen dat dit pakket net is afgespeeld als het volgende binnenkomt
   const doel = nu - a.laatst + (vorig ? Math.min(6000, a.laatst - vorig) : 0) + 500;
@@ -7351,8 +7365,36 @@ async function routeLadenTabel(id, van, tot) {
 // De oranje route(s) staan in een eigen laag en worden alleen opnieuw getekend als er genoeg bij is gekomen (± 10 s),
 // bij in- of uitzoomen of bij een andere trekker. Eerder ging de hele route van vandaag (5 punten per seconde = tienduizenden)
 // bij elke beweging opnieuw de kaart op: daar liep de tablet op vast.
+// Canvas dat na een verschuiving NIET alles opnieuw tekent zolang het beeld nog binnen het al getekende stuk valt.
+// Gewoon Leaflet tekent na elke kleine verschuiving alle sporen opnieuw; bij volgen (10x per seconde een stukje) liep de tablet daarop vast.
+function snelCanvas(o) {
+  if (!snelCanvas.K) snelCanvas.K = L.Canvas.extend({
+    getEvents() {   // steeds hetzelfde object, zodat map.off() ze ook weer weghaalt
+      if (this._snelEv) return this._snelEv;
+      const ev = this._snelEv = L.Canvas.prototype.getEvents.call(this);
+      const z = ev.zoom, za = ev.zoomanim, vr = ev.viewreset;
+      ev.moveend = this._snelMoveEnd;
+      ev.zoom = function () { this._vuil = true; z && z.call(this); };
+      if (za) ev.zoomanim = function (e) { this._vuil = true; za.call(this, e); };
+      ev.viewreset = function () { this._vuil = true; vr && vr.call(this); };
+      ev.zoomstart = function () { this._vuil = true; };
+      ev.resize = function () { this._vuil = true; };
+      return ev;
+    },
+    _update() { L.Canvas.prototype._update.call(this); if (this._map && !this._map._animatingZoom) { this._oo = this._map.getPixelOrigin(); this._vuil = false; } },
+    _snelMoveEnd() {
+      const m = this._map, b = this._bounds; if (!m) return;
+      if (b && !this._vuil && this._zoom === m.getZoom() && this._oo && m.getPixelOrigin().equals(this._oo)) {
+        const a = m.containerPointToLayerPoint([0, 0]), c = m.containerPointToLayerPoint(m.getSize());
+        if (b.contains(a) && b.contains(c)) return;   // nog binnen het getekende stuk: niets te doen, het canvas schuift gewoon mee
+      }
+      this._update();
+    }
+  });
+  return new snelCanvas.K(o);
+}
 let routeLaag = null, routeSleutel = '';
-const routeCanvas = typeof L !== 'undefined' ? L.canvas({padding: .3}) : null;
+const routeCanvas = typeof L !== 'undefined' ? snelCanvas({padding: .3}) : null;
 function routeLaagLeeg() { routeLaag?.clearLayers(); routeSleutel = ''; }
 function routesBijwerken() {
   if (!map) return;
@@ -7364,6 +7406,7 @@ function routesBijwerken() {
   if (r) routeTekenen(r, routeLaag); if (rt) routeTekenen(rt, routeLaag);
 }
 function routeTekenen(pts, laag) {
+  pts = rustigStart(pts); if (!pts.length) return;
   const metWerk = pts.some(x => x[2]); let stuk = [], w = null;
   // aan het werk: zo breed als de werkbreedte van de machine (in meters op de kaart), zodat je ziet welk stuk bewerkt is
   const ppm = map ? 256 * Math.pow(2, map.getZoom()) / (40075016.686 * Math.cos((pts[0]?.[0] || 52) * Math.PI / 180)) : 1;
