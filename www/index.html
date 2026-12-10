@@ -1104,6 +1104,7 @@ body.mwAan .knoppenrechts{bottom:12px!important}
 .mwNav em{position:absolute;top:-4px;right:-12px;background:#e53935;color:#fff;font-style:normal;font-size:11px;font-weight:700;border-radius:9px;padding:1px 5px;line-height:1.3}
 #mwWissel{position:fixed;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:3600;border:0;border-radius:18px;background:#1f4d2b;color:#fff;font-weight:700;font-size:13px;padding:8px 12px;box-shadow:0 3px 12px rgba(0,0,0,.3);cursor:pointer}
 body.mwKaart #mwWissel{top:calc(64px + env(safe-area-inset-top))}
+.ziekTel{background:#fff3e0;border-radius:10px;padding:10px 12px;margin:0 0 8px;font-size:15px}.ziekTel a{color:#e65100}.ziekTelRij{margin-top:4px}
 .mwKop{padding:4px 96px 12px 2px}.mwPaginaKop{padding-right:96px}.mwKop h1{font-size:24px;color:var(--groen)}.mwKop p{color:var(--grijs);font-size:14px;margin-top:2px}
 .mwKlok{border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px;font-weight:600}.mwKlok.in{background:#e8f5e9;color:#1b5e20}.mwKlok.uit{background:#fff3e0;color:#e65100}
 .mwSnelRij{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}
@@ -1393,6 +1394,7 @@ setTimeout(function () { window.opstartWeg(); }, 20000);   // voor de zekerheid 
       <button class="uit" id="wzKnop" title="Wat ik heb gedaan (ongedaan maken)" onclick="openWijzigingen()" style="font-size:16px;padding:4px 8px">↶</button>
       <button class="uit belknop" id="belKnop" title="Meldingen" onclick="openMeldingen()" style="font-size:16px;padding:4px 8px">🔔</button>
       <button class="uit" title="Wachtwoord wijzigen" onclick="eigenWachtwoord()">🔑</button>
+      <button class="uit" id="kopSimpel" title="Naar de simpele app" onclick="mwAanzetten()" style="font-size:13px;font-weight:700;padding:4px 8px;white-space:nowrap" hidden>📱 Simpel</button>
       <button class="uit" title="Uitloggen" onclick="uitloggen()" style="font-size:15px;padding:4px 8px">🚪</button>
     </div>
   </div>
@@ -1418,7 +1420,7 @@ setTimeout(function () { window.opstartWeg(); }, 20000);   // voor de zekerheid 
   <p id="aUitleg">Log in om de percelen te zien.</p>
   <form onsubmit="authVerstuur(event)">
     <div id="aNaamVak" style="display:none"><label>Je naam</label><input class="veld" id="aNaam" autocomplete="name"></div>
-    <label>E-mail</label><input class="veld" id="aMail" type="email" autocomplete="email" required>
+    <label>E-mail of inlognaam</label><input class="veld" id="aMail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
     <label>Wachtwoord</label><input class="veld" id="aWw" type="password" autocomplete="current-password" required minlength="6">
     <div class="fout" id="aFout"></div>
     <button class="knop" id="aKnop" type="submit">Inloggen</button>
@@ -1838,7 +1840,7 @@ function wisselAuth() {
 }
 async function authVerstuur(e) {
   e.preventDefault();
-  const email = $('#aMail').value.trim(), password = $('#aWw').value, naam = $('#aNaam').value.trim();
+  const email = authModus === 'in' ? naarInlogMail($('#aMail').value) : $('#aMail').value.trim(), password = $('#aWw').value, naam = $('#aNaam').value.trim();
   $('#aFout').textContent = ''; $('#aKnop').disabled = true;
   try {
     if (authModus === 'in') {
@@ -5390,7 +5392,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v285';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v290';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6285,8 +6287,9 @@ async function zetRechtenPatch(id, patch) {
 const eigenSjablonen = () => { try { const x = JSON.parse(S.inst?.recht_sjablonen || '{}'); return x && typeof x === 'object' ? x : {}; } catch { return {}; } };
 const alleSjablonen = () => ({...RECHT_SJABLONEN, ...Object.fromEntries(Object.entries(eigenSjablonen()).map(([k, x]) => ['e_' + k, {naam: '⭐ ' + x.naam, rechten: x.rechten || {}, eigen: k}]))});
 async function bewaarSjablonen(obj) {
-  const {error} = await sb.rpc('zet_instelling', {p_sleutel: 'recht_sjablonen', p_waarde: JSON.stringify(obj)});
-  if (error) { toast(/Onbekende|Ongeldige/.test(error.message) ? 'Draai eerst het nieuwe beheer.sql in Supabase' : foutTekst(error), 1); return false; }
+  let {error} = await sb.rpc('zet_recht_sjablonen', {p_waarde: JSON.stringify(obj)});
+  if (error && /zet_recht_sjablonen|function|schema cache/i.test(error.message || '')) ({error} = await sb.rpc('zet_instelling', {p_sleutel: 'recht_sjablonen', p_waarde: JSON.stringify(obj)}));
+  if (error) { toast(/Onbekende|Ongeldige|function|schema cache/i.test(error.message) ? 'Draai eerst team_soorten.sql in Supabase' : foutTekst(error), 1); return false; }
   S.inst = {...(S.inst || {}), recht_sjablonen: JSON.stringify(obj)}; return true;
 }
 // de vinkjes van een persoon of van het formulier "nieuwe medewerker" als standaard bewaren
@@ -6306,16 +6309,34 @@ async function sjabloonOpslaan(uid) {
   const id = al ? al[0] : Date.now().toString(36);
   if (await bewaarSjablonen({...bestaand, [id]: {naam, rechten: rechtenVan(uid), door: naamMe(), op: new Date().toISOString()}})) { toast(`⭐ Standaard "${naam}" opgeslagen`); render(true); }
 }
+// een nieuwe soort medewerker maken zonder eerst een persoon in te stellen: naam + vinkjes
+async function sjabloonNieuw(id) {
+  if (!magTeam()) return;
+  const oud = id ? eigenSjablonen()[id] : null, basis = oud ? {...STANDAARD, ...(oud.rechten || {})} : {...STANDAARD};
+  $('#modal').innerHTML = `<div class="dialoog"><h3>${oud ? '✏️ Soort aanpassen' : '＋ Nieuwe soort medewerker'}</h3>
+    <label>Naam</label><input class="veld" id="sjNaam" value="${esc(oud?.naam || '')}" placeholder="bijv. Chauffeur, Kantoor, Sorteerlijn, Uitzendkracht">
+    <label style="margin-top:10px">Wat mag deze soort?</label><div id="sjRechten">${rechtenLijst(k => basis[k], k => `data-recht="${k}"`)}</div>
+    <div class="rij"><button class="knop licht" id="mNee">Annuleren</button><button class="knop" id="sjOk">Opslaan</button></div></div>`;
+  const m = $('#modal'); m.classList.add('open');
+  $('#mNee').onclick = () => m.classList.remove('open');
+  $('#sjOk').onclick = async () => {
+    const naam = $('#sjNaam').value.trim(); if (!naam) { toast('Geef de soort een naam', 1); return; }
+    const r = {}; m.querySelectorAll('#sjRechten input[data-recht]').forEach(i => r[i.dataset.recht] = i.checked);
+    const alle = eigenSjablonen(), al = !id && Object.entries(alle).find(([, x]) => x.naam.toLowerCase() === naam.toLowerCase());
+    const sid = id || (al ? al[0] : Date.now().toString(36));
+    if (await bewaarSjablonen({...alle, [sid]: {naam, rechten: r, door: naamMe(), op: new Date().toISOString()}})) { m.classList.remove('open'); toast(`⭐ Soort "${naam}" opgeslagen`); render(true); }
+  };
+}
 async function sjablonenBeheren() {
   if (!magTeam()) return;
   const l = Object.entries(eigenSjablonen());
-  $('#modal').innerHTML = `<div class="dialoog"><h3>⭐ Eigen standaarden</h3>
+  $('#modal').innerHTML = `<div class="dialoog"><h3>⭐ Soorten medewerkers</h3>
     ${l.length ? l.map(([id, x]) => { const n = Object.entries(x.rechten || {}).filter(([k, v]) => v && !k.startsWith('scherm_')).length, uitS = Object.entries(x.rechten || {}).filter(([k, v]) => k.startsWith('scherm_') && v === false).length;
       return `<div class="srRij"><div class="t"><b>${esc(x.naam)}</b><small>${n} rechten aan${uitS ? ` · ${uitS} schermen verborgen` : ''}${x.door ? ' · ' + esc(x.door) : ''}</small></div>
-        <span class="logknoppen"><button class="weg" title="Toepassen op meerdere mensen" onclick="sjabloonOpMeer('${id}')">👥</button><button class="weg" title="Naam wijzigen" onclick="sjabloonHernoem('${id}')">✏️</button><button class="weg" title="Verwijderen" onclick="sjabloonWeg('${id}')">🗑️</button></span></div>`; }).join('')
-      : '<p class="hint">Nog geen eigen standaarden. Zet bij een medewerker de vinkjes goed en tik op 💾 Opslaan als standaard.</p>'}
-    <p class="hint">Een standaard aanpassen: zet de vinkjes bij een medewerker goed en sla op met dezelfde naam.</p>
-    <div class="rij"><button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button></div></div>`;
+        <span class="logknoppen"><button class="weg" title="Toepassen op meerdere mensen" onclick="sjabloonOpMeer('${id}')">👥</button><button class="weg" title="Naam en vinkjes aanpassen" onclick="sjabloonNieuw('${id}')">✏️</button><button class="weg" title="Verwijderen" onclick="sjabloonWeg('${id}')">🗑️</button></span></div>`; }).join('')
+      : '<p class="hint">Nog geen eigen soorten. Maak er een met ＋ Nieuwe soort.</p>'}
+    <p class="hint">Bij een nieuwe medewerker kies je de soort met één tik; de vinkjes staan dan meteen goed. 👥 = op meerdere mensen tegelijk toepassen.</p>
+    <div class="rij"><button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button><button class="knop" onclick="sjabloonNieuw()">＋ Nieuwe soort</button></div></div>`;
   $('#modal').classList.add('open');
 }
 async function sjabloonHernoem(id) {
@@ -6806,16 +6827,17 @@ function teamKlap(id) { if (teamOpen.has(id)) { teamOpen.delete(id); if (openRec
 function htmlTeam() {
   const lijst = [...S.profielen].sort((a, b) => (a.rol === b.rol ? a.naam.localeCompare(b.naam, 'nl') : a.rol === 'beheerder' ? -1 : 1));
   const mensen = lijst.filter(u => !isTabletAccount(u)), apparaten = lijst.filter(isTabletAccount);
-  const rij = u => { const open = teamOpen.has(u.id); const kop = `<b>${esc(u.naam)}</b> ${u.rol === 'beheerder' ? '<span class="badge">Beheerder</span>' : ''}${u.prikklok ? '<span class="badge">⏰ Prikklok</span>' : u.werkplek === 'kiep' ? '<span class="badge">🧺 Kieplijst</span>' : u.werkplek === 'koelcel' ? '<span class="badge">❄️ Koelcel</span>' : u.apparaat ? '<span class="badge">📱 Trekker-tablet</span>' : ''}${u.chauffeur ? ' <small title="Chauffeur">🚜</small>' : ''}${u.id === me.id ? ' <small>(jij)</small>' : ''}`;
+  const rij = u => { const open = teamOpen.has(u.id); const kop = `<b>${esc(u.naam)}</b> ${u.rol === 'beheerder' ? '<span class="badge">Beheerder</span>' : u.rechten?._soort ? `<span class="badge" style="background:#e8f5e9;color:#1b5e20">⭐ ${esc(u.rechten._soort)}</span>` : ''}${u.prikklok ? '<span class="badge">⏰ Prikklok</span>' : u.werkplek === 'kiep' ? '<span class="badge">🧺 Kieplijst</span>' : u.werkplek === 'koelcel' ? '<span class="badge">❄️ Koelcel</span>' : u.apparaat ? '<span class="badge">📱 Trekker-tablet</span>' : ''}${u.chauffeur ? ' <small title="Chauffeur">🚜</small>' : ''}${u.id === me.id ? ' <small>(jij)</small>' : ''}`;
         if (!open) return `<div class="soort teamDicht" style="cursor:pointer" onclick="teamKlap('${u.id}')"><div class="t">${kop}</div><span class="teamPijl">▾</span></div>`;
         return `<div class="soort">
-        <div class="t"><span style="cursor:pointer" onclick="teamKlap('${u.id}')">${kop} <span class="teamPijl">▴</span></span><br><small>${esc(u.email || '')}</small>
+        <div class="t"><span style="cursor:pointer" onclick="teamKlap('${u.id}')">${kop} <span class="teamPijl">▴</span></span><br><small>${esc(inlogNaam(u.email))}</small>
           ${!u.apparaat && (isBeheerder() || (u.rol !== 'beheerder' && u.id !== me.id)) ? `<label class="vinkje klein" style="margin:2px 0 0"><input type="checkbox" ${u.chauffeur ? 'checked' : ''} onchange="zetVlag('${u.id}',{p_chauffeur:this.checked})"> 🚜 Chauffeur (staat op de trekker-tablets)</label>${u.chauffeur && isBeheerder() && u.id !== me.id ? ` <button class="knop klein licht" onclick="pinInstellen('${u.id}')">🔢 Pincode</button>` : ''}` : ''}
           ${isBeheerder() && u.id !== me.id && u.rol !== 'beheerder' ? `<label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.apparaat ? 'checked' : ''} onchange="zetVlag('${u.id}',{p_apparaat:this.checked})"> 📱 Gedeeld apparaat (trekker-tablet)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.rechten?.telefoon_weergave ? 'checked' : ''} onchange="zetRechtenPatch('${u.id}',{telefoon_weergave:this.checked})"> 📱 Telefoon-weergave, ook op de computer (simpele app met de menubalk onderin)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.prikklok ? 'checked' : ''} onchange="zetPrikklok('${u.id}',this.checked)"> ⏰ Prikklok (iPad in de kantine om in te klokken)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'kiep' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'kiep':null)"> 🧺 Kieplijst (telefoon van de heftruck bij de sorteerlijn)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'koelcel' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'koelcel':null)"> 🚜 Heftruck / koelcel (scannen, koelcellen en kiepen; mag op meerdere tablets tegelijk ingelogd zijn)</label>` : ''}
+          ${u.rol !== 'beheerder' && u.id !== me.id && magTeam() ? `<div class="aiVelden"><span>⭐ Soort / functie</span><select class="veld" onchange="if(this.value)sjabloonVoor('${u.id}',this.value)"><option value="">${u.rechten?._soort ? esc(u.rechten._soort) : '— kies —'}</option>${Object.entries(alleSjablonen()).map(([k, x]) => `<option value="${k}">${esc(x.naam)}</option>`).join('')}</select></div>` : ''}
           ${u.apparaat && isBeheerder() ? `<div class="aiVelden"><span>🚜 Zit in trekker</span><select class="veld" onchange="zetTrekker('${u.id}',this.value)"><option value="">— geen —</option>${S.tractoren.map(t => `<option value="${t.id}" ${u.trekker_id === t.id ? 'selected' : ''}>${esc(t.naam)}</option>`).join('')}</select></div>` : ''}</div>
         ${isBeheerder() || (u.rol !== 'beheerder' && u.id !== me.id) ? `<button class="icoon" title="Naam, e-mail, wachtwoord en rol aanpassen" onclick="teamBewerk('${u.id}')">✏️</button>
         <button class="icoon" title="Wachtwoord opnieuw instellen" onclick="teamWachtwoord('${u.id}')">🔑</button>` : ''}
@@ -6827,13 +6849,14 @@ function htmlTeam() {
         ${sjabloonKnoppen('sjabloonVoor', u.id)}${rechtenLijst(k => ({...STANDAARD, ...(u.rechten || {})})[k],
         k => `onchange="zetRecht('${u.id}','${k}',this.checked)" ${isBeheerder() || recht(k) ? '' : 'disabled title="Dit recht heb je zelf niet"'}`, u.id)}
         <p class="hint">Wijzigingen gelden meteen.</p></div>` : ''}`; };
-  return `<section class="kaartje">${!nieuwOpen ? `<div class="rij" style="margin:0"><button class="knop" style="margin:0" onclick="nieuwOpen='mens';render(true)">＋ Nieuwe medewerker</button>${isBeheerder() ? `<button class="knop licht" style="margin:0" onclick="nieuwOpen='tablet';render(true)">＋ Nieuwe tablet</button>` : ''}</div></section>`
+  return `<section class="kaartje">${!nieuwOpen ? `<div class="rij" style="margin:0"><button class="knop" style="margin:0" onclick="nieuwOpen='mens';render(true)">＋ Nieuwe medewerker</button>${isBeheerder() ? `<button class="knop licht" style="margin:0" onclick="nieuwOpen='tablet';render(true)">＋ Nieuwe tablet</button>` : ''}</div>
+      <button class="knop licht" style="margin-top:8px" onclick="sjablonenBeheren()">⭐ Soorten medewerkers (${Object.keys(eigenSjablonen()).length})</button></section>`
     : nieuwOpen === 'tablet' ? htmlNieuweTablet() : `<h4 style="cursor:pointer;display:flex;justify-content:space-between" onclick="nieuwOpen=false;render(true)">Nieuwe medewerker <span class="teamPijl">▴ inklappen</span></h4>
       <label>Naam</label><input class="veld" id="tNaam" placeholder="bijv. Jan de Vries" autocomplete="off">
-      <label>E-mail (hiermee logt hij in)</label><input class="veld" id="tMail" type="email" placeholder="jan@voorbeeld.nl" autocomplete="off">
+      <label>Inlognaam: e-mail, nummer of naam (hiermee logt hij in)</label><input class="veld" id="tMail" type="text" placeholder="bijv. jan, 1023 of jan@voorbeeld.nl" autocomplete="off" autocapitalize="none" spellcheck="false">
       <label>Wachtwoord (minimaal 6 tekens)</label><input class="veld" id="tWw" type="text" placeholder="bijv. Trekker2026" autocomplete="off">
       ${isBeheerder() ? `<label>Rol</label><select class="veld" id="tRol" onchange="document.getElementById('tRechten').style.display=this.value==='beheerder'?'none':''"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select>` : '<input type="hidden" id="tRol" value="medewerker">'}
-      <div id="tRechten"><label>Wat mag deze medewerker?</label>
+      <div id="tRechten"><label>Wat voor medewerker? Kies een soort (of zet de vinkjes zelf)</label>
         ${sjabloonKnoppen('sjabloonKiezen')}${rechtenLijst(k => STANDAARD[k] && (isBeheerder() || recht(k)), k => `data-recht="${k}" ${isBeheerder() || recht(k) ? '' : 'disabled title="Dit recht heb je zelf niet"'}`)}</div>
       <label class="vinkje"><input type="checkbox" id="tChauffeur"> 🚜 Chauffeur: staat in de lijst "wie rijdt er?" op de trekker-tablets</label>
       <button class="knop" id="tKnop" onclick="maakMedewerker()">Account aanmaken</button>
@@ -6852,13 +6875,13 @@ function htmlNieuweTablet() {
       <option value="koelcel">❄️ Heftruck / koelcel (scannen, koelcellen en kiepen)</option><option value="kiep">🧺 Kieplijst (telefoon van de heftruck bij de sorteerlijn)</option></select>
     <label>Naam</label><input class="veld" id="nbNaam" placeholder="bijv. T6 311" autocomplete="off">
     <div id="nbTrekWrap"><label>In welke trekker?</label><select class="veld" id="nbTrekker"><option value="">— nog geen —</option>${S.tractoren.map(t => `<option value="${t.id}">${esc(t.naam)}</option>`).join('')}</select></div>
-    <label>Inlognaam (e-mail)</label><input class="veld" id="nbMail" type="email" placeholder="bijv. t6@jullie-bedrijf.nl" autocomplete="off">
+    <label>Inlognaam (e-mail, nummer of naam)</label><input class="veld" id="nbMail" type="text" placeholder="bijv. t6 of tablet-t6" autocomplete="off" autocapitalize="none" spellcheck="false">
     <label>Wachtwoord (minimaal 6 tekens)</label><input class="veld" id="nbWw" type="text" autocomplete="off">
     <button class="knop" id="nbKnop" onclick="maakTablet()">Tablet aanmaken</button>
     <p class="hint">Log met deze inlognaam en dit wachtwoord in op de tablet. De tablet kan geen persoonlijke gegevens zien en uitloggen kan alleen met het wachtwoord.</p></section>`;
 }
 async function maakTablet() {
-  const soort = $('#nbSoort').value, naam = $('#nbNaam').value.trim(), email = $('#nbMail').value.trim(), ww = $('#nbWw').value, trekker = $('#nbTrekker')?.value || '';
+  const soort = $('#nbSoort').value, naam = $('#nbNaam').value.trim(), email = naarInlogMail($('#nbMail').value), ww = $('#nbWw').value, trekker = $('#nbTrekker')?.value || '';
   if (!naam || !email || !ww) { toast('Vul naam, inlognaam en wachtwoord in', 1); return; }
   const rechten = soort === 'trekker' ? sjabloonRechten('trekker') : {...STANDAARD};
   $('#nbKnop').disabled = true;
@@ -6872,6 +6895,11 @@ async function maakTablet() {
   else await zetWerkplek(u.id, soort);
   nieuwOpen = false; await laadTeam(); toast(`📱 ${naam} aangemaakt`);
 }
+// inloggen met een naam of nummer i.p.v. e-mail: de app maakt er achter de schermen een e-mailadres van
+const INLOG_DOMEIN = 'perceelapp.local';
+const naarInlogMail = t => { t = String(t || '').trim().toLowerCase(); if (!t || t.includes('@')) return t;
+  return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') + '@' + INLOG_DOMEIN; };
+const inlogNaam = m => { m = String(m || ''); return m.endsWith('@' + INLOG_DOMEIN) ? m.slice(0, -(INLOG_DOMEIN.length + 1)) : m; };
 const foutTekst = e => { const t = (e?.message || String(e)).replace(/^.*?ERROR:\s*/, ''), k = t.match(/NIET_INGEKLOKT:\s*(.*)/), b = t.match(/BEZIG_ANDER:\s*(.*)/);
   if (b) return `${b[1]}. Alleen die persoon zelf of een beheerder kan dat stoppen.`; return k ? `⏰ ${k[1].charAt(0).toUpperCase() + k[1].slice(1)}. Klok eerst in op de iPad in de kantine.` : t; };
 async function laadTeam() {
@@ -6879,9 +6907,10 @@ async function laadTeam() {
   if (data) S.profielen = data; render(true);
 }
 async function maakMedewerker() {
-  const naam = $('#tNaam').value.trim(), email = $('#tMail').value.trim(), ww = $('#tWw').value, rol = $('#tRol').value;
+  const naam = $('#tNaam').value.trim(), email = naarInlogMail($('#tMail').value), ww = $('#tWw').value, rol = $('#tRol').value;
   const rechten = {}; document.querySelectorAll('#tRechten input[data-recht]').forEach(i => rechten[i.dataset.recht] = i.checked);
-  if (!naam || !email || !ww) { toast('Vul naam, e-mail en wachtwoord in', 1); return; }
+  if (nieuwSoort) rechten._soort = nieuwSoort;
+  if (!naam || !email || !ww) { toast('Vul naam, inlognaam en wachtwoord in', 1); return; }
   $('#tKnop').disabled = true;
   const {error} = await sb.rpc('maak_medewerker', {p_email: email, p_wachtwoord: ww, p_naam: naam, p_rol: rol, p_rechten: rechten});
   $('#tKnop').disabled = false;
@@ -6890,7 +6919,7 @@ async function maakMedewerker() {
   const ch = $('#tChauffeur')?.checked, ap = $('#tApparaat')?.checked;
   if (ch || ap) { await laadTeam(); const u = S.profielen.find(x => (x.email || '').toLowerCase() === email.toLowerCase());
     if (u) { const {error: e2} = await sb.rpc('zet_profiel_vlag', {p_id: u.id, p_chauffeur: ch ? true : null, p_apparaat: ap ? true : null}); if (e2) toast(foutTekst(e2), 1); } }
-  nieuwOpen = false; await laadTeam();
+  nieuwOpen = false; nieuwSoort = null; await laadTeam();
 }
 // snel de rechten instellen voor een soort account
 const RECHT_SJABLONEN = {
@@ -6900,8 +6929,9 @@ const RECHT_SJABLONEN = {
 const sjabloonRechten = k => { const x = alleSjablonen()[k]; if (!x) return {};
   if (x.rechten) return Object.fromEntries([...RECHTEN.map(([r]) => [r, !!x.rechten[r]]), ...alleSchermen().map(s => ['scherm_' + s.k, x.rechten['scherm_' + s.k] !== false])]);
   return Object.fromEntries([...RECHTEN.map(([r]) => [r, x.standaard ? !!STANDAARD[r] : x.aan.includes(r)]), ...alleSchermen().map(s => ['scherm_' + s.k, true])]); };
+let nieuwSoort = null;
 function sjabloonKiezen(k) {
-  const r = sjabloonRechten(k);
+  const r = sjabloonRechten(k); nieuwSoort = alleSjablonen()[k]?.naam?.replace(/^⭐ /, '') || null;
   document.querySelectorAll('#tRechten input[data-recht]').forEach(i => { if (!i.disabled && i.dataset.recht in r) i.checked = !!r[i.dataset.recht]; });
   if (k === 'trekker') { if (!$('#tNaam').value) $('#tNaam').value = 'Trekker '; if ($('#tApparaat')) $('#tApparaat').checked = true; if ($('#tChauffeur')) $('#tChauffeur').checked = false; }
   toast(`${alleSjablonen()[k]?.naam}: rechten ingevuld, pas aan waar nodig`);
@@ -6960,7 +6990,7 @@ async function zetVlag(id, vlag) {
 async function sjabloonVoor(id, k, stil) {
   const u = S.profielen.find(x => x.id === id); if (!u) return;
   const r = Object.fromEntries(Object.entries(sjabloonRechten(k)).map(([key, v]) => [key, v && (isBeheerder() || recht(key))]));
-  u.rechten = {...STANDAARD, ...(u.rechten || {}), ...r};
+  u.rechten = {...STANDAARD, ...(u.rechten || {}), ...r, _soort: alleSjablonen()[k]?.naam?.replace(/^⭐ /, '') || null};   // onthouden welke soort (functie) iemand is
   const {error} = await sb.rpc('zet_rechten', {p_id: id, p_rechten: u.rechten});
   if (error) { toast(foutTekst(error), 1); if (!stil) laadTeam(); } else if (!stil) { toast(`${alleSjablonen()[k]?.naam} ingesteld voor ${u.naam}`); render(true); }
 }
@@ -6977,14 +7007,14 @@ async function teamBewerk(id) {
   const rolMag = isBeheerder() && u.id !== me.id;
   const w = await formulier(`✏️ ${u.naam} aanpassen`, [
     {k: 'naam', label: 'Naam', waarde: u.naam},
-    {k: 'email', label: 'E-mail (hiermee logt hij in)', type: 'email', waarde: u.email || ''},
+    {k: 'email', label: 'Inlognaam: e-mail, nummer of naam', waarde: inlogNaam(u.email)},
     ...(u.id === me.id ? [] : [{k: 'ww', label: 'Nieuw wachtwoord (leeg laten = blijft hetzelfde)', waarde: '', placeholder: 'minimaal 6 tekens'}]),
     ...(rolMag ? [{k: 'rol', label: 'Rol', type: 'select', waarde: u.rol, opties: [['medewerker', 'Medewerker (rechten per persoon)'], ['beheerder', 'Beheerder (mag alles)']]}] : [])], 'Opslaan');
   if (!w) return;
   const fouten = [], gedaan = [];
   const naam = (w.naam || '').trim() || u.naam, rol = rolMag ? w.rol : u.rol;
   if (naam !== u.naam || rol !== u.rol) { const {error} = await sb.rpc('wijzig_medewerker', {p_id: id, p_naam: naam, p_rol: rol}); if (error) fouten.push(foutTekst(error)); else gedaan.push(naam !== u.naam ? 'naam' : '', rol !== u.rol ? 'rol' : ''); }
-  const mail = (w.email || '').trim().toLowerCase();
+  const mail = naarInlogMail(w.email);
   if (mail && mail !== (u.email || '').toLowerCase()) { const {error} = await sb.rpc('zet_email', {p_id: id, p_email: mail}); if (error) fouten.push(/zet_email|function/i.test(error.message || '') ? 'Voer eerst team-email.sql uit in Supabase' : foutTekst(error)); else gedaan.push('e-mail'); }
   if (w.ww) { if (w.ww.length < 6) fouten.push('Wachtwoord moet minimaal 6 tekens zijn'); else { const {error} = await sb.rpc('zet_wachtwoord', {p_id: id, p_wachtwoord: w.ww}); if (error) fouten.push(foutTekst(error)); else gedaan.push('wachtwoord'); } }
   const g = gedaan.filter(Boolean);
@@ -8165,7 +8195,9 @@ function mwStop(naarMenu = true) {
 function mwWisselKnop() {
   let k = $('#mwWissel');
   const zien = typeof me !== 'undefined' && me && !isApparaat() && !isKoelcelPlek() && !isPrikklok() && !(typeof TM !== 'undefined' && TM.aan) && mwMagUitgebreid();   // altijd zichtbaar voor wie mag wisselen (telefoon én computer)
-  if (!zien) { k?.remove(); return; }
+  // in de uitgebreide app staat "📱 Simpel" vast in de bovenbalk naast het deurtje; zwevend alleen "🖥️ Alles" in de simpele app
+  const kop = $('#kopSimpel'); if (kop) kop.hidden = !(zien && !MW.aan);
+  if (!zien || !MW.aan) { k?.remove(); return; }
   if (!k) { k = document.createElement('button'); k.id = 'mwWissel'; document.body.appendChild(k); }
   const t = MW.aan ? '🖥️ Alles' : '📱 Simpel';
   if (k.textContent !== t) k.textContent = t;
@@ -8206,6 +8238,7 @@ function mwVandaagHtml() {
       ${mwKnop('🚩', 'Vlag zetten', "mwVlag()")}
       ${magBestellen() ? mwKnop('🛒', 'Iets aanvragen', "mwGa('ik','bestellen')") : ''}
       ${mwKnop('🤒', ziekNu ? 'Ziek / beter' : 'Ziek melden', "mwGa('uren')")}
+      ${mwKnop('🏖️', 'Vakantie aanvragen', 'vakantieAanvragen()')}
       ${magAI() ? mwKnop('💬', 'Vraag het de app', 'aiOpen(true)') : ''}
     </div>
     <section class="kaartje"><h4>📋 Jouw werk vandaag ${mijn.length ? `<span class="mwTel">${mijn.length}</span>` : ''}</h4>
@@ -8265,13 +8298,13 @@ function mwVeeg(e, eind) {
   if (d > 35 && !MW.klein) { e.preventDefault(); mwKlein(true); } else if (d < -35 && MW.klein) { e.preventDefault(); mwKlein(false); }
 }
 function mwPerceelDicht() { MW.perceel = null; actief = null; renderKaart(); mwRender(true); }
-function mwUrenHtml() { return `<div class="mwPaginaKop"><h2>⏱️ Uren</h2></div>${mwKlokTekst()}${veiligHtml(htmlZiek)}${veiligHtml(htmlUren)}`; }
+function mwUrenHtml() { return `<div class="mwPaginaKop"><h2>⏱️ Uren</h2></div>${mwKlokTekst()}${veiligHtml(htmlZiek)}${veiligHtml(htmlVakantie)}${veiligHtml(htmlUren)}`; }
 function mwIkHtml() {
   if (MW.sub === 'bestellen') return `<div class="mwPaginaKop"><button class="mwTerug" onclick="mwGa('ik')">◀</button><h2>🛒 Bestellen</h2></div>${veiligHtml(htmlBestellingen)}`;
   if (MW.sub === 'gegevens') return `<div class="mwPaginaKop"><button class="mwTerug" onclick="mwGa('ik')">◀</button><h2>👤 Mijn gegevens</h2></div>${veiligHtml(htmlMij0)}`;
   const bs = (S.bestellingen || []).filter(b => bsEigen?.(b) && BS_OPEN?.includes(b.status)).length;
   const rij = (ico, t, uitleg, actie) => `<button class="mwRij" onclick="${actie}"><span>${ico}</span><div><b>${t}</b>${uitleg ? `<small>${uitleg}</small>` : ''}</div><i>›</i></button>`;
-  return `<div class="mwKop"><h1>${esc(naamMe())}</h1><p>${esc(me?.email || '')}</p></div>
+  return `<div class="mwKop"><h1>${esc(naamMe())}</h1><p>${esc(inlogNaam(me?.email))}</p></div>
     <section class="kaartje mwLijst">
       ${rij('👤', 'Mijn gegevens', 'Naam, e-mail, wachtwoord en wat je mag', "mwGa('ik','gegevens')")}
       ${magBestellen() || ziet('bestellingen_goedkeuren') ? rij('🛒', 'Bestellen en aanvragen', bs ? `${bs} lopend` : 'Iets nodig? Vraag het hier aan', "mwGa('ik','bestellen')") : ''}
@@ -8325,7 +8358,7 @@ async function mwVlag(pid) {
 }
 
 // persoonlijke gegevens
-function htmlMij() { return htmlZiek() + htmlMij0(); }
+function htmlMij() { return htmlZiek() + htmlVakantie() + htmlMij0(); }
 function htmlMij0() {
   const open = S.taken.filter(t => !t.klaar && isMijnTaak(t)), bezig = S.taken.filter(t => !t.klaar && t.bezig_door === naamMe());
   const ik = S.profielen.find(u => u.id === me?.id), rechten = RECHTEN.filter(([k]) => mag(k) || ziet(k)).map(r => r[1]);
@@ -8333,7 +8366,7 @@ function htmlMij0() {
   const minuten = week.reduce((s, u) => s + (+u.minuten || (u.eind && u.start ? (new Date(u.eind) - new Date(u.start)) / 60000 : 0)), 0);
   return `<section class="kaartje"><h4>👤 Mijn gegevens</h4>
       <div class="inforij"><span>Naam</span><b>${esc(naamMe())}</b></div>
-      <div class="inforij"><span>E-mail</span><b>${esc(me?.email || ik?.email || '–')}</b></div>
+      <div class="inforij"><span>Inlognaam</span><b>${esc(inlogNaam(me?.email || ik?.email) || '–')}</b></div>
       <div class="inforij"><span>Rol</span><b>${isBeheerder() ? 'Beheerder' : 'Medewerker'}</b></div>
       <div class="rij" style="margin-top:10px"><button class="knop licht" onclick="eigenWachtwoord()">🔑 Wachtwoord wijzigen</button><button class="knop licht" onclick="pinInstellen()">🔢 Pincode trekker</button><button class="knop licht" onclick="uitloggen()">🚪 Uitloggen</button></div></section>
     <section class="kaartje"><h4>📋 Mijn werk</h4>${mijnWagensHtml()}
@@ -9854,17 +9887,18 @@ const RES_TEELTEN = ['frigo', 'vers', 'stekjes', 'potplanten'];
 let resZoek = '', resTeelt = '', resOpen = null, resInvoerSoort = 'rooien';
 async function laadResultaten() {
   const q = (t, f) => f(sb.from(t).select('*')).then(r => r.error ? null : r.data).catch(() => null);
-  const [ri, rp, rs, rb, gb, zk, kv, rk, rki, ww] = await Promise.all([
+  const [ri, rp, rs, rb, gb, zk, kv, rk, rki, ww, vk] = await Promise.all([
     q('res_invoer', x => bekeken ? x.eq('seizoen_id', bekeken).order('created_at') : x.order('created_at')),
     q('res_prognose', x => bekeken ? x.eq('seizoen_id', bekeken) : x),
     q('res_sorteringen', x => x.order('volgorde')), q('res_baksoorten', x => x.order('naam')),
     q('gebeurtenissen', x => x.order('tijd', {ascending: false}).limit(400)),
     q('ziek', x => x.order('van', {ascending: false}).limit(300)),
     q('klok_verzoek', x => x.order('created_at', {ascending: false}).limit(300)),
-    q('res_kisten', x => x), q('res_kistinhoud', x => x), q('wagens_weg', x => x.order('gemeld_op', {ascending: false}).limit(500))]);
+    q('res_kisten', x => x), q('res_kistinhoud', x => x), q('wagens_weg', x => x.order('gemeld_op', {ascending: false}).limit(500)),
+    q('vakantie', x => x.order('van', {ascending: false}).limit(500))]);
   S.res_kisten = rk || []; S.res_kistinhoud = rki || []; S.wagens_weg = ww || [];
   S.res_invoer = ri || []; S.res_prognose = rp || []; S.res_sorteringen = rs || []; S.res_baksoorten = rb || [];
-  S.gebeurtenissen = gb || []; S.ziek = zk || []; S.klok_verzoek = kv || [];
+  S.gebeurtenissen = gb || []; S.ziek = zk || []; S.klok_verzoek = kv || []; S.vakantie = vk || [];
   S.resKlaar = ri !== null;
 }
 const resGrens = () => +S.inst?.res_grens || 10;   // afwijking in % voordat er een waarschuwing komt
@@ -10314,13 +10348,13 @@ function htmlGebeurtenissen() {
 const isZiek = (uid, dag = vandaag()) => (S.ziek || []).some(z => z.user_id === uid && z.van <= dag && (!z.tot || z.tot >= dag));
 async function ziekMelden() {
   const uid = me?.id;   // alleen jezelf ziek melden; iemand anders kan dat niet const u = S.profielen.find(x => x.id === uid); if (!u) return;
-  const w = await formulier(`🤒 Ziek melden${uid === me?.id ? '' : ' · ' + u.naam}`, [{k: 'van', label: 'Vanaf', type: 'date', waarde: vandaag()}, {k: 'tot', label: 'Tot en met (leeg = nog niet bekend)', type: 'date', waarde: ''}], 'Ziek melden');
+  const w = await formulier(`🤒 Ziek melden${uid === me?.id ? '' : ' · ' + u.naam}`, [...(S.inst?.ziek_telefoon ? [{type: 'uitleg', waarde: `📞 <b>Bel ook even:</b>${ziekTelHtml()}`}] : []), {k: 'van', label: 'Vanaf', type: 'date', waarde: vandaag()}, {k: 'tot', label: 'Tot en met (leeg = nog niet bekend)', type: 'date', waarde: vandaag()}], 'Ziek melden');
   if (!w) return;
-  const {data, error} = await sb.from('ziek').insert({user_id: uid, naam: u.naam, van: w.van || vandaag(), tot: w.tot || null, door: naamMe()}).select().single();
+  const {data, error} = await sb.from('ziek').insert({user_id: uid, naam: u.naam, van: w.van || vandaag(), tot: w.tot ? (w.tot < (w.van || vandaag()) ? (w.van || vandaag()) : w.tot) : null, door: naamMe()}).select().single();
   if (error) { toast(/ziek/.test(error.message || '') && /exist|schema/i.test(error.message || '') ? 'Voer eerst het nieuwe beheer.sql uit in Supabase' : foutTekst(error), 1); return; }
   S.ziek = [data, ...(S.ziek || [])];
   const raak = S.taken.filter(t => !t.klaar && t.toegewezen_aan === uid && (!t.gepland || (t.gepland >= data.van && (!data.tot || t.gepland <= data.tot))));
-  render(true); toast(`🤒 ${u.naam} ziek gemeld`);
+  render(true); toast(`🤒 ${u.naam} ziek gemeld${S.inst?.ziek_telefoon ? ' · vergeet niet even te bellen' : ''}`);
   if (raak.length && (mag('taken_toevoegen') || isBeheerder())) vervangerKiezen(raak, u);
   else if (raak.length) toast(`${raak.length} ${raak.length === 1 ? 'taak gaat' : 'taken gaan'} niet door – je leidinggevende ziet dat er een vervanger nodig is`, 1);
 }
@@ -10333,11 +10367,68 @@ async function vervangerKiezen(taken, u) {
   for (const t of taken) { const v = w['t_' + t.id]; if (!v) continue; const {error} = await sb.from('taken').update({toegewezen_aan: v}).eq('id', t.id); if (!error) t.toegewezen_aan = v; }
   render(true); toast('Vervangers opgeslagen');
 }
+// meerdere nummers: één per regel, eventueel met een naam ervoor ("Paul: 06 12345678")
+function ziekTelHtml() {
+  return (S.inst?.ziek_telefoon || '').split(/\n+/).map(r => r.trim()).filter(Boolean).map(r => {
+    const m = r.match(/^(.*?)[:\-–]?\s*(\+?[\d][\d\s\-]{5,})$/), naam = m ? m[1].trim() : '', nr = m ? m[2].trim() : r;
+    return `<div class="ziekTelRij">${naam ? esc(naam) + ': ' : ''}<a href="tel:${esc(nr.replace(/[^0-9+]/g, ''))}"><b>${esc(nr)}</b></a></div>`; }).join('');
+}
+async function ziekTelefoonZet() {
+  const w = await formulier('📞 Bellen bij ziek melden', [{type: 'uitleg', waarde: 'Deze nummers zien de medewerkers als ze zich ziek melden. Eén nummer per regel, met een naam ervoor als je wilt.'},
+    {k: 't', label: 'Telefoonnummers', type: 'textarea', waarde: S.inst?.ziek_telefoon || '', placeholder: 'Paul: 06 12345678\nEsther: 06 87654321'}], 'Opslaan');
+  if (!w) return;
+  const {error} = await sb.rpc('zet_ziek_telefoon', {p_waarde: w.t || ''});
+  if (error) { toast(/zet_ziek_telefoon|function/i.test(error.message || '') ? 'Draai eerst vakantie.sql in Supabase' : foutTekst(error), 1); return; }
+  await laadInstellingen(); render(true); toast('📞 Opgeslagen');
+}
+/* ---------- vakantie aanvragen ---------- */
+const magVakantieKeuren = () => isBeheerder() || mag('uren_beheren');
+const VK_STATUS = {aangevraagd: ['⏳', 'Wacht op goedkeuring', '#f9a825'], goedgekeurd: ['✅', 'Goedgekeurd', '#2e7d32'], afgewezen: ['❌', 'Afgewezen', '#c62828'], ingetrokken: ['↩️', 'Ingetrokken', '#9e9e9e']};
+const vkDagen = v => Math.round((new Date(v.tot + 'T12:00') - new Date(v.van + 'T12:00')) / 864e5) + 1;
+const vkTekst = v => `${datumKort(v.van + 'T12:00')}${v.tot !== v.van ? ' t/m ' + datumKort(v.tot + 'T12:00') : ''} · ${vkDagen(v)} ${vkDagen(v) === 1 ? 'dag' : 'dagen'}`;
+async function vakantieAanvragen() {
+  if (isApparaat()) return;
+  const w = await formulier('🏖️ Vakantie aanvragen', [{k: 'van', label: 'Vanaf', type: 'date', waarde: vandaag()}, {k: 'tot', label: 'Tot en met', type: 'date', waarde: vandaag()},
+    {k: 'opm', label: 'Opmerking (mag leeg)', type: 'textarea', waarde: '', placeholder: 'bijv. vakantie naar Polen'}], 'Aanvragen');
+  if (!w || !w.van) return;
+  const tot = !w.tot || w.tot < w.van ? w.van : w.tot;
+  const {data, error} = await sb.from('vakantie').insert({naam: naamMe(), van: w.van, tot, opmerking: w.opm?.trim() || null}).select().single();
+  if (error) { toast(/vakantie/.test(error.message || '') && /exist|schema/i.test(error.message || '') ? 'Draai eerst vakantie.sql in Supabase' : foutTekst(error), 1); return; }
+  S.vakantie = [data, ...(S.vakantie || []).filter(x => x.id !== data.id)]; render(true); toast('🏖️ Aangevraagd. Je krijgt een melding als hij is goedgekeurd.');
+}
+async function vakantieIntrekken(id) {
+  if (!await bevestig('Aanvraag intrekken?', '')) return;
+  const {error} = await sb.rpc('vakantie_intrekken', {p_id: id}); if (error) { toast(foutTekst(error), 1); return; }
+  const v = (S.vakantie || []).find(x => x.id === id); if (v) v.status = 'ingetrokken'; render(true);
+}
+async function vakantieBesluit(id, goed) {
+  let reden = null;
+  if (!goed) { const w = await formulier('❌ Vakantie afwijzen', [{k: 'r', label: 'Reden (krijgt de aanvrager te zien, mag leeg)', waarde: ''}], 'Afwijzen'); if (!w) return; reden = w.r; }
+  const {error} = await sb.rpc('vakantie_besluit', {p_id: id, p_goed: goed, p_reden: reden}); if (error) { toast(foutTekst(error), 1); return; }
+  const v = (S.vakantie || []).find(x => x.id === id); if (v) { v.status = goed ? 'goedgekeurd' : 'afgewezen'; v.besluit_door = naamMe(); v.besluit_reden = reden; }
+  render(true); toast(goed ? '✅ Goedgekeurd' : 'Afgewezen');
+}
+function htmlVakantie() {
+  if (isApparaat()) return '';
+  const nu = vandaag(), alle = S.vakantie || [], eigen = alle.filter(v => v.user_id === me?.id && (v.tot >= nu || v.status === 'aangevraagd')).sort((a, b) => a.van.localeCompare(b.van));
+  const open = magVakantieKeuren() ? alle.filter(v => v.status === 'aangevraagd').sort((a, b) => a.van.localeCompare(b.van)) : [];
+  const weg = magVakantieKeuren() ? alle.filter(v => v.status === 'goedgekeurd' && v.tot >= nu).sort((a, b) => a.van.localeCompare(b.van)).slice(0, 20) : [];
+  const st = v => { const [i, t, k] = VK_STATUS[v.status] || ['', v.status, '#999']; return `<span class="badge" style="background:${k}22;color:${k}">${i} ${t}</span>`; };
+  return `<section class="kaartje"><h4>🏖️ Vakantie</h4>
+    <button class="knop licht" onclick="vakantieAanvragen()">🏖️ Vakantie aanvragen</button>
+    ${eigen.map(v => `<div class="ovRij"><span>🏖️</span><div><b>${vkTekst(v)}</b><small>${st(v)}${v.opmerking ? ' · ' + esc(v.opmerking) : ''}${v.besluit_reden ? ' · ' + esc(v.besluit_reden) : ''}</small></div>${v.status === 'aangevraagd' ? `<button class="link klein" onclick="vakantieIntrekken('${v.id}')">intrekken</button>` : ''}</div>`).join('')}
+    ${open.length ? `<div style="font-weight:700;margin:12px 0 4px">⏳ Te beoordelen (${open.length})</div>${open.map(v => `<div class="ovRij oranje"><span>👤</span><div><b>${esc(v.naam)}</b><small>${vkTekst(v)}${v.opmerking ? ' · ' + esc(v.opmerking) : ''}</small></div>
+      <button class="knop klein" style="width:auto;margin:0 4px 0 0" onclick="vakantieBesluit('${v.id}',true)">✓</button><button class="knop klein licht" style="width:auto;margin:0" onclick="vakantieBesluit('${v.id}',false)">✕</button></div>`).join('')}` : ''}
+    ${weg.length ? `<div style="font-weight:700;margin:12px 0 4px">📅 Goedgekeurd, komt nog</div>${weg.map(v => `<div class="ovRij"><span>🏖️</span><div><b>${esc(v.naam)}</b><small>${vkTekst(v)}</small></div></div>`).join('')}` : ''}</section>`;
+}
 async function beterMelden(id) { const {error} = await sb.from('ziek').update({tot: vandaag()}).eq('id', id); if (error) { toast(foutTekst(error), 1); return; } const z = S.ziek.find(x => x.id === id); if (z) z.tot = vandaag(); render(true); toast('💪 Beter gemeld'); }
 function htmlZiek() {
   const nu = (S.ziek || []).filter(z => z.van <= vandaag() && (!z.tot || z.tot >= vandaag())), ik = nu.find(z => z.user_id === me?.id);
   const vervanger = S.taken.filter(t => !t.klaar && t.toegewezen_aan && isZiek(t.toegewezen_aan, (t.gepland || vandaag()).slice(0, 10)));
+  const tel = S.inst?.ziek_telefoon;
   return `<section class="kaartje"><h4>🤒 Ziek</h4>
+    ${tel ? `<div class="ziekTel">📞 Ziek? Meld het hier én bel even:${ziekTelHtml()}</div>` : ''}
+    ${isBeheerder() ? `<button class="link klein" onclick="ziekTelefoonZet()">📞 ${tel ? 'Telefoonnummers aanpassen' : 'Telefoonnummers instellen die ze moeten bellen'}</button>` : ''}
     ${ik ? `<p>Je staat ziek gemeld sinds ${datumKort(ik.van + 'T12:00')}. <button class="knop klein" onclick="beterMelden('${ik.id}')">💪 Beter melden</button></p>` : `<button class="knop licht" onclick="ziekMelden()">🤒 Ik meld me ziek</button>`}
     ${nu.filter(z => z.user_id !== me?.id).length ? `<p class="hint" style="margin-top:8px">Nu ziek: ${nu.filter(z => z.user_id !== me?.id).map(z => `<b>${esc(z.naam)}</b>${isBeheerder() ? ` <button class="link klein" onclick="beterMelden('${z.id}')">beter</button>` : ''}`).join(', ')}</p>` : ''}
     ${vervanger.length ? `<div class="resLet oranje">🔁 ${vervanger.length} ${vervanger.length === 1 ? 'taak heeft' : 'taken hebben'} een vervanger nodig: ${vervanger.slice(0, 6).map(t => esc(t.tekst)).join(', ')}${mag('taken_toevoegen') ? ` <button class="link" onclick="vervangerKiezen(S.taken.filter(t=>!t.klaar&&t.toegewezen_aan&&isZiek(t.toegewezen_aan,(t.gepland||vandaag()).slice(0,10))),{id:null,naam:'zieke collega'})">vervanger kiezen</button>` : ''}</div>` : ''}
@@ -10450,6 +10541,7 @@ function vandaagLetOpAlles() {
   { const ow = (S.wagens_weg || []).filter(w => w.status === 'onderweg' || w.status === 'legen');
     if (ow.length) l.push({z: 'oranje', t: `🚛 ${ow.length} ${ow.length === 1 ? 'wagen' : 'wagens'} onderweg of aan het legen: ${fmt(ow.reduce((a, w) => a + n0(w.bakken), 0))} bakken`, ga: "kiesSectie('voorraad');zetTab('voorraad')"}); }
   (S.machines || []).filter(m => { try { return machineStatus(m).some(x => x.niveau === 'rood'); } catch { return false; } }).forEach(m => l.push({z: 'rood', t: `🔧 ${m.naam} heeft onderhoud nodig`, ga: "kiesSectie('voertuigen');zetTab('machines')"}));
+  if (magVakantieKeuren()) { const n = (S.vakantie || []).filter(x => x.status === 'aangevraagd').length; if (n) l.push({z: 'oranje', t: `🏖️ ${n} vakantie-aanvra${n === 1 ? 'ag' : 'gen'} om te beoordelen`, ga: "kiesSectie('mensen');zetTab('mij')"}); }
   if (isBeheerder() || mag('uren_beheren')) { const v = (S.klok_verzoek || []).filter(x => x.status === 'open').length; if (v) l.push({z: 'oranje', t: `⏱️ ${v} correctieverzoek${v === 1 ? '' : 'en'} voor uren`, ga: "kiesSectie('mensen');zetTab('uren')"}); }
   return l;
 }
