@@ -763,6 +763,15 @@ body.tmKaart #panel,body.tmKaart .kop,body.tmKaart #tabs,body.tmKaart .fab,body.
 .tmGps{font-size:15px;color:#c8e6c9;margin-top:4px}.tmGps b{color:#fff}
 .trekker3d{background:none;border:0}.trekker3d img{display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35)) grayscale(.75) brightness(.9);opacity:.85}.trekker3d.live img{filter:drop-shadow(0 2px 4px rgba(0,0,0,.4));opacity:1}
 .tmKlein2{display:block;font-size:15px;font-weight:600;color:#c8e6c9;margin-top:2px}.tmTegel.aan{background:#2e7d32;outline:4px solid #ffd54f}.tmMachines{height:auto;grid-auto-rows:150px}.tmMachines img{width:86px;height:64px;object-fit:cover;border-radius:10px}
+.tmPerc{display:flex;gap:14px;height:100%;min-height:0}
+.tmPercLijst{flex:0 0 32%;overflow:auto;padding-right:4px}.tmPercLijst .tmRij{font-size:20px;padding:14px 16px;margin-bottom:8px}.tmPercLijst .tmRij small{display:block;font-size:14px;opacity:.75;margin-top:2px}
+.tmPercRechts{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0}
+.tmPercKop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.tmPercKop h2{margin:0;font-size:26px;flex:1;min-width:0}
+.tmPercKop button{border:0;border-radius:12px;background:#2e7d32;color:#fff;font-size:19px;font-weight:700;padding:12px 16px}.tmPercKop button.licht{background:#37474f}
+.tmPercVeld{flex:1;min-height:0;background:#2f6b34;border-radius:16px;padding:10px;position:relative}
+.tmPercVeld svg{width:100%;height:100%;display:block}
+.tmPercLeg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:16px}.tmPercLeg i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:5px;vertical-align:-2px;border:1px solid #0004}
+.tmPercInfo{position:absolute;left:14px;right:14px;bottom:14px;background:#000c;border-radius:12px;padding:10px 14px;font-size:18px}
 .tmVijf{grid-template-columns:repeat(3,1fr)}.tmVijf .tmTegel:nth-child(4),.tmVijf .tmTegel:nth-child(5){grid-column:span 1}
 .tmKeuze{flex:1;border:0;border-radius:14px;background:#24442d;color:#fff;font-size:22px;font-weight:700;padding:14px}.tmKeuze.aan{background:#2e7d32;outline:3px solid #ffd54f}.tmKeuze b{background:#ffd54f;color:#222;border-radius:14px;padding:0 10px;margin-left:6px}
 .tmTaak.bezig{outline:3px solid #ffd54f}.tmTaak>div{cursor:pointer}
@@ -5254,7 +5263,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v241';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v244';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12290,11 +12299,13 @@ function tmRender() {
     ${ms.map(x => { const k = vk(x.naam); return `<button class="tmTegel ${k ? 'aan' : ''}" onclick="tmKeuzeWissel(${esc(JSON.stringify(x.naam))})">${(x.fotos || []).length ? `<img data-foto="${esc(x.fotos[0])}" alt="">` : '<span>⚙️</span>'}${esc(x.naam)}${k ? `<small class="tmKlein2">${k.plek === 'voor' ? '▲ voor' : '▼ achter'}</small>` : ''}</button>`; }).join('')}</div>
     ${!ms.length ? '<p class="tmLeeg">Nog geen werktuigen. Die voeg je toe bij Gegevens aanpassen → Bedrijf → Machines.</p>' : ''}`; }
   else if (TM.scherm === 'beregening') body = tmBeregeningHtml();
+  else if (TM.scherm === 'percelen') body = tmPercelenHtml();
   else if (TM.scherm === 'perceel') body = `<button class="tmTerug" onclick="TM.scherm='start';tmRender()">◀ Terug</button>
     <button class="tmRij" onclick="TM.handmatig=false;TM.pid=TM.pos?perceelOpPunt(TM.pos)?.id||null:null;TM.scherm='start';tmRender()">📡 Automatisch (GPS)</button>
     ${S.percelen.filter(x => x.type !== 'pand' && !x.uitgeschakeld).sort((a, b) => a.naam.localeCompare(b.naam, 'nl')).map(x => `<button class="tmRij ${x.id === TM.pid ? 'aan' : ''}" onclick="TM.handmatig=true;TM.pid='${x.id}';TM.scherm='start';tmRender()">${esc(x.naam)}</button>`).join('')}`;
   else body = tmNuHtml() + `<div class="tmTegels tmVijf">
-      <button class="tmTegel" onclick="tmKaart()"><span>🗺️</span>Percelen<small class="tmKlein2">kaart · vlaggen · gebieden · info en weer</small></button>
+      <button class="tmTegel" onclick="tmKaart()"><span>🗺️</span>Kaart<small class="tmKlein2">volgen · vlaggen · gebieden · info en weer</small></button>
+      <button class="tmTegel" onclick="TM.selPerceel=TM.pid||TM.selPerceel;TM.scherm='percelen';tmRender()"><span>🌱</span>Percelen<small class="tmKlein2">alle percelen · wat staat waar · route</small></button>
       <button class="tmTegel" onclick="TM.scherm='taken';tmRender()"><span>📋</span>Taken<b>${tmTakenVan('mijn').length}</b><small class="tmKlein2">mijn taken en alle taken</small></button>
       ${tmRooierAan() ? `<button class="tmTegel" style="background:#8d6e63" onclick="tmPaneelOpen()"><span>🚜</span>Rooien<small class="tmKlein2">rooiplanning · rijen · wagen weg</small></button>` : ''}
       ${berNuLijst().length ? `<button class="tmTegel" style="background:#1565c0" onclick="TM.scherm='beregening';tmRender()"><span>💧</span>Beregening<b>${berNuLijst().length}</b><small class="tmKlein2">${berNuLijst().some(b => b.status === 'bezig') ? 'loopt nu · klaar melden' : 'haspel neerzetten · start'}</small></button>` : ''}
@@ -13419,7 +13430,59 @@ function tmNaarPerceel(id) {
   TM.lijst = false; TM.info = id; tmWeer(id); TM.pid = id; TM.handmatig = true; TM.volg = false; actief = id; tmRender(); render(true);
   setTimeout(() => { try { map.fitBounds(L.geoJSON(p.geo).getBounds(), {padding: [40, 40], maxZoom: 19}); } catch {} tmPlek(); }, 80);
 }
-function tmAlles() { TM.lijst = !TM.lijst; TM.volg = false; tmRender(); if (!TM.lijst) return; try { map.fitBounds(L.geoJSON(S.percelen.filter(p => p.geo).map(p => p.geo)).getBounds(), {padding: [30, 30]}); } catch {} }
+// ---- trekker-tablet: 🌱 Percelen. Links alle percelen, rechts de indeling van het gekozen perceel op een groene achtergrond
+//      (geen kaart), met de knoppen Route, Op de kaart en Hier werk ik. Tik op een spoor = wat staat er. ----
+function tmPerceelSvg(p) {
+  if (!p?.geo) return '<p class="tmLeeg">Dit perceel heeft nog geen vorm.</p>';
+  let m; try { m = turf.centroid(p.geo).geometry.coordinates; } catch { return ''; }
+  const K = 111320, cl = Math.cos(m[1] * Math.PI / 180), h = (+p.richting || 0) * Math.PI / 180, d = [Math.sin(h), Math.cos(h)], n = [Math.cos(h), -Math.sin(h)];
+  // gedraaid zodat de sporen rechtop staan
+  const pt = c => { const q = [(c[0] - m[0]) * K * cl, (c[1] - m[1]) * K]; return [q[0] * n[0] + q[1] * n[1], -(q[0] * d[0] + q[1] * d[1])]; };
+  const ringen = g => { const geo = g?.geometry || g; return !geo ? [] : geo.type === 'Polygon' ? geo.coordinates.map(r => r.map(pt)) : geo.type === 'MultiPolygon' ? geo.coordinates.flatMap(pp => pp.map(r => r.map(pt))) : []; };
+  const pad = rs => rs.map(r => 'M' + r.map(x => x[0].toFixed(1) + ',' + x[1].toFixed(1)).join('L') + 'Z').join('');
+  const omtrek = ringen(p.geo), alle = omtrek.flat(); if (!alle.length) return '';
+  const xs = alle.map(x => x[0]), ys = alle.map(x => x[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, hh = Math.max(...ys) - y0, rand = Math.max(w, hh) * .03;
+  const info = [], legenda = new Map(); let delen = '';
+  alleZones(p).forEach(z => {
+    if (zoneGewas(z)) { const t = teelt(z.gewas), g = zoneVlak(z); if (t && g) { legenda.set(t.id, t); info.push(t.naam); delen += `<path d="${pad(ringen(g))}" fill="${t.kleur}" onclick="tmSpInfo(${info.length - 1})"/>`; } return; }
+    const sp = spuitSet(z);
+    banenVan(z).forEach(bn => {
+      let iets = false;
+      stukkenVan(z, bn).forEach(st => { const t = teelt(st.id); if (!t) return; iets = true; legenda.set(t.id, t);
+        info.push(`Spoor ${bn.nr}${z._vak ? ' (' + esc(z.naam || 'vak') + ')' : ''} · ${esc(t.naam)}${st.partij ? ' · ' + esc(st.partij) : ''}`);
+        delen += `<path d="${pad(ringen(st.geo))}" fill="${t.kleur}" stroke="#0003" stroke-width="1" vector-effect="non-scaling-stroke" onclick="tmSpInfo(${info.length - 1})"/>`; });
+      if (sp.has(bn.nr)) { info.push(`Spoor ${bn.nr} · spuitspoor`); delen += `<path d="${pad(ringen(bn.geo))}" fill="${iets ? 'none' : '#a1887f'}" stroke="#ff9800" stroke-width="2" vector-effect="non-scaling-stroke" onclick="tmSpInfo(${info.length - 1})"/>`; }
+      else if (!iets) { info.push(`Spoor ${bn.nr} · leeg`); delen += `<path d="${pad(ringen(bn.geo))}" fill="#c5e1a5" stroke="#0002" stroke-width="1" vector-effect="non-scaling-stroke" onclick="tmSpInfo(${info.length - 1})"/>`; }
+    });
+  });
+  if (sp0(p)) legenda.set('_spuit', {naam: 'Spuitspoor', kleur: '#ff9800'});
+  TM.spInfo = info;
+  return `<svg viewBox="${(x0 - rand).toFixed(1)} ${(y0 - rand).toFixed(1)} ${(w + 2 * rand).toFixed(1)} ${(hh + 2 * rand).toFixed(1)}" preserveAspectRatio="xMidYMid meet">
+      <path d="${pad(omtrek)}" fill="#dcedc8" stroke="#fff" stroke-width="3" vector-effect="non-scaling-stroke" fill-rule="evenodd"/>${delen}</svg>
+    <div class="tmPercInfo" id="tmSpInfo" hidden></div>
+    ${legenda.size ? `<div class="tmPercLeg" style="position:absolute;top:12px;left:14px;right:14px;background:#0008;border-radius:10px;padding:6px 10px">${[...legenda.values()].map(t => `<span><i style="background:${t.kleur}"></i>${esc(t.naam)}</span>`).join('')}</div>` : ''}`;
+}
+const sp0 = p => { try { return alleZones(p).some(z => spuitSet(z).size); } catch { return false; } };
+function tmSpInfo(i) { const el = $('#tmSpInfo'); if (!el) return; el.innerHTML = TM.spInfo?.[i] || ''; el.hidden = !el.innerHTML; clearTimeout(tmSpInfo.t); tmSpInfo.t = setTimeout(() => { el.hidden = true; }, 6000); }
+function tmPercelenHtml() {
+  const lijst = S.percelen.filter(x => x.type !== 'pand' && !x.uitgeschakeld && x.geo).sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+  if (!TM.selPerceel || !perceel(TM.selPerceel)) TM.selPerceel = (TM.pid && perceel(TM.pid) ? TM.pid : lijst[0]?.id) || null;
+  const p = TM.selPerceel && perceel(TM.selPerceel); let ha = ''; try { ha = p?.geo ? (turf.area(p.geo) / 1e4).toFixed(2).replace('.', ',') + ' ha' : ''; } catch {}
+  return `<div class="tmPerc"><div class="tmPercLijst">
+      <button class="tmTerug" style="margin:0 0 10px;width:100%" onclick="TM.scherm='start';tmRender()">◀ Terug</button>
+      ${lijst.map(x => `<button class="tmRij ${x.id === TM.selPerceel ? 'aan' : ''}" onclick="TM.selPerceel='${x.id}';tmRender()">${esc(x.naam)}${x.id === TM.pid ? '<small>📍 hier werk je nu</small>' : ''}</button>`).join('')}</div>
+    <div class="tmPercRechts">${p ? `<div class="tmPercKop"><h2>${esc(p.naam)} <small style="font-size:16px;opacity:.7">${ha}</small></h2>
+        <button onclick="routeNaar('${p.id}')">🧭 Route</button>
+        <button class="licht" onclick="tmPercOpKaart('${p.id}')">🗺️ Op de kaart</button>
+        ${p.id !== TM.pid ? `<button class="licht" onclick="TM.handmatig=true;TM.pid='${p.id}';toast('📍 ${esc(p.naam).replace(/'/g, '')}: hier werk je nu');tmRender()">📍 Hier werk ik</button>` : ''}</div>
+      <div class="tmPercVeld">${tmPerceelSvg(p)}</div>` : '<p class="tmLeeg">Nog geen percelen.</p>'}</div></div>`;
+}
+function tmPercOpKaart(id) {
+  const p = perceel(id); if (!p) return;
+  TM.pid = id; TM.handmatig = true; tmKaart();
+  setTimeout(() => { TM.volg = false; try { map.fitBounds(L.geoJSON(p.geo).getBounds(), {padding: [30, 30], maxZoom: 18}); } catch {} }, 450);
+}
+function tmAlles() { TM.selPerceel = TM.pid || TM.selPerceel; tmUitKaart('percelen'); }
 function tmUitKaart(naar = 'start') { TM.lijst = false; TM.info = null; document.body.classList.remove('tmZijAan'); tmTaakLaag?.clearLayers(); tmTaakTeken.sleutel = ''; TM.prik = null; TM.prikPunten = []; map?.getContainer().classList.remove('prikken'); tmTekenLaag?.clearLayers(); TM.scherm = naar; document.body.classList.remove('tmKaart'); tmLaag?.clearLayers(); if (volgId) volgVast = true; volgKnop(); tmRender(); render(true); }
 
 /* ============ SPOREN OPSCHUIVEN EN LOSSE SPOREN WEGHALEN ============
@@ -18615,7 +18678,7 @@ function appTerugStap() {
       if (TM.lijst) { TM.lijst = false; tmRender(); return true; }
       tmUitKaart(); return true;
     }
-    if (['taken', 'perceel', 'machine', 'beregening'].includes(TM.scherm)) { TM.scherm = 'start'; tmRender(); return true; }
+    if (['taken', 'perceel', 'machine', 'beregening', 'percelen'].includes(TM.scherm)) { TM.scherm = 'start'; tmRender(); return true; }
     return true;   // startscherm van de trekker: blijven
   }
   if (isKoelcelPlek()) { if (tab !== 'hfscan') { tab = 'hfscan'; render(true); } return true; }
@@ -19850,6 +19913,8 @@ const berVandaag = () => berDag || vandaag();
 const berPerceel = pid => (S.beregening_systemen || []).find(x => x.perceel_id === pid) || null;
 const berSystemen = pid => berPerceel(pid)?.systemen || [];
 const haspel = id => (S.haspels || []).find(h => h.id === id) || null;
+// tracker op de haspel zelf (mag): verser dan 30 min = de echte plek van de haspel
+const haspelPlek = (h, b) => h?.h_lat != null && h.h_gezien && Date.now() - new Date(h.h_gezien) < 30 * 60e3 ? {lat: h.h_lat, lng: h.h_lng} : b?.haspel_lat != null ? {lat: b.haspel_lat, lng: b.haspel_lng} : null;
 async function laadBeregeningPlan() {
   const van = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
   const [b, h, i, p] = await Promise.all([
@@ -19868,8 +19933,9 @@ function berAfstandM(la1, lo1, la2, lo2) { if ([la1, lo1, la2, lo2].some(v => v 
 function haspelVoortgang(b) {
   const h = b.haspel_id && haspel(b.haspel_id); if (!h || b.status !== 'bezig' || h.lat == null) return null;
   const oud = !h.gezien || Date.now() - new Date(h.gezien) > 20 * 60e3;
-  const nog = berAfstandM(h.lat, h.lng, b.haspel_lat, b.haspel_lng); if (nog == null) return {oud, nog: null};
-  const totaal = berAfstandM(b.start_lat, b.start_lng, b.haspel_lat, b.haspel_lng) || +h.slang_m || null;
+  const hp = haspelPlek(h, b); if (!hp) return {oud, nog: null};
+  const nog = berAfstandM(h.lat, h.lng, hp.lat, hp.lng); if (nog == null) return {oud, nog: null};
+  const totaal = berAfstandM(b.start_lat, b.start_lng, hp.lat, hp.lng) || +h.slang_m || null;
   const pct = totaal ? Math.max(0, Math.min(1, 1 - nog / totaal)) : null;
   let eta = null;
   if (totaal && b.gestart && totaal - nog > 15) { const uur = (Date.now() - new Date(b.gestart)) / 36e5, snel = (totaal - nog) / uur; if (snel > 1) eta = new Date(Date.now() + nog / snel * 36e5); }
@@ -19965,7 +20031,9 @@ async function beurtZet(id, status, extra = {}) {
 async function beurtStart(id) {
   const b = (S.beregening_beurten || []).find(x => x.id === id); if (!b) return;
   let plek = null;
-  if (b.systeem === 'haspel') { toast('📡 Plek van de haspel bepalen…'); plek = await berMijnPlek(); if (!plek) toast('Geen GPS: de voortgang van de haspel kan ik zo niet uitrekenen', 1); }
+  const hTr = b.haspel_id && haspel(b.haspel_id);
+  if (b.systeem === 'haspel' && !(hTr?.h_gezien && Date.now() - new Date(hTr.h_gezien) < 30 * 60e3)) {   // geen tracker op de haspel: de plek van de tablet/telefoon
+    toast('📡 Plek van de haspel bepalen…'); plek = await berMijnPlek(); if (!plek) toast('Geen GPS: de voortgang van de haspel kan ik zo niet uitrekenen', 1); }
   if (!await beurtZet(id, 'bezig', plek || {})) return;
   toast(b.systeem === 'haspel' ? '🌀 Haspel loopt' : '💧 Beregening loopt');
   if (typeof TM !== 'undefined' && TM.aan) tmRender(); else render(true);
@@ -19991,7 +20059,7 @@ function htmlBerInstallatie() {
   if (S.berPlanOntbreekt) return htmlBerPlanning();
   const ps = S.percelen.filter(p => p.type !== 'pand' && !p.uitgeschakeld).sort((a, c) => a.naam.localeCompare(c.naam, 'nl')), inst = S.beregening_installatie || [];
   return `<section class="kaartje"><h4>🌀 Haspels</h4>
-      ${(S.haspels || []).map(h => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${[h.slang_m && getal(h.slang_m) + ' m slang', h.breedte_m && getal(h.breedte_m) + ' m breed', h.m3_uur && getal(h.m3_uur) + ' m³/u', h.tracker_id && '📡 ' + esc(h.tracker_id), h.gezien ? 'gezien ' + geleden(h.gezien) : 'tracker nog niet gezien'].filter(Boolean).join(' · ')}</small></div>
+      ${(S.haspels || []).map(h => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${[h.slang_m && getal(h.slang_m) + ' m slang', h.breedte_m && getal(h.breedte_m) + ' m breed', h.m3_uur && getal(h.m3_uur) + ' m³/u', h.tracker_id && '📡 ' + esc(h.tracker_id), h.gezien ? 'kanon gezien ' + geleden(h.gezien) : 'tracker kanon nog niet gezien', h.h_gezien && 'haspel gezien ' + geleden(h.h_gezien)].filter(Boolean).join(' · ')}</small></div>
         ${magBeregenen() ? `<span class="logknoppen">${isBeheerder() ? `<button class="weg" title="Sleutel voor de tracker" onclick="haspelSleutel('${h.id}')">🔐</button>` : ''}<button class="weg" onclick="haspelForm('${h.id}')">✏️</button><button class="weg" onclick="haspelWeg('${h.id}')">🗑️</button></span>` : ''}</div>`).join('') || '<p class="hint">Nog geen haspels.</p>'}
       ${magBeregenen() ? '<button class="knop licht" style="margin-top:6px" onclick="haspelForm()">＋ Haspel</button>' : ''}</section>
     <section class="kaartje"><h4>🌱 Systemen per perceel</h4><p class="hint" style="margin-top:0">Welke beregening ligt er, en hoeveel mm per uur geven de sproeiers of druppelslangen (dan rekent de app uren om naar mm).</p>
@@ -20023,8 +20091,13 @@ async function haspelWeg(id) {
 async function haspelSleutel(id) {
   const {data, error} = await sb.rpc('haspel_sleutel', {p_haspel: id}); if (error) { toast(foutTekst(error), 1); return; }
   const url = (window.CONFIG?.SUPABASE_URL || localStorage.getItem('sb_url') || '') + '/rest/v1/rpc/meld_haspel';
-  await vraag('Sleutel voor de tracker van ' + (haspel(id)?.naam || 'de haspel'), {waarde: data, knop: 'Sluiten',
-    uitleg: `De tracker op de kanonwagen stuurt zijn positie naar ${url} (POST, met apikey) met {"p_sleutel":"…","p_lat":…,"p_lng":…,"p_accu":…}. Deel de sleutel met niemand. Welke tracker je ook koopt: geef het type door, dan maak ik de koppeling.`});
+  const m = $('#modal');
+  m.innerHTML = `<div class="dialoog"><h3>🔐 Trackers van ${esc(haspel(id)?.naam || 'de haspel')}</h3>
+    <label>Tracker op de kanonwagen</label><input class="veld" readonly value="${esc(data?.kanon || '')}" onclick="this.select()">
+    <label>Tracker op de haspel zelf (mag)</label><input class="veld" readonly value="${esc(data?.haspel || '')}" onclick="this.select()">
+    <p class="hint">Elke tracker stuurt zijn positie naar <code>${esc(url)}</code> (POST, met de apikey) met {"p_sleutel":"…","p_lat":…,"p_lng":…,"p_accu":…}. Deel de sleutels met niemand.</p>
+    <button class="knop licht" id="mNee" style="width:100%">Sluiten</button></div>`;
+  m.classList.add('open'); $('#mNee').onclick = () => m.classList.remove('open');
 }
 async function berPerceelForm(pid) {
   const bp = berPerceel(pid) || {}, p = perceel(pid); if (!p) return;
@@ -20094,15 +20167,18 @@ function tekenBeregening(laag) {
   } catch {} });
   (S.beregening_beurten || []).filter(b => b.status === 'bezig').forEach(b => {
     const h = b.haspel_id && haspel(b.haspel_id), v = haspelVoortgang(b);
-    if (b.haspel_lat != null) L.marker([b.haspel_lat, b.haspel_lng], {icon: ic('🌀')}).bindTooltip(`🌀 ${esc(h?.naam || 'Haspel')} · ${esc(b.perceel_naam || '')}`).addTo(laag);
+    const hp = haspelPlek(h, b);
+    if (hp) L.marker([hp.lat, hp.lng], {icon: ic('🌀')}).bindTooltip(`🌀 ${esc(h?.naam || 'Haspel')} · ${esc(b.perceel_naam || '')}`).addTo(laag);
     if (h?.lat != null) {
-      if (b.haspel_lat != null) L.polyline([[b.haspel_lat, b.haspel_lng], [h.lat, h.lng]], {color: '#1e88e5', weight: 4, dashArray: '6,6', interactive: false}).addTo(laag);
+      if (hp) L.polyline([[hp.lat, hp.lng], [h.lat, h.lng]], {color: '#1e88e5', weight: 4, dashArray: '6,6', interactive: false}).addTo(laag);
       if (h.breedte_m) L.circle([h.lat, h.lng], {radius: h.breedte_m / 2, color: '#42a5f5', weight: 1, fillOpacity: .15, interactive: false}).addTo(laag);
       L.marker([h.lat, h.lng], {icon: ic('💦')}).bindTooltip(`💦 Kanon ${esc(h.naam)}${v?.pct != null ? ` · ${Math.round(v.pct * 100)}%` : ''}${v?.eta ? ' · klaar ± ' + tijdHHMM(v.eta) : ''}${v?.oud ? ' · ⚠️ tracker al even weg' : ''}`).addTo(laag);
     }
   });
-  (S.haspels || []).filter(h => h.lat != null && !(S.beregening_beurten || []).some(b => b.status === 'bezig' && b.haspel_id === h.id) && h.gezien && Date.now() - new Date(h.gezien) < 7 * 864e5)
-    .forEach(h => L.marker([h.lat, h.lng], {icon: ic('🌀'), opacity: .7}).bindTooltip(`🌀 ${esc(h.naam)} (vrij) · ${geleden(h.gezien)}`).addTo(laag));
+  (S.haspels || []).filter(h => !(S.beregening_beurten || []).some(b => b.status === 'bezig' && b.haspel_id === h.id)).forEach(h => {
+    const vers = t => t && Date.now() - new Date(t) < 7 * 864e5;
+    if (h.h_lat != null && vers(h.h_gezien)) L.marker([h.h_lat, h.h_lng], {icon: ic('🌀'), opacity: .7}).bindTooltip(`🌀 ${esc(h.naam)} (vrij) · ${geleden(h.h_gezien)}`).addTo(laag);
+    else if (h.lat != null && vers(h.gezien)) L.marker([h.lat, h.lng], {icon: ic('🌀'), opacity: .7}).bindTooltip(`🌀 ${esc(h.naam)} (vrij) · ${geleden(h.gezien)}`).addTo(laag); });
 }
 // klaar-seintje: een haspel die bijna binnen is (1x per beurt)
 const berGemeld = new Set();

@@ -1,13 +1,14 @@
 // Perceel App – service worker
-// - De app zelf komt altijd vers van internet (updates meteen zichtbaar); zonder bereik de laatst bekende versie.
+// - De app start altijd meteen uit de opslag (ook zonder wifi of 4G). Is er internet, dan haalt hij op de achtergrond
+//   de nieuwste versie op; die staat er de volgende keer (of meteen na "Bijwerken", dat gaat altijd eerst naar internet).
 // - Kaartbibliotheken en bekeken kaarttegels worden bewaard, zodat de kaart ook zonder bereik werkt.
-const CACHE = 'perceel-v241', TEGELS = 'perceel-tegels', MAX_TEGELS = 4000;
+const CACHE = 'perceel-v244', TEGELS = 'perceel-tegels', APP = 'perceel-app', MAX_TEGELS = 4000;   // APP: de laatst bekende app (blijft bij een nieuwe versie)
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['offline.html', 'icon-192.png', 'icon-512.png'])));
   self.skipWaiting();
 });
 self.addEventListener('activate', e => e.waitUntil(
-  caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE && n !== TEGELS).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+  caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE && n !== TEGELS && n !== APP).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 const isCdn = u => /unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com/.test(u.hostname);
 const isTegel = u => /arcgisonline\.com|tile\.openstreetmap\.org|service\.pdok\.nl/.test(u.hostname);
 let teller = 0;
@@ -19,9 +20,15 @@ self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url);
   if (r.mode === 'navigate') {
-    e.respondWith(fetch(r.url, {cache: 'no-store', credentials: 'same-origin'})
-      .then(resp => { if (resp.ok) { const kopie = resp.clone(); caches.open(CACHE).then(c => c.put('laatste-app', kopie)); } return resp; })
-      .catch(async () => (await caches.match('laatste-app')) || caches.match('offline.html')));
+    const vers = fetch(r.url, {cache: 'no-store', credentials: 'same-origin'})
+      .then(resp => { if (resp.ok) { const kopie = resp.clone(); caches.open(APP).then(c => c.put('laatste-app', kopie)); } return resp; });
+    e.waitUntil(vers.catch(() => {}));   // op de achtergrond bijwerken, ook als we uit de opslag starten
+    const expliciet = /[?&]v=\d+/.test(u.search);   // "Bijwerken" gedrukt: eerst internet
+    e.respondWith((async () => {
+      const oud = (await caches.match('laatste-app', {cacheName: APP})) || (await caches.match('laatste-app'));
+      if (oud && !expliciet) return oud;                       // meteen starten, ook zonder bereik
+      try { return await vers; } catch { return oud || (await caches.match('offline.html')) || Response.error(); }
+    })());
     return;
   }
   if (isCdn(u)) {   // eerst uit de opslag (snel), op de achtergrond verversen
