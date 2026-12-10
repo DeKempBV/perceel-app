@@ -1126,7 +1126,9 @@ body.mwKaart #mwWissel{top:calc(64px + env(safe-area-inset-top))}
 .mwKaartTip{align-self:center;background:rgba(255,255,255,.92);border-radius:18px;padding:7px 14px;font-size:13px;color:var(--grijs);box-shadow:var(--schaduw)}
 .mwPerceel{background:#fff;border-radius:16px;padding:12px 14px;box-shadow:var(--schaduw);max-height:48vh;overflow:auto}
 .mwPerceelKop{display:flex;align-items:flex-start;gap:10px}.mwPerceelKop>div{flex:1}.mwPerceelKop b{font-size:17px;display:block}.mwPerceelKop small{color:var(--grijs)}
-.mwPerceelKop button{border:0;background:var(--licht);border-radius:50%;width:32px;height:32px}
+.mwPerceelKop button{border:0;background:var(--licht);border-radius:50%;width:32px;height:32px;margin-left:4px;flex:none}
+.mwGreep{width:44px;height:5px;border-radius:3px;background:#cfd8cc;margin:-4px auto 8px;cursor:pointer}
+.mwPerceel.klein .mwPerceelBody{display:none}.mwPerceel.klein{padding-bottom:8px}.mwPerceelKop>div{cursor:pointer}
 .mwTeelten{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.mwTeelten span{background:var(--licht);border-radius:10px;padding:5px 9px;font-size:13px;display:flex;align-items:center;gap:6px}.mwTeelten i{width:10px;height:10px;border-radius:50%}
 .mwRegel{display:block;color:var(--grijs);font-size:13px;margin:3px 0}
 .mwPerceelKnoppen{display:flex;gap:6px;margin-top:10px}.mwPerceelKnoppen button{flex:1;border:0;background:var(--groen2);color:#fff;border-radius:10px;padding:10px 6px;font-weight:600;font-size:13.5px}
@@ -1452,6 +1454,7 @@ const perceel = id => S.percelen.find(p => p.id === id);
 let wijsAan = false;   // bezig met een punt aanwijzen op de kaart
 const geenSnap = l => { if (l?.eachLayer) l.eachLayer(geenSnap); if (l?.options) l.options.snapIgnore = true; return l; };   // niet op deze laag snappen
 let perceelKlikMs = 0;
+const SPOOR_ZOOM = 16;   // vanaf dit zoomniveau losse sporen (met lijntjes en spoor-info); verder uitgezoomd per kleur één vlak
 // krijgt dit veld alles te zien (aangetikt, het veld van de trekker of van de medewerker), of alleen omtrek en vlaggen?
 const perceelVol = id => weergave._tmVol === true || id === actief || (typeof TM !== 'undefined' && TM.aan && id === TM.pid) || (typeof MW !== 'undefined' && MW.aan && id === MW.perceel);
 const tekent = () => !!(map && (map.pm.globalDrawModeEnabled() || vormLaag || wijsAan || (typeof TM !== 'undefined' && TM.aan && TM.prik)));   // ook bij vlag/gebied aantikken in de trekker-app
@@ -5147,7 +5150,7 @@ function renderKaart() {
     const zb = zichtbaar(p.id);
     // lijntjes tussen de sporen alleen bij het gekozen perceel (en laag "Sporen" aan)
     alleZones(p).forEach(z => {
-      spoorRandAan = zb.sporen && gekozen(p);
+      spoorRandAan = zb.sporen && gekozen(p) && map.getZoom() >= SPOOR_ZOOM;
       probeer('gewasvlak ' + p.naam, () => tekenGewasVlak(z, p, isA));
       probeer('sporen ' + p.naam, () => tekenZone(z, isA));
       probeer('plan ' + p.naam, () => tekenPlan(z, isA));
@@ -5299,7 +5302,8 @@ let tekenVersie = 0;   // gaat omhoog bij elke wijziging aan sporen/indeling: da
 const zoneBakSleutel = p => [tekenVersie, banenVan(p), p.banen, spuitVan(p), p.sporen_weg, S.soorten, S.partijen, (S.partijen || []).length, map.getZoom() >= 15, spoorRandAan, kopKleur(p), bekeken];
 function tekenZone(p, isA) {
   const metPatroon = !!patroonVan(p);
-  const ou = ouder(p), los = isA || (typeof TM !== 'undefined' && TM.aan && ou?.id === TM.pid) || (typeof MW !== 'undefined' && MW.aan && ou?.id === MW.perceel);
+  // ver uitgezoomd (sporen niet meer te zien): ook het aangetikte veld per kleur als één geheel (geen losse sporen)
+  const ou = ouder(p), los = map.getZoom() >= SPOOR_ZOOM && (isA || (typeof TM !== 'undefined' && TM.aan && ou?.id === TM.pid) || (typeof MW !== 'undefined' && MW.aan && ou?.id === MW.perceel));
   if (!los && !partijKwast) {   // niet gekozen: uit het geheugen als er niets veranderd is
     const c = zoneBakCache.get(p.id), sl = zoneBakSleutel(p);
     if (c && c.sl.length === sl.length && c.sl.every((x, i) => x === sl[i])) { bakTeken(c.d); return; }
@@ -5384,7 +5388,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v278';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v281';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -8073,7 +8077,6 @@ function toonMenu() {
       <p>${new Date().toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long'})} · teeltjaar ${esc(seizoenNaam(bekeken))}${isApparaat() ? ` · <b>🚜 tablet ${esc(tabletNaam())}</b>` : ''}
         · <a href="#" class="mVersie" onclick="event.preventDefault();appBijwerken(true)" title="Kijken of er een nieuwe versie is">🔄 ${APP_VERSIE}</a></p></div>
       <button class="mUit" title="Uitloggen" onclick="${isApparaat() ? 'tmUitloggen()' : 'uitloggen()'}">🚪</button></div>
-    ${klokplicht() && !isBeheerder() && !isApparaat() && !isPrikklok() && !mijnProfiel()?.werkplek && !klokOpen(me?.id, naamMe()) ? '<div class="mKlok">⏰ Je bent vandaag nog niet ingeklokt. Klok in op de iPad in de kantine; dan kun je taken oppakken en afvinken.</div>' : ''}
     <div class="mTegels">
       ${blokkenVolgorde().filter(k => blokZichtbaar(k)).map(k => tegel(k, '', '', blokInfo(k))).join('')}
     </div>
@@ -8156,7 +8159,7 @@ function mwKlokTekst() {
   if (isPrikklok?.()) return '';
   const k = klokOpen(me?.id, naamMe());
   if (k) return `<div class="mwKlok in">🟢 Ingeklokt sinds ${tijdKort(k.binnen)}</div>`;
-  return klokplicht() ? '<div class="mwKlok uit">⏰ Nog niet ingeklokt. Klok in op de iPad in de kantine; dan kun je taken oppakken en afvinken.</div>' : '';
+  return '';   // op je eigen telefoon hoef je niet ingeklokt te zijn
 }
 function mwVandaagHtml() {
   const uur = new Date().getHours(), groet = uur < 6 ? 'Goedenacht' : uur < 12 ? 'Goedemorgen' : uur < 18 ? 'Goedemiddag' : 'Goedenavond';
@@ -8193,12 +8196,14 @@ function mwPerceelHtml(p) {
   const teelten = [...veiligHtml(() => teeltOppervlak(p)) || []].map(([id, x]) => ({t: teelt(id), m2: x.m2})).filter(x => x.t).sort((a, b) => b.m2 - a.m2);
   const partijen = (S.partijen || []).filter(x => x.perceel_id === p.id);
   const taken = S.taken.filter(t => !t.klaar && t.perceel_id === p.id), wn = (S.waarnemingen || []).filter(w => w.perceel_id === p.id && w.status !== 'opgelost' && w.status !== 'klaar');
-  return `<div class="mwPerceel"><div class="mwPerceelKop"><div><b>${T.icoon || ''} ${esc(p.naam)}</b><small>${ha(m2)} ha${p.uitgeschakeld ? ' · ⏸️ niet in gebruik' : ''}</small></div><button onclick="mwPerceelDicht()">✕</button></div>
+  return `<div class="mwPerceel ${MW.klein ? 'klein' : ''}"><div class="mwGreep" onclick="mwKlein()" ontouchstart="mwVeeg(event,0)" ontouchend="mwVeeg(event,1)"></div>
+    <div class="mwPerceelKop" ontouchstart="mwVeeg(event,0)" ontouchend="mwVeeg(event,1)"><div onclick="mwKlein()"><b>${T.icoon || ''} ${esc(p.naam)}</b><small>${ha(m2)} ha${p.uitgeschakeld ? ' · ⏸️ niet in gebruik' : ''}</small></div><button onclick="mwKlein()" title="${MW.klein ? 'Uitklappen' : 'Omlaag'}">${MW.klein ? '▴' : '▾'}</button><button onclick="mwPerceelDicht()">✕</button></div>
+    <div class="mwPerceelBody">
     ${teelten.length ? `<div class="mwTeelten">${teelten.slice(0, 8).map(x => `<span><i style="background:${esc(x.t.kleur || '#9e9e9e')}"></i>${esc(x.t.naam)} <small>${ha(x.m2)} ha</small></span>`).join('')}</div>` : '<p class="hint" style="margin:4px 0">Er staat (nog) niets op.</p>'}
     ${partijen.length ? `<small class="mwRegel">🏷️ ${partijen.length} ${partijen.length === 1 ? 'partij' : 'partijen'}: ${esc(partijen.slice(0, 4).map(partijKort).join(', '))}${partijen.length > 4 ? '…' : ''}</small>` : ''}
     ${taken.length ? `<small class="mwRegel">📋 ${taken.length} open ${taken.length === 1 ? 'taak' : 'taken'}${taken.some(t => isMijnTaak(t)) ? ', <b>ook voor jou</b>' : ''}</small>` : ''}
     ${wn.length ? `<small class="mwRegel">🐛 ${wn.length} ${wn.length === 1 ? 'melding' : 'meldingen'} van ziekte of plaag</small>` : ''}
-    <div class="mwPerceelKnoppen"><button onclick="routeNaar('${p.id}')">🧭 Route</button><button onclick="mwZiekte('${p.id}')">🐛 Ziekte</button><button onclick="mwVlag('${p.id}')">🚩 Vlag</button>${taken.length ? `<button onclick="MW.filter='mij';mwGa('taken')">📋 Taken</button>` : ''}</div></div>`;
+    <div class="mwPerceelKnoppen"><button onclick="routeNaar('${p.id}')">🧭 Route</button><button onclick="mwZiekte('${p.id}')">🐛 Ziekte</button><button onclick="mwVlag('${p.id}')">🚩 Vlag</button>${taken.length ? `<button onclick="MW.filter='mij';mwGa('taken')">📋 Taken</button>` : ''}</div></div></div>`;
 }
 function mwKaartHtml() {
   const p = MW.perceel && perceel(MW.perceel);
@@ -8215,8 +8220,16 @@ function mwZoekLijst(q) {
 }
 function mwPerceel(id, inzoomen) {
   const p = perceel(id); if (!p) return;
-  MW.perceel = id; actief = id; renderKaart(); mwRender(true);
+  MW.perceel = id; MW.klein = false; actief = id; renderKaart(); mwRender(true);
   if (inzoomen) try { map.fitBounds(L.geoJSON(p.geo).getBounds(), {padding: [40, 40], maxZoom: 18}); } catch {}
+}
+// perceel-kaartje omlaag doen (alleen de naam zichtbaar) of weer omhoog: tikken op de naam/greep of vegen
+function mwKlein(aan) { MW.klein = aan ?? !MW.klein; mwRender(true); }
+function mwVeeg(e, eind) {
+  const y = e.changedTouches?.[0]?.clientY; if (y == null) return;
+  if (!eind) { MW.veegY = y; return; }
+  const d = y - (MW.veegY ?? y); MW.veegY = null;
+  if (d > 35 && !MW.klein) { e.preventDefault(); mwKlein(true); } else if (d < -35 && MW.klein) { e.preventDefault(); mwKlein(false); }
 }
 function mwPerceelDicht() { MW.perceel = null; actief = null; renderKaart(); mwRender(true); }
 function mwUrenHtml() { return `<div class="mwPaginaKop"><h2>⏱️ Uren</h2></div>${mwKlokTekst()}${veiligHtml(htmlZiek)}${veiligHtml(htmlUren)}`; }
@@ -9722,7 +9735,7 @@ const klokVandaag = () => (S.klok || []).filter(k => new Date(k.binnen) >= vanda
 const klokOpen = (uid, naam) => klokVandaag().find(k => !k.buiten && ((uid && k.user_id === uid) || (naam && normTekst(k.naam) === normTekst(naam))));
 // mag deze persoon nu werk doen? (bij een trekkertablet: de gekozen chauffeur)
 function magWerken(stil) {
-  if (!klokplicht() || isBeheerder() || (!isApparaat() && (isPrikklok() || mijnProfiel()?.werkplek))) return true;   // koelcel-/scanner-tablet en prikklok hoeven niet in te klokken
+  if (!klokplicht() || isBeheerder() || !isApparaat()) return true;   // inklokken alleen verplicht op de trekker-tablets, niet op je eigen telefoon of pc   // koelcel-/scanner-tablet en prikklok hoeven niet in te klokken
   const ok = isApparaat() ? !!klokOpen(TM.chauffeur?.id, naamMe()) : !!klokOpen(me?.id, naamMe());
   if (!ok && !stil) toast(`⏰ ${isApparaat() && TM.chauffeur ? TM.chauffeur.naam + ' is' : 'Je bent'} vandaag nog niet ingeklokt. Klok eerst in op de iPad in de kantine.`, 1);
   return ok;
@@ -9793,7 +9806,7 @@ function htmlKlokOverzicht() {
   const start = S.inst?.klok_start || '07:00', vanaf = k => { const b = new Date(k.binnen), s0 = new Date(b); const [h, m] = start.split(':').map(Number); s0.setHours(h || 0, m || 0, 0, 0); return b < s0 ? s0 : b; };
   const netto = k => { const ms = (k.buiten ? new Date(k.buiten) : new Date()) - vanaf(k) - (k.pauze_min || 0) * 60000; return Math.max(0, ms) / 36e5; };
   return `<section class="kaartje"><h4>⏰ In- en uitgeklokt (afgelopen week)</h4>
-    ${isBeheerder() ? `<label class="vinkje"><input type="checkbox" ${klokplicht() ? 'checked' : ''} onchange="zetKlokplicht(this.checked)"> Inklokken verplicht <small class="hint">(pas taken oppakken/afvinken en vlaggen zetten als je ingeklokt bent; beheerders mogen altijd)</small></label>
+    ${isBeheerder() ? `<label class="vinkje"><input type="checkbox" ${klokplicht() ? 'checked' : ''} onchange="zetKlokplicht(this.checked)"> Inklokken verplicht op de trekker-tablets <small class="hint">(de chauffeur kan pas taken oppakken en afvinken als hij ingeklokt is; op je eigen telefoon of pc hoeft het niet)</small></label>
       <label style="display:flex;gap:8px;align-items:center">Werktijd telt vanaf <input class="veld" type="time" style="width:auto;margin:0" value="${esc(S.inst?.klok_start || '07:00')}" onchange="zetInstelling('klok_start',this.value)"> <small class="hint">eerder binnen telt niet mee</small></label>` : ''}
     ${l.length ? `<div class="klokLijst">${l.slice(0, 80).map(k => `<div><span>${new Date(k.binnen).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'})}</span><b>${esc(k.naam)}</b><span>${tijd(k.binnen)}–${tijd(k.buiten)}</span><span>${k.pauze_min ? k.pauze_min + ' min pauze' : k.buiten ? 'geen pauze' : '🟢 binnen'}</span><span>${getal(netto(k), 2)} u</span>${k.user_id === me?.id && !isApparaat() ? `<button class="icoon" title="Klopt niet? Verzoek indienen" onclick="klokVerzoek('${k.id}')">✏️</button>` : '<span></span>'}</div>`).join('')}</div>` : '<p class="hint">Nog niemand ingeklokt. Maak bij Gegevens aanpassen → Team een prikklok-account voor de iPad in de kantine.</p>'}</section>`;
 }
