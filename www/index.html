@@ -1294,6 +1294,7 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .kcFilter{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;position:sticky;top:-24px;background:#fff;padding:6px 0;z-index:2}.kcFilter button{border:1px solid #cfdccf;background:#f3f7f1;border-radius:20px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}.kcFilter button.aan{background:#2e7d32;color:#fff;border-color:#2e7d32}.kcFilter small{opacity:.75;margin-left:2px}
 .kcSoort h4{margin:12px 0 4px;font-size:17px}.kcSoort h4 small{background:#eceff1;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:4px}
 .kpPlekken{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kpPlek{border:0;border-radius:10px;background:#24452e;color:#fff;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer;text-align:left}.kpPlek:disabled{opacity:.6;cursor:default}.kpPlek small{opacity:.8}.kiepPlanRij.klik{cursor:pointer}
+#vtBalk{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);z-index:100001;background:#1f4d2b;color:#fff;border-radius:12px;padding:8px 12px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)}#vtBalk button{margin-left:8px;border:0;border-radius:8px;padding:4px 10px;cursor:pointer}
 .kcGroep{margin:0}.kcGroep>summary{list-style:none;cursor:pointer}.kcGroep>summary::-webkit-details-marker{display:none}.kcGroep[open]>summary{background:#eef6ef}.kcGroep>.kcItem{margin-left:14px}
 #kiepPop .hfWissel{display:block;margin:14px auto 0;border:0;background:none;color:#1565c0;font:600 15px/1.2 system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 #kiepPop .hfKeuze{display:flex;flex-direction:column;gap:6px;margin-top:12px}#kiepPop .hfKeuze button{border:2px solid #d5ded8;background:#fff;border-radius:12px;padding:10px;font:15px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}#kiepPop .hfKeuze button.aan{border-color:#2e7d32;background:#e8f5e9}#kiepPop .hfKeuze small{display:block;color:#5d6b62}
@@ -5688,7 +5689,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v322';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v323';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -19455,6 +19456,50 @@ async function vtStuur() {
   } catch {} finally { VTQ.bezig = false; if (VTQ.rij.size) VTQ.t = setTimeout(vtStuur, 300); }
 }
 const vtBewaar = () => { try { localStorage.setItem('vt_ai_' + taal, JSON.stringify(VT_AI)); } catch {} };
+// beheerder: de hele app in één keer in het Pools en Roemeens laten vertalen. De app leest zijn eigen teksten,
+// stuurt ze in porties naar "ai-vertaal" en alles wordt bewaard: daarna is er een volledige Poolse en Roemeense versie.
+const VTA = {bezig: false, stop: false};
+function vtTeksten(src) {
+  const txt = src.replace(/\$\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/g, '0'), kand = new Set();
+  for (const m of txt.matchAll(/>([^<>]{2,300})</g)) kand.add(m[1]);
+  for (const m of txt.matchAll(/'([^'\n]{3,300})'/g)) kand.add(m[1]);
+  for (const m of txt.matchAll(/`([^`]{3,1200})`/g)) m[1].split(/<[^>]*>/).forEach(p => kand.add(p));
+  const uit = new Set();
+  for (const k of kand) {
+    const m = k.match(/^[\s\p{P}\p{S}\p{M}\p{Cf}]*([\p{L}\p{N}][\s\S]*?)\s*$/u); if (!m) continue;
+    const t = m[1].replace(/\d+(?:[.,]\d+)*/g, '#');
+    if (t.length < 3 || t.length > 300 || !/[a-zà-ü]{3}/.test(t)) continue;
+    if (/[a-z][A-Z]|_|=>|\(\)|[{};=<>\\$`|\[\]]|\b(const|let|function|return|var|null|true|false|document|undefined)\b|^\w+\.\w+|https?:|\.(js|png|css|html|json)\b|^[a-z]+$/.test(t)) continue;
+    uit.add(t);
+  }
+  return [...uit];
+}
+async function vtAllesVertalen() {
+  if (VTA.bezig) { VTA.stop = true; return; }
+  if (!await bevestigJa('Hele app vertalen?', 'De app leest al zijn teksten en laat ze één keer in het <b>Pools</b> en <b>Roemeens</b> vertalen (met de AI, via je Anthropic-sleutel). Wat al vertaald is, slaat hij over. Dit duurt een paar minuten; je kunt gewoon doorwerken.', '🌐 Vertalen')) return;
+  let src = ''; try { src = await (await fetch(location.pathname + '?bron=' + Date.now(), {cache: 'no-store'})).text(); } catch {}
+  const alle = vtTeksten(src); if (!alle.length) { toast('Kon de teksten van de app niet lezen', 1); return; }
+  VTA.bezig = true; VTA.stop = false;
+  const balk = document.createElement('div'); balk.id = 'vtBalk'; balk.setAttribute('data-notr', ''); document.body.appendChild(balk);
+  const toon = (t) => { balk.innerHTML = `🌐 ${t} <button onclick="VTA.stop=true">Stoppen</button>`; };
+  let klaar = 0, fout = '';
+  try {
+    for (const tl of ['pl', 'ro']) {
+      const al = new Set(); for (let van = 0; van < 30000; van += 1000) { const {data} = await sb.from('vertalingen').select('nl').eq('taal', tl).range(van, van + 999); (data || []).forEach(r => al.add(r.nl)); if (!data || data.length < 1000) break; }
+      const vast = VT_ZIN[tl] || {}, nog = alle.filter(t => !al.has(t) && vast[t] == null);
+      for (let i = 0; i < nog.length && !VTA.stop; i += 50) {
+        toon(`${tl === 'pl' ? 'Pools' : 'Roemeens'}: ${getal(Math.min(i + 50, nog.length))} van ${getal(nog.length)} teksten…`);
+        const deel = nog.slice(i, i + 50), {data, error} = await sb.functions.invoke('ai-vertaal', {body: {taal: tl, teksten: deel}});
+        if (error) { let tekst = ''; try { tekst = await error.context?.text?.(); } catch {} try { fout = JSON.parse(tekst).fout || tekst; } catch { fout = tekst || error.message; } break; }
+        const v = data?.vertalingen || {}; klaar += Object.keys(v).length; if (tl === taal) { Object.assign(VT_AI, v); vtBewaar(); }
+      }
+      if (fout || VTA.stop) break;
+    }
+  } finally { VTA.bezig = false; balk.remove(); }
+  if (fout) toast(`🌐 Vertalen gestopt: ${String(fout).slice(0, 180)}`, 1);
+  else toast(VTA.stop ? `🌐 Gestopt · ${getal(klaar)} teksten vertaald` : `🌐 Klaar: de hele app staat nu in het Pools en Roemeens (${getal(klaar)} nieuwe vertalingen)`);
+  vtHerVertaal();
+}
 // alle vertalingen van deze taal ophalen (na het inloggen)
 async function vtLaad() {
   if (taal === 'nl' || typeof sb === 'undefined') return;
@@ -19502,7 +19547,8 @@ function vtStart() {
 }
 function taalKiezerTeken() {
   let el = document.getElementById('taalKiezer'); if (!el) { el = document.createElement('div'); el.id = 'taalKiezer'; el.setAttribute('data-notr', ''); document.body.appendChild(el); }
-  el.innerHTML = TALEN.map(([k, kort, naam]) => `<button class="${k === taal ? 'aan' : ''}" title="${naam}" onclick="zetTaal('${k}')">${k === taal ? '🌐 ' : ''}${kort}</button>`).join('');
+  el.innerHTML = TALEN.map(([k, kort, naam]) => `<button class="${k === taal ? 'aan' : ''}" title="${naam}" onclick="zetTaal('${k}')">${k === taal ? '🌐 ' : ''}${kort}</button>`).join('')
+    + (typeof me !== 'undefined' && me && typeof isBeheerder === 'function' && isBeheerder() ? '<button title="Alle teksten van de app in één keer laten vertalen" onclick="vtAllesVertalen()">⬇️ Hele app vertalen</button>' : '');
 }
 function zetTaal(t) { const el = document.getElementById('taalKiezer'); if (t === taal) { el?.classList.toggle('open'); return; } try { localStorage.setItem('taal', t); } catch {} location.reload(); }
 
