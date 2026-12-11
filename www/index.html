@@ -1292,7 +1292,7 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 #appAftel{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}.aaDoos{background:#1f4d2b;color:#fff;border-radius:18px;padding:22px 26px;display:flex;flex-direction:column;gap:10px;align-items:center;font-size:20px;text-align:center;max-width:90vw}.aaDoos big{font-size:34px;font-weight:800}.aaDoos small{font-size:14px;opacity:.85}.aaDoos{cursor:pointer}.aaDoos div{display:flex;gap:10px}.aaDoos button{font:700 18px system-ui,sans-serif;border:0;border-radius:12px;padding:12px 18px;cursor:pointer;background:#fff;color:#1f4d2b}.aaDoos button[data-later]{background:transparent;color:#fff;border:2px solid #fff}
 .kpRij{font-size:14px;color:#ffd54f;font-weight:700;min-height:0}.kpRij:empty{display:none}
 .kcFilter{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;position:sticky;top:-24px;background:#fff;padding:6px 0;z-index:2}.kcFilter button{border:1px solid #cfdccf;background:#f3f7f1;border-radius:20px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}.kcFilter button.aan{background:#2e7d32;color:#fff;border-color:#2e7d32}.kcFilter small{opacity:.75;margin-left:2px}
-.kcBlok h4{margin:12px 0 4px;font-size:17px}.kcBlok h4 small{background:#eceff1;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:4px}
+.kcSoort h4{margin:12px 0 4px;font-size:17px}.kcSoort h4 small{background:#eceff1;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:4px}
 .kcGroep{margin:0}.kcGroep>summary{list-style:none;cursor:pointer}.kcGroep>summary::-webkit-details-marker{display:none}.kcGroep[open]>summary{background:#eef6ef}.kcGroep>.kcItem{margin-left:14px}
 #kiepPop .hfWissel{display:block;margin:14px auto 0;border:0;background:none;color:#1565c0;font:600 15px/1.2 system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 #kiepPop .hfKeuze{display:flex;flex-direction:column;gap:6px;margin-top:12px}#kiepPop .hfKeuze button{border:2px solid #d5ded8;background:#fff;border-radius:12px;padding:10px;font:15px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}#kiepPop .hfKeuze button.aan{border-color:#2e7d32;background:#e8f5e9}#kiepPop .hfKeuze small{display:block;color:#5d6b62}
@@ -1935,7 +1935,7 @@ async function opstarten() {
     let w = null; try { w = JSON.parse(sessionStorage.getItem('plek') || 'null'); } catch {}
     tab = w && Date.now() - w.t < 12 * 36e5 && KOELCEL_TABS.includes(w.tab) ? w.tab : 'hfscan'; render(true); } else if (isApparaat() || (isBeheerder() && (tmLink || tmAltijd()))) await trekkerModus(true); else if ((TM.aan = false, mwStandaard())) mwStart(); else if (!plekTerug()) toonMenu();   // geen trekker-tablet: nooit in de trekker-modus
   try { etUitLink(); } catch {}
-  stap('gps'); apparaatGPS(); stap('klaar'); requestAnimationFrame(() => setTimeout(() => { window.opstartWeg?.(); laadDoekUit(); }, 150)); opstartGelukt(); toonVorigeVastloper();   // trekker-tablet: locatie van de gekoppelde trekker delen zolang hij aan staat      // beginnen bij het hoofdmenu (of in de trekker-modus)   // bussen en auto's: elke 20 seconden de nieuwste positie bij FleetGO
+  stap('gps'); apparaatGPS(); try { vtLaad(); } catch {} stap('klaar'); requestAnimationFrame(() => setTimeout(() => { window.opstartWeg?.(); laadDoekUit(); }, 150)); opstartGelukt(); toonVorigeVastloper();   // trekker-tablet: locatie van de gekoppelde trekker delen zolang hij aan staat      // beginnen bij het hoofdmenu (of in de trekker-modus)   // bussen en auto's: elke 20 seconden de nieuwste positie bij FleetGO
   setInterval(() => { if (tab === 'uren' || (tab === 'taken' && S.taken.some(t => t.bezig_door && !t.klaar))) urenVerversen(); }, 30000);   // lopende klokken
 }
 const actiefSeizoen = () => S.seizoenen.find(s => s.actief);
@@ -5684,7 +5684,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v309';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v312';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7718,10 +7718,18 @@ function animPunten(t) {
   if (!t?.id) return [];
   const a = TA[t.id] ||= {q: [], lag: null, speel: 0, pos: null, laatst: 0, afst: 0, bij: 0};
   const nu = Date.now(), spoor = kastjeActief(t) && Array.isArray(t.kastje_spoor) ? t.kastje_spoor : null;
-  let nieuw = spoor?.length ? spoor.map(x => [+x[4], +x[0], +x[1], x[2] == null ? null : +x[2]])
-    : t.lat != null ? [[t.bijgewerkt ? new Date(t.bijgewerkt).getTime() : nu, +t.lat, +t.lng, t.richting == null ? null : +t.richting]] : [];
-  nieuw = nieuw.filter(x => x[0] > a.laatst && isFinite(x[1]) && isFinite(x[2]));
+  const srv = t.bijgewerkt ? new Date(t.bijgewerkt).getTime() : nu, los = t.lat != null ? [[srv, +t.lat, +t.lng, t.richting == null ? null : +t.richting]] : [];
+  let ruw = spoor?.length ? spoor.map(x => [+x[4], +x[0], +x[1], x[2] == null ? null : +x[2]]).filter(x => isFinite(x[1]) && isFinite(x[2])) : los;
+  // tijden van het kastje onbruikbaar: dan gewoon de laatste plek van de trekker
+  if (ruw.some(x => !isFinite(x[0]))) ruw = los;
+  // klok van het kastje loopt (na een herstart) voor of achter op de server: de punten verschuiven naar servertijd
+  else if (spoor?.length) { const max = Math.max(...ruw.map(x => x[0])), d = srv - max; if (Math.abs(d) > 60e3) ruw = ruw.map(x => [x[0] + d, x[1], x[2], x[3]]); }
+  // het kastje is herstart of zijn klok sprong terug: er komen wel nieuwe gegevens binnen, maar geen 'nieuwere' punten.
+  // Dan zou de trekker op de kaart (en de blauwe stip op de tablet) blijven hangen: opnieuw beginnen met afspelen.
+  if (a.laatst && ruw.length && ruw.every(x => x[0] <= a.laatst) && a.srv && srv > a.srv + 15000) { Object.assign(a, {q: [], lag: null, speel: 0, laatst: 0, start: null, spoor: []}); ruw = los; }
+  let nieuw = ruw.filter(x => x[0] > a.laatst);
   if (!nieuw.length) return [];
+  a.srv = srv;
   // net gestart (meer dan 60 s niets gehoord): de eerste 5 s overslaan, dan zoekt de GPS nog zijn plek en springt hij heen en weer
   { let vt = a.laatst; nieuw = nieuw.filter(x => { if (vt && x[0] - vt > START_STIL) a.start = x[0]; vt = Math.max(vt, x[0]); return !(a.start && x[0] - a.start < START_RUST); });
     if (!nieuw.length) { a.laatst = vt; return []; } }
@@ -7802,7 +7810,7 @@ setInterval(() => {
     }
     if (volgId === id && volgVast && map && !routeTerug && bewoog) map.panTo([p[0], p[1]], {animate: false});
     // trekkertablet: de blauwe stip loopt precies met het trekkertje mee
-    if (TM.aan && isApparaat() && t && id === mijnProfiel()?.trekker_id && kastjeActief(t) && !nepTrekker()) {
+    if (TM.aan && isApparaat() && t && id === mijnProfiel()?.trekker_id && kastjeActief(t) && !nepTrekker() && nu - a.bij < 20000) {
       TM.pos = {type: 'Feature', properties: {acc: t.nauwkeurigheid ?? 2}, geometry: {type: 'Point', coordinates: [p[1], p[0]]}};
       tmPlek.animT = nu; tmPlek();
       if (nu - (a.tmT || 0) > 1000) { a.tmT = nu; tmPositie({kastje: true, coords: {latitude: p[0], longitude: p[1], accuracy: t.nauwkeurigheid ?? 2, heading: p[2], speed: t.snelheid != null ? t.snelheid / 3.6 : null}}); }
@@ -17463,11 +17471,11 @@ function kcIndelen(m) {
   const per = new Map(); [...grid.children].forEach(c => { const k = soortVan(c); if (!per.has(k)) per.set(k, []); per.get(k).push(c); });
   const soorten = KC_SOORT.filter(([k]) => per.has(k)); if (!soorten.length) return;
   if (!per.has(kcFilter)) kcFilter = 'alles';
-  const blok = document.createElement('div'); blok.className = 'kcBlokken';
-  soorten.forEach(([k, i, l]) => { const sec = document.createElement('section'); sec.className = 'kcBlok'; sec.dataset.k = k;
+  const blok = document.createElement('div'); blok.className = 'kcSoorten';
+  soorten.forEach(([k, i, l]) => { const sec = document.createElement('div'); sec.className = 'kcSoort'; sec.dataset.k = k;
     sec.innerHTML = `<h4>${i} ${l} <small>${per.get(k).length}</small></h4>`; const g = document.createElement('div'); g.className = 'kcKaarten'; per.get(k).forEach(c => g.appendChild(c)); sec.appendChild(g); blok.appendChild(sec); });
   if (soorten.length > 1) { const bar = document.createElement('div'); bar.className = 'kcFilter';
-    const zet = () => { bar.querySelectorAll('button').forEach(b => b.classList.toggle('aan', b.dataset.f === kcFilter)); blok.querySelectorAll('.kcBlok').forEach(sb => sb.hidden = kcFilter !== 'alles' && sb.dataset.k !== kcFilter); };
+    const zet = () => { bar.querySelectorAll('button').forEach(b => b.classList.toggle('aan', b.dataset.f === kcFilter)); blok.querySelectorAll('.kcSoort').forEach(sb => sb.hidden = kcFilter !== 'alles' && sb.dataset.k !== kcFilter); };
     bar.innerHTML = [['alles', '', 'Alles'], ...soorten].map(([k, i, l]) => `<button data-f="${k}">${i} ${l}${k === 'alles' ? '' : ` <small>${per.get(k).length}</small>`}</button>`).join('');
     bar.querySelectorAll('button').forEach(b => b.onclick = () => { kcFilter = b.dataset.f; zet(); }); grid.replaceWith(bar); bar.after(blok); zet(); }
   else grid.replaceWith(blok);
@@ -19354,10 +19362,48 @@ function vtTekst(t) {
   const m = String(t).match(/^([\s\p{P}\p{S}\p{M}\p{Cf}]*?)([\p{L}\p{N}][\s\S]*?)?([\s]*)$/u); if (!m || !m[2]) return t;
   const voor = m[1], kern = m[2], na = m[3], getallen = [];
   const norm = kern.replace(/\d+(?:[.,]\d+)*/g, x => { getallen.push(x); return '#'; });
-  let r = z[norm] ?? z[norm.replace(/[.!?…]$/, '')];
+  let r = z[norm] ?? z[norm.replace(/[.!?…]$/, '')] ?? VT_AI[norm];
+  if (r == null) vtVraag(norm);   // nog niet vertaald: aan de vertaal-AI vragen (komt daarna vanzelf op het scherm)
   if (r != null) { let i = 0; r = r.replace(/#/g, () => getallen[i++] ?? '#'); return voor + r + na; }
   const dp = kern.indexOf(': '); if (dp > 0 && z[kern.slice(0, dp)] != null) return voor + z[kern.slice(0, dp)] + ': ' + vtWoorden(kern.slice(dp + 2)) + na;   // "In je hand: pallet 17"
   return voor + vtWoorden(kern) + na;
+}
+/* ---------- vertalen met AI: wat niet in de lijst hierboven staat, laat de app één keer vertalen (Edge Function "ai-vertaal").
+   Elke vertaling wordt bewaard in de tabel "vertalingen", zodat iedereen hem daarna meteen heeft. ---------- */
+let VT_AI = (() => { try { return JSON.parse(localStorage.getItem('vt_ai_' + taal) || '{}') || {}; } catch { return {}; } })();
+const VTQ = {rij: new Set(), gevraagd: new Set(), bezig: false, t: null, uit: false, n: 0};
+function vtVraag(norm) {
+  if (taal === 'nl' || VTQ.uit || VTQ.gevraagd.has(norm) || norm.length > 300 || !/\p{L}{2}/u.test(norm)) return;
+  if (/^[\p{Lu}\d#\s\/.+-]+$/u.test(norm) && !/\s\p{L}{3}/u.test(norm)) return;   // codes zoals FR-A2+ of P17
+  VTQ.gevraagd.add(norm); VTQ.rij.add(norm); clearTimeout(VTQ.t); VTQ.t = setTimeout(vtStuur, 900);
+}
+async function vtStuur() {
+  if (VTQ.bezig || !VTQ.rij.size || typeof sb === 'undefined' || !me) { if (VTQ.rij.size) VTQ.t = setTimeout(vtStuur, 3000); return; }
+  if (VTQ.n > 4000) return;   // veiligheid: niet eindeloos
+  VTQ.bezig = true; const deel = [...VTQ.rij].slice(0, 60); deel.forEach(t => VTQ.rij.delete(t)); VTQ.n += deel.length;
+  try {
+    const {data, error} = await sb.functions.invoke('ai-vertaal', {body: {taal, teksten: deel}});
+    if (error) { if (/not found|404|Failed to send/i.test(error.message || '')) VTQ.uit = true; else deel.forEach(t => VTQ.gevraagd.delete(t)); }
+    else if (data?.vertalingen) { Object.assign(VT_AI, data.vertalingen); vtBewaar(); vtHerVertaal(); }
+  } catch {} finally { VTQ.bezig = false; if (VTQ.rij.size) VTQ.t = setTimeout(vtStuur, 300); }
+}
+const vtBewaar = () => { try { localStorage.setItem('vt_ai_' + taal, JSON.stringify(VT_AI)); } catch {} };
+// alle vertalingen van deze taal ophalen (na het inloggen)
+async function vtLaad() {
+  if (taal === 'nl' || typeof sb === 'undefined') return;
+  for (let van = 0; van < 20000; van += 1000) {
+    const {data, error} = await sb.from('vertalingen').select('nl, vt').eq('taal', taal).range(van, van + 999);
+    if (error || !data) break; data.forEach(r => { VT_AI[r.nl] = r.vt; }); if (data.length < 1000) break;
+  }
+  vtBewaar(); vtHerVertaal();
+}
+// teksten die al (half) vertaald op het scherm staan opnieuw vertalen met de nieuwe vertalingen
+function vtHerVertaal() {
+  if (taal === 'nl' || !document.body) return;
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { const g = vtGezien.get(n); if (!g || n.nodeValue !== g.vt) continue; const vt = vtTekst(g.nl); if (vt !== g.vt) { vtGezien.set(n, {nl: g.nl, vt}); n.nodeValue = vt; } }
+  document.querySelectorAll('[data-nl-placeholder],[data-nl-title],[data-nl-aria-label]').forEach(el => ['placeholder', 'title', 'aria-label'].forEach(a => { const nl = el.getAttribute('data-nl-' + a); if (nl == null || el.getAttribute(a) !== el.getAttribute('data-vt-' + a)) return;
+    const vt = vtTekst(nl); el.setAttribute(a, vt); el.setAttribute('data-vt-' + a, vt); }));
 }
 // alles op het scherm vertalen, ook wat er later bij komt
 const vtGezien = new WeakMap();
@@ -19370,7 +19416,7 @@ function vtNode(n) {
 }
 function vtAttr(el) {
   ['placeholder', 'title', 'aria-label'].forEach(a => { const v = el.getAttribute?.(a); if (!v) return; const k = 'data-vt-' + a; if (el.getAttribute(k) === v) return;
-    const vt = vtTekst(v); if (vt !== v) { el.setAttribute(a, vt); el.setAttribute(k, vt); } });
+    const vt = vtTekst(v); if (vt !== v) { el.setAttribute(a, vt); el.setAttribute(k, vt); el.setAttribute('data-nl-' + a, v); } });
 }
 function vtBoom(root) {
   if (taal === 'nl' || !root) return;
