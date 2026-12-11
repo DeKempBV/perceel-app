@@ -1265,9 +1265,13 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .kcKaarten{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:10px 0}
 .kcKaarten>.kcItem{flex-direction:column;align-items:stretch;justify-content:space-between;border:1px solid #dfe8e0;border-top:5px solid #2e7d32;border-radius:14px;background:#fbfdfb;padding:12px 14px !important;gap:10px}
 .kcKaarten>.kcItem.veld{border-top-color:#f9a825;background:#fffdf5}
-.kcKaarten>.kcItem>div:first-child b{font-size:18px}.kcKaarten>.kcItem>div:first-child>small:first-of-type{font-size:16px;font-weight:700;color:#1f4d2b;margin:4px 0}
+.kcKaarten>.kcItem>div:first-child b{font-size:18px}.kcGroot{font-size:30px;font-weight:800;color:#1f4d2b;line-height:1.1;margin:6px 0 0}.kcGroot span{font-size:15px;font-weight:600;margin-left:4px}
+.kcTotPil{display:inline-block;vertical-align:middle;font-size:14px;font-weight:700;background:#e8f5e9;color:#1b5e20;border-radius:10px;padding:4px 12px;margin-left:8px}
 .kcKaarten .kcItemKnop{display:flex;flex-wrap:wrap;gap:6px}.kcKaarten .kcItemKnop .knop{flex:1 1 auto;margin:0}
 .dialoog.kcPop .kcTot{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.dialoog.kcPop .kcTotRij{display:flex;flex-direction:column;gap:2px;border:0;background:#eef6ef;border-radius:12px;padding:10px 12px}.dialoog.kcPop .kcTotRij span{font-size:17px;font-weight:700;color:#1f4d2b}
+.kcKaarten>.kcGroep{border:1px solid #dfe8e0;border-top:5px solid var(--kc,#8d6e00);border-radius:14px;background:#fbfdfb;overflow:hidden}
+.kcKaarten>.kcGroep>summary.kcItem{border:0;padding:12px 14px !important;display:block}.kcKaarten>.kcGroep>summary.kcItem b{color:inherit;font-size:18px}.kcKaarten>.kcGroep .kcPerPallet{white-space:normal;margin-top:4px}
+.kcKaarten>.kcGroep[open]{grid-column:1/-1}.kcKaarten>.kcGroep[open]>summary{background:#eef6ef}
 .kcGroep{margin:0}.kcGroep>summary{list-style:none;cursor:pointer}.kcGroep>summary::-webkit-details-marker{display:none}.kcGroep[open]>summary{background:#eef6ef}.kcGroep>.kcItem{margin-left:14px}
 #kiepPop .hfWissel{display:block;margin:14px auto 0;border:0;background:none;color:#1565c0;font:600 15px/1.2 system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 #kiepPop .hfKeuze{display:flex;flex-direction:column;gap:6px;margin-top:12px}#kiepPop .hfKeuze button{border:2px solid #d5ded8;background:#fff;border-radius:12px;padding:10px;font:15px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}#kiepPop .hfKeuze button.aan{border-color:#2e7d32;background:#e8f5e9}#kiepPop .hfKeuze small{display:block;color:#5d6b62}
@@ -5398,7 +5402,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v293';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v295';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -16837,6 +16841,9 @@ function nietIngeslagenHtml(cel) {
     ${beh ? `<button class="knop klein" style="width:auto;margin-top:6px" onclick="$('#modal').classList.remove('open');nietIngeslagenInslaan(${esc(JSON.stringify(cel))})">⬇️ Inslaan in ${esc(cel)}</button>` : ''}</div>`;
 }
 // een bak 'van het veld' die op Laden & lossen staat: eerst echt boeken op deze plek, dan de gewone actie
+// vaste kleur per partij, zodat je hem in elke koelcel herkent
+const KC_KLEUREN = ['#2e7d32', '#1565c0', '#6a1b9a', '#00838f', '#ad1457', '#4e342e', '#558b2f', '#283593', '#00695c', '#c62828'];
+const kcPartijKleur = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KC_KLEUREN[h % KC_KLEUREN.length]; };
 async function kcVeldDan(pid, cel, wat) {
   const o = nietIngeslagen().find(z => z.pid === pid); if (!o) { kcOpen(cel); return; }
   const {data, error} = await sb.from('partij_mutaties').insert({partij_id: pid, seizoen_id: o.x.seizoen_id || bekeken, soort: 'in', datum: dKey(new Date()), aantal: o.n, eenheid: 'kuubskisten', koelcel: cel, notitie: '🚜 van het veld, niet gescand', door: naamMe()}).select();
@@ -17092,26 +17099,27 @@ function kcOpen(naam) {
   const knop = (t, f) => beh ? `<button class="knop licht klein" style="width:auto" onclick="$('#modal').classList.remove('open');${f}">${t}</button>` : '';
   const ver = (pid, pallet, label) => `kcVerplaatsVan={pid:${pid ? `'${pid}'` : 'null'},cel:${esc(JSON.stringify(naam))},pallet:${pallet ? esc(JSON.stringify(pallet)) : 'null'},naam:${esc(JSON.stringify(label))}};render(true);toast('Tik nu op de koelcel waar het heen moet')`;
   const plek = kcPlek(naam) || {};
-  $('#modal').innerHTML = `<div class="dialoog groot kcPop"><h3>${plek.soort ? kcIcoon(plek) : '🧊'} ${esc(naam)}${beh ? ` <button class="knop licht klein" style="width:auto;display:inline-block;vertical-align:middle" onclick="$('#modal').classList.remove('open');kcGegevens(${esc(JSON.stringify(naam))})">✏️</button>` : ''}</h3>
+  const kuubTot = Math.round(los.filter(({x}) => x.eenheid === 'kuubskisten').reduce((a, {x}) => a + (+x.eenheden || 0), 0) + (naam === kcOntvangst() ? nietIngeslagen().reduce((a, o) => a + o.n, 0) : 0));
+  $('#modal').innerHTML = `<div class="dialoog groot kcPop"><h3>${plek.soort ? kcIcoon(plek) : '🧊'} ${esc(naam)}${kuubTot ? `<span class="kcTotPil">${getal(kuubTot)} kuubskisten</span>` : ''}${beh ? ` <button class="knop licht klein" style="width:auto;display:inline-block;vertical-align:middle" onclick="$('#modal').classList.remove('open');kcGegevens(${esc(JSON.stringify(naam))})">✏️</button>` : ''}</h3>
     ${plek.soort === 'extern' ? `<p class="hint" style="margin-top:0">🏢 Extern koelbedrijf${[plek.adres, plek.contact, plek.telefoon, plek.email].filter(Boolean).length ? ' · ' + [plek.adres, plek.contact, plek.telefoon, plek.email].filter(Boolean).map(esc).join(' · ') : ''}</p>
       <div class="rij" style="gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="knop klein" style="width:auto" onclick="kcBon(${esc(JSON.stringify(naam))},'vandaag')">📄 Bon: vandaag hierheen</button><button class="knop licht klein" style="width:auto" onclick="kcBon(${esc(JSON.stringify(naam))},'alles')">📄 Bon: alles wat hier staat</button></div>` : plek.soort === 'laden' ? '<p class="hint" style="margin-top:0">🚚 Laden & lossen: hier staat wat net binnen is of klaarstaat om weg te gaan.</p>' : ''}
     ${naam === kcOntvangst() ? kcWagensHtml(naam) : ''}
-    ${inh.planten ? kcTotalenHtml(naam) : ''}${naam === kcOntvangst() && nietIngeslagen().length ? `<div class="kcTot">${nietIngeslagen().map(o => `<div class="kcTotRij"><b>${esc(partijRas(o.x) || '?')}</b><span>${getal(o.n)} kuubskisten</span><small>🚜 van het veld</small></div>`).join('')}</div>` : ''}${!inh.planten && !(naam === kcOntvangst() && (kcOnderweg().length || nietIngeslagen().length)) ? '<p class="hint">Leeg</p>' : ''}
+    ${!inh.planten && !(naam === kcOntvangst() && (kcOnderweg().length || nietIngeslagen().length)) ? '<p class="hint">Leeg</p>' : ''}
     ${beh ? `<div class="kcInslaan"><b>⬇️ Inslaan</b><div class="rij" style="gap:6px;flex-wrap:wrap">
       ${knop('🧱 Pallet (kistjes)', `kcPalletInslag(${esc(JSON.stringify(naam))})`)}${knop('📦 Kuubskist', `mutatieFormulier('','in',null,{eenheid:'kuubskisten',koelcel:${esc(JSON.stringify(naam))}})`)}
       ${knop('🥡 Trays', `mutatieFormulier('','in',null,{eenheid:'trays',koelcel:${esc(JSON.stringify(naam))}})`)}${knop('🌱 Losse planten', `mutatieFormulier('','in',null,{eenheid:'planten',koelcel:${esc(JSON.stringify(naam))}})`)}</div></div>` : ''}
-    ${kcPalletGroepen(inh.pallets).map(g => `<details class="kcGroep"><summary class="kcItem pallet"><div><b>🧱 ${g.l.length} ${g.l.length === 1 ? 'pallet' : 'pallets'} × ${getal(g.l[0].kistjes)} kistjes</b> ${g.naam}${(() => {
+    <div class="kcKaarten">${kcPalletGroepen(inh.pallets).map(g => `<details class="kcGroep" style="--kc:${kcPartijKleur(g.regels[0]?.partij_id)}"><summary class="kcItem pallet"><div><b>🧱 ${g.naam}</b><div class="kcGroot">${g.l.length}<span>${g.l.length === 1 ? 'pallet' : 'pallets'} × ${getal(g.l[0].kistjes)} kistjes</span></div>${(() => {
           const pl = g.l[0].regels.reduce((a, r) => a + (+r.per > 0 ? r.kistjes * r.per : 0), 0), perKist = g.l[0].regels.length === 1 && +g.l[0].regels[0].per > 0 ? +g.l[0].regels[0].per : 0;
-          return pl ? ` <span class="kcPerPallet">· ${perKist ? `${getal(g.l[0].kistjes)} × ${getal(perKist)} = ` : ''}<b>${getal(Math.round(pl))}</b> planten per pallet</span>` : ''; })()}
+          return pl ? `<small class="kcPerPallet">${perKist ? `${getal(g.l[0].kistjes)} × ${getal(perKist)} = ` : ''}<b>${getal(Math.round(pl))}</b> planten per pallet${g.l.length > 1 ? ` · samen ${getal(Math.round(pl * g.l.length))}` : ''}</small>` : ''; })()}
         <small>${g.l.length > 1 ? `samen ${getal(g.kistjes)} kistjes · ` : ''}nr. ${g.l.map(p => esc(p.nr)).join(', ')} · tik voor info en de pallets</small></div></summary>
       <div class="kcGroepInfo">${kcPalletInfo(g.l[0], naam)}</div>
       <div class="kcPalNrs">${g.l.map(p => `<button class="kcPalNr" onclick="kcPalKies(this,'${esc(String(p.nr))}')" title="Pallet ${esc(p.nr)}: tik voor verplaatsen, eruit halen, geschiedenis">🧱 ${esc(p.nr)}${Math.abs(p.kistjes - g.l[0].kistjes) > .05 ? ` <small>${getal(p.kistjes)}</small>` : ''}</button>`).join('')}</div>
       ${g.l.map(p => `<div class="kcPalActies" data-pal="${esc(String(p.nr))}" hidden><b>🧱 Pallet ${esc(p.nr)}</b> <span class="kcHoog">${getal(p.kistjes)}/${KC_PALLET_MAX} kistjes</span>
       <div class="kcItemKnop">${knop('↔ Verplaatsen', ver(null, p.nr, 'pallet ' + p.nr))}${knop('⬆️ Eruit halen', `kcPalletUit(${esc(JSON.stringify(naam))},${esc(JSON.stringify(p.nr))})`)}${knop('📜', `kcGeschiedenis(null,null,${esc(JSON.stringify(String(p.nr)))})`)}${magEtiket() && (S.etiketten || []).some(x => x.soort === 'pallet' && String(x.nr) === String(p.nr)) ? knop('🖨️ Kaart', `etOpnieuw(['P${esc(p.nr)}'])`) : ''}${beh ? `<button class="kcX" title="Pallet verwijderen" onclick="$('#modal').classList.remove('open');kcPalletWeg(${esc(JSON.stringify(p.nr))},${esc(JSON.stringify(naam))})">✕</button>` : ''}</div></div>`).join('')}</details>`).join('')}
-    <div class="kcKaarten">${naam === kcOntvangst() ? nietIngeslagen().map(o => `<div class="kcItem veld"><div><b>📦 ${esc(partijRas(o.x) || soort(o.x.soort_id)?.naam || '?')}</b> ${esc(o.x.batch || o.x.nak || '')} ${esc(o.x.klasse || '')}<small>${getal(o.n)} kuubskisten · 🚜 van het veld, niet gescand</small>
+${naam === kcOntvangst() ? nietIngeslagen().map(o => `<div class="kcItem veld"><div><b>📦 ${esc(partijRas(o.x) || soort(o.x.soort_id)?.naam || '?')}</b> ${esc(o.x.batch || o.x.nak || '')} ${esc(o.x.klasse || '')}<div class="kcGroot">${getal(o.n)}<span>kuubskisten</span></div><small>🚜 van het veld, niet gescand</small>
       <small class="kcHerkomst">${kcHerkomst(o.x, naam) || ''}</small></div>
       <div class="kcItemKnop">${knop('↔ Verplaatsen', `kcVeldDan('${o.pid}',${esc(JSON.stringify(naam))},'ver')`)}${knop('🧾 Order', `kcVeldDan('${o.pid}',${esc(JSON.stringify(naam))},'order')`)}${knop('⬆️ Eruit halen', `kcVeldDan('${o.pid}',${esc(JSON.stringify(naam))},'uit')`)}</div></div>`).join('') : ''}
-    ${los.map(({y, x}) => `<div class="kcItem"><div><b>${eenheidIcoon(x.eenheid)} ${esc(partijRas(y) || soort(y.soort_id)?.naam || '?')}</b> ${esc(y.batch || '')} ${esc(y.klasse || '')}<small>${eenhedenTekst(x.planten, x.eenheid, x.per_eenheid)}${vbGereserveerd(y.id, naam) ? ` · ${getal(vbGereserveerd(y.id, naam))} voor een order` : ''}</small>
+    ${los.map(({y, x}) => `<div class="kcItem" style="border-top-color:${kcPartijKleur(y.id)}"><div><b>${eenheidIcoon(x.eenheid)} ${esc(partijRas(y) || soort(y.soort_id)?.naam || '?')}</b> ${esc(y.batch || '')} ${esc(y.klasse || '')}${x.eenheid !== 'planten' && x.eenheden > .01 ? `<div class="kcGroot">${getal(Math.round(x.eenheden * 10) / 10)}<span>${esc(eenheidNaam(x.eenheid, x.eenheden))}</span></div>` : ''}<small>${eenhedenTekst(x.planten, x.eenheid, x.per_eenheid)}${vbGereserveerd(y.id, naam) ? ` · ${getal(vbGereserveerd(y.id, naam))} voor een order` : ''}</small>
       <small class="kcHerkomst">${kcHerkomst(y, naam)}</small></div>
       <div class="kcItemKnop">${knop('📜', `kcGeschiedenis('${y.id}',${esc(JSON.stringify(naam))})`)}${knop('↔ Verplaatsen', ver(y.id, null, partijRas(y) || 'deze partij'))}${knop('🧾 Order', `vbKies('${y.id}',${esc(JSON.stringify(naam))})`)}${knop('⬆️ Eruit halen', `mutatieFormulier('${y.id}','uit',null,{koelcel:${esc(JSON.stringify(naam))}})`)}</div></div>`).join('')}</div>
     <div class="rij"><button class="knop licht" id="mNee">Sluiten</button></div></div>`;
