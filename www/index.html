@@ -5689,7 +5689,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v324';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v327';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -13362,7 +13362,11 @@ function hefControle() {
   // einde pas als de machine langer dan 5 s uit de grond is (even omhoog voor een obstakel of een hobbel telt niet);
   // aftakas even uit met de hef nog omlaag = gewoon pauze, geen einde
   if (omlaag) HR.uitSinds = 0;
-  else { if (!HR.uitSinds) HR.uitSinds = Date.now(); if (Date.now() - HR.uitSinds >= 5000) { HR.uitSinds = 0; HR.werk = false; HR.key = null; setTimeout(werkstukkenVerwerken, 3000); } }
+  else { if (!HR.uitSinds) HR.uitSinds = Date.now(); if (Date.now() - HR.uitSinds >= 5000) { HR.uitSinds = 0;
+    // werkstukken uit de database (als die er zijn); anders, of als er na 20 s geen werkstuk kwam: zelf vragen op de tablet
+    if (WSV.ontbreekt) { hefEind(t, pos); HR.key = null; }
+    else { const k = HR.key, eind = {t, pos}; HR.werk = false; HR.key = null; setTimeout(werkstukkenVerwerken, 3000);
+      if (k) setTimeout(() => { if (!HR.werk && !HR.vraag && !WSV.gevraagd.has(k) && !(S.taken.find(x => x.id === t.id)?.voortgang?.sporen || []).includes(k)) { HR.key = k; HR.werk = true; hefEind(eind.t, eind.pos); HR.key = null; } }, 20000); } } }
   if (omlaag) HR.uitPos = null;
 }
 function hefStart(pos) {
@@ -13440,7 +13444,7 @@ setInterval(hefControle, 2000);
      (na 5 s kiest hij zelf);
    - anders (tablet uit, niemand ingelogd, geen taak gestart): vanzelf, door de tablet of door de pc van een beheerder
      (die wacht 90 s, zodat de tablet het eerst kan vragen). Welke taak: de open rooitaak op dat perceel. */
-const WSV = {bezig: false, t: 0};
+const WSV = {bezig: false, t: 0, ontbreekt: false, gevraagd: new Set(), gemeld: false};
 // welke rijen zijn er met dit werkstuk bewerkt, en voor welke taak
 const machineSoort = m => m ? werktuigSoort({werktuig: m.naam, tekst: m.soort || ''}) : 'rooier';
 // passende open taak op een perceel: bij een rooier een rooitaak, anders een taak met dezelfde machine of hetzelfde soort werktuig
@@ -13527,7 +13531,10 @@ async function werkstukkenVerwerken() {
   try {
     let q = sb.from('trekker_werkstukken').select('*').is('verwerkt', null).order('van').limit(20);
     if (mijnTr) q = q.eq('tractor_id', mijnTr);
-    const {data, error} = await q; if (error || !data?.length) return;
+    const {data, error} = await q;
+    if (error) { if (/does not exist|schema cache|trekker_werkstukken/i.test(error.message || '')) { WSV.ontbreekt = true;
+      if (!WSV.gemeld && magAlles) { WSV.gemeld = true; toast('⚠️ Automatisch rooien registreren: de tabel trekker_werkstukken ontbreekt in Supabase. De tablet vraagt het nu zelf per rij.', 1); } } return; }
+    WSV.ontbreekt = false; if (!data?.length) return;
     for (const w of data) {
       if (HR.vraag) break;   // er staat al een vraag open: eerst die
       const eigen = mijnTr === w.tractor_id;
@@ -13539,10 +13546,10 @@ async function werkstukkenVerwerken() {
       if (!rijen.length) { sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {niets: reden || 'geen rij gevonden', rassen}}).then(() => {}, () => {}); continue; }
       // trekkertablet met iemand ingelogd en deze taak gestart: vragen (na 5 s kiest hij zelf)
       if (eigen && TM.aan && TM.chauffeur && mijnBezig()?.id === taak.id && rijen.length === 1) {
-        const r = rijen[0]; HR.vraag = {taakId: taak.id, key: r.key, m: r.m, kant: null, begin: null, bereik: r.bereik, werkstuk: w.id, rassen}; hefVraagToon(); break;
+        const r = rijen[0]; WSV.gevraagd.add(r.key); HR.vraag = {taakId: taak.id, key: r.key, m: r.m, kant: null, begin: null, bereik: r.bereik, werkstuk: w.id, rassen}; hefVraagToon(); break;
       }
       // anders vanzelf: elk bewerkt stuk van een rij braak, een (bijna) hele rij op klaar
-      for (const r of rijen) { try { await tmRijDeel(taak.id, r.key, null, null, r.bereik); } catch (e) { console.warn(e); } }
+      for (const r of rijen) { WSV.gevraagd.add(r.key); try { await tmRijDeel(taak.id, r.key, null, null, r.bereik); } catch (e) { console.warn(e); } }
       toast(`🤖 ${tr?.naam || 'Trekker'}: ${rijen.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} ${isRooiTaak(taak) ? 'gerooid' : 'gedaan'} (${taak.tekst})${nieuw ? ' · nieuwe taak gemaakt, aan te passen bij Werk' : ''}`);
       if (nieuw) render(true);
       sb.rpc('werkstuk_uitkomst', {p_id: w.id, p_uitkomst: {vanzelf: true, taak: taak.id, rijen: rijen.map(r => ({rij: r.key, bereik: r.bereik})), rassen}}).then(() => {}, () => {});
@@ -21060,7 +21067,8 @@ const berPerceel = pid => (S.beregening_systemen || []).find(x => x.perceel_id =
 const berSystemen = pid => berPerceel(pid)?.systemen || [];
 const haspel = id => (S.haspels || []).find(h => h.id === id) || null;
 // tracker op de haspel zelf (mag): verser dan 30 min = de echte plek van de haspel
-const haspelPlek = (h, b) => h?.h_lat != null && h.h_gezien && Date.now() - new Date(h.h_gezien) < 30 * 60e3 ? {lat: h.h_lat, lng: h.h_lng} : b?.haspel_lat != null ? {lat: b.haspel_lat, lng: b.haspel_lng} : null;
+// met een baken op de haspel: h_lat/h_lng = de laatste plek waar de kanonwagen het baken nog dichtbij zag; daar blijft de haspel staan
+const haspelPlek = (h, b) => h?.h_lat != null && h.h_gezien && (h.baken || Date.now() - new Date(h.h_gezien) < 30 * 60e3) ? {lat: h.h_lat, lng: h.h_lng} : b?.haspel_lat != null ? {lat: b.haspel_lat, lng: b.haspel_lng} : null;
 async function laadBeregeningPlan() {
   const van = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
   const [b, h, i, p] = await Promise.all([
@@ -21087,6 +21095,18 @@ function haspelVoortgang(b) {
   if (totaal && b.gestart && totaal - nog > 15) { const uur = (Date.now() - new Date(b.gestart)) / 36e5, snel = (totaal - nog) / uur; if (snel > 1) eta = new Date(Date.now() + nog / snel * 36e5); }
   return {oud, nog, pct, eta, klaar: nog < 20};
 }
+// waar is het kanon nu ongeveer? De laatste melding van het kastje (elke 5 min), doorgeschoven richting de haspel met de
+// snelheid van deze beurt (sinds de start). Bij elke nieuwe melding begint hij weer vanaf de echte plek, dus hij blijft ongeveer goed.
+function kanonSchatting(h, b) {
+  if (!h || h.lat == null) return null;
+  const echt = {lat: +h.lat, lng: +h.lng, geschat: false};
+  if (!b || b.status !== 'bezig' || !h.gezien) return echt;
+  const v = haspelVoortgang(b), hp = haspelPlek(h, b);
+  if (!v?.eta || !hp || !(v.nog > 6)) return echt;
+  const snel = v.nog / Math.max(60, (v.eta - Date.now()) / 1000), sinds = Math.min(1200, Math.max(0, (Date.now() - new Date(h.gezien)) / 1000));
+  const f = Math.min(snel * sinds, v.nog - 6) / v.nog; if (!(f > 0)) return echt;
+  return {lat: echt.lat + (hp.lat - echt.lat) * f, lng: echt.lng + (hp.lng - echt.lng) * f, geschat: true};
+}
 const tijdHHMM = d => d ? new Date(d).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}) : '';
 function beurtRegelHtml(b, groot) {
   const p = perceel(b.perceel_id), h = b.haspel_id && haspel(b.haspel_id), st = BER_STATUS[b.status] || BER_STATUS.gepland, sys = BER_SYS[b.systeem] || BER_SYS.haspel, v = haspelVoortgang(b);
@@ -21095,7 +21115,7 @@ function beurtRegelHtml(b, groot) {
   const balk = v && v.pct != null ? `<div style="height:8px;background:#e0e0e0;border-radius:4px;margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round(v.pct * 100)}%;background:#1e88e5"></div></div>
     <small>${Math.round(v.pct * 100)}% · nog ${Math.round(v.nog)} m${v.eta ? ' · klaar ± ' + tijdHHMM(v.eta) : ''}${v.klaar ? ' · <b style="color:#2e7d32">lijkt klaar</b>' : ''}${v.oud ? ' · ⚠️ tracker al even niet gezien' : ''}</small>` : v?.oud ? '<small>⚠️ tracker al even niet gezien</small>' : '';
   const knoppen = b.status === 'gepland' ? `<button class="${groot ? 'tmKlein aan' : 'knop klein'}" onclick="beurtStart('${b.id}')">▶ ${b.systeem === 'haspel' ? 'Haspel staat hier' : 'Start'}</button>`
-    : b.status === 'bezig' ? `<button class="${groot ? 'tmKlein aan' : 'knop klein'}" onclick="beurtKlaar('${b.id}')">✅ Klaar</button>` : '';
+    : b.status === 'bezig' ? `${h && !groot ? `<button class="knop klein licht" title="Bekijk in 3D" onclick="open3D({haspel:'${h.id}'})">🧊</button>` : ''}<button class="${groot ? 'tmKlein aan' : 'knop klein'}" onclick="beurtKlaar('${b.id}')">✅ Klaar</button>` : '';
   if (groot) return `<div class="tmTaak ${b.status === 'bezig' ? 'bezig' : ''}"><div><b>${st[0]} ${esc(p?.naam || b.perceel_naam || '–')}</b><small>${info}</small>${balk}</div>${knoppen}</div>`;
   return `<div class="resRij" style="align-items:center"><div style="flex:1;min-width:0"><b>${esc(p?.naam || b.perceel_naam || '–')} <span class="badge" style="background:${st[2]};color:#fff">${st[0]} ${st[1]}</span></b><small>${info}</small>${balk}</div>
     <span class="logknoppen" style="white-space:nowrap">${knoppen}${b.status === 'gepland' && magBeregenen() ? `<button class="weg" title="Eerder" onclick="beurtSchuif('${b.id}',-1)">▲</button><button class="weg" title="Later" onclick="beurtSchuif('${b.id}',1)">▼</button>` : ''}
@@ -21206,7 +21226,7 @@ function htmlBerInstallatie() {
   const ps = S.percelen.filter(p => p.type !== 'pand' && !p.uitgeschakeld).sort((a, c) => a.naam.localeCompare(c.naam, 'nl')), inst = S.beregening_installatie || [];
   return `<section class="kaartje"><h4>🌀 Haspels</h4>
       ${(S.haspels || []).map(h => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${[h.slang_m && getal(h.slang_m) + ' m slang', h.breedte_m && getal(h.breedte_m) + ' m breed', h.m3_uur && getal(h.m3_uur) + ' m³/u', h.tracker_id && '📡 ' + esc(h.tracker_id), h.gezien ? 'kanon gezien ' + geleden(h.gezien) : h.bakens_gezien ? 'kastje kanon ' + geleden(h.bakens_gezien) + ' (nog geen GPS)' : 'tracker kanon nog niet gezien', h.h_gezien && 'haspel gezien ' + geleden(h.h_gezien), h.baken && '🔵 baken ' + esc(h.baken.slice(-5)) + (h.bij_haspel ? ' · kanon bij de haspel ' + geleden(h.bij_haspel) : ''), h.kastje_info?.fw && 'firmware ' + esc(h.kastje_info.fw)].filter(Boolean).join(' · ')}</small></div>
-        ${magBeregenen() ? `<span class="logknoppen">${isBeheerder() ? `<button class="weg" title="Sleutel voor de tracker" onclick="haspelSleutel('${h.id}')">🔐</button>` : ''}<button class="weg" onclick="haspelForm('${h.id}')">✏️</button><button class="weg" onclick="haspelWeg('${h.id}')">🗑️</button></span>` : ''}</div>`).join('') || '<p class="hint">Nog geen haspels.</p>'}
+        <span class="logknoppen">${h.h_lat != null || h.lat != null ? `<button class="weg" title="Bekijk in 3D" onclick="open3D({haspel:'${h.id}'})">🧊</button>` : ''}${magBeregenen() ? `${isBeheerder() ? `<button class="weg" title="Sleutel voor de tracker" onclick="haspelSleutel('${h.id}')">🔐</button>` : ''}<button class="weg" onclick="haspelForm('${h.id}')">✏️</button><button class="weg" onclick="haspelWeg('${h.id}')">🗑️</button>` : ''}</span></div>`).join('') || '<p class="hint">Nog geen haspels.</p>'}
       ${magBeregenen() ? `<div class="rij" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="knop licht" onclick="haspelForm()">＋ Haspel</button>${isBeheerder() ? '<button class="knop licht" onclick="fwBeheer()">⬆️ Firmware kastjes</button>' : ''}</div>` : ''}</section>
     <section class="kaartje"><h4>🌱 Systemen per perceel</h4><p class="hint" style="margin-top:0">Welke beregening ligt er, en hoeveel mm per uur geven de sproeiers of druppelslangen (dan rekent de app uren om naar mm).</p>
       ${ps.map(p => { const bp = berPerceel(p.id); return `<div class="srRij" ${magBeregenen() ? `onclick="berPerceelForm('${p.id}')"` : ''}><div class="t"><b>${esc(p.naam)}</b><small>${(bp?.systemen || []).map(s => BER_SYS[s]?.[0] + ' ' + BER_SYS[s]?.[1]).join(' · ') || '—'}${bp?.mm_uur ? ' · ' + mm(+bp.mm_uur) + ' mm/u' : ''}</small></div>${magBeregenen() ? '<span>✏️</span>' : ''}</div>`; }).join('')}</section>
@@ -21352,14 +21372,17 @@ function tekenBeregening(laag) {
     if (x.geo?.geometry?.type === 'LineString') L.geoJSON(x.geo, {style: {color: '#1565c0', weight: 5, opacity: .85}}).bindTooltip(titel, {sticky: true}).addTo(laag);
     else if (x.geo?.geometry?.type === 'Point') { const [lng, lat] = x.geo.geometry.coordinates; L.marker([lat, lng], {icon: ic(BER_INST[x.soort]?.[0] || '📍')}).bindTooltip(titel).addTo(laag); }
   } catch {} });
+  BER_KANON.length = 0;
   (S.beregening_beurten || []).filter(b => b.status === 'bezig').forEach(b => {
     const h = b.haspel_id && haspel(b.haspel_id), v = haspelVoortgang(b);
-    const hp = haspelPlek(h, b);
+    const hp = haspelPlek(h, b), k0 = kanonSchatting(h, b), k = k0 && (BER_TOON.get(h.id) || k0);   // waar hij nu op het scherm staat (geen sprong bij opnieuw tekenen)
+    if (k) BER_TOON.set(h.id, {lat: k.lat, lng: k.lng});
     if (hp) L.marker([hp.lat, hp.lng], {icon: ic('🌀')}).bindTooltip(`🌀 ${esc(h?.naam || 'Haspel')} · ${esc(b.perceel_naam || '')}`).addTo(laag);
-    if (h?.lat != null) {
-      if (hp) L.polyline([[hp.lat, hp.lng], [h.lat, h.lng]], {color: '#1e88e5', weight: 4, dashArray: '6,6', interactive: false}).addTo(laag);
-      if (h.breedte_m) L.circle([h.lat, h.lng], {radius: h.breedte_m / 2, color: '#42a5f5', weight: 1, fillOpacity: .15, interactive: false}).addTo(laag);
-      L.marker([h.lat, h.lng], {icon: ic('💦')}).bindTooltip(`💦 Kanon ${esc(h.naam)}${v?.pct != null ? ` · ${Math.round(v.pct * 100)}%` : ''}${v?.eta ? ' · klaar ± ' + tijdHHMM(v.eta) : ''}${v?.oud ? ' · ⚠️ tracker al even weg' : ''}`).addTo(laag);
+    if (k) {
+      const lijn = hp ? L.polyline([[hp.lat, hp.lng], [k.lat, k.lng]], {color: '#1e88e5', weight: 4, dashArray: '6,6', interactive: false}).addTo(laag) : null;
+      const cirkel = h.breedte_m ? L.circle([k.lat, k.lng], {radius: h.breedte_m / 2, color: '#42a5f5', weight: 1, fillOpacity: .15, interactive: false}).addTo(laag) : null;
+      const mk = L.marker([k.lat, k.lng], {icon: ic('💦')}).bindTooltip(`💦 Kanon ${esc(h.naam)}${v?.pct != null ? ` · ${Math.round(v.pct * 100)}%` : ''}${v?.eta ? ' · klaar ± ' + tijdHHMM(v.eta) : ''}${v?.oud ? ' · ⚠️ tracker al even weg' : ''}<br><small>laatste melding ${geleden(h.gezien)}${k.geschat ? ', daarna geschat' : ''}</small>`).addTo(laag);
+      BER_KANON.push({hid: h.id, bid: b.id, mk, lijn, cirkel});
     }
   });
   (S.haspels || []).filter(h => !(S.beregening_beurten || []).some(b => b.status === 'bezig' && b.haspel_id === h.id)).forEach(h => {
@@ -21367,6 +21390,26 @@ function tekenBeregening(laag) {
     if (h.h_lat != null && vers(h.h_gezien)) L.marker([h.h_lat, h.h_lng], {icon: ic('🌀'), opacity: .7}).bindTooltip(`🌀 ${esc(h.naam)} (vrij) · ${geleden(h.h_gezien)}`).addTo(laag);
     else if (h.lat != null && vers(h.gezien)) L.marker([h.lat, h.lng], {icon: ic('🌀'), opacity: .7}).bindTooltip(`🌀 ${esc(h.naam)} (vrij) · ${geleden(h.gezien)}`).addTo(laag); });
 }
+// het kanon elke 10 s een stukje verder zetten (geschat tussen de meldingen door), zonder de hele kaart opnieuw te tekenen
+// Niet verspringen: hij glijdt in 2 s naar de nieuwe plek (ook als er een nieuwe melding binnenkomt die iets anders ligt).
+var BER_KANON = [], BER_TOON = new Map();
+function berKanonZet(x, p) {
+  const h = haspel(x.hid), b = (S.beregening_beurten || []).find(y => y.id === x.bid);
+  x.mk.setLatLng([p.lat, p.lng]); x.cirkel?.setLatLng([p.lat, p.lng]);
+  if (x.lijn) { const hp = haspelPlek(h, b); if (hp) x.lijn.setLatLngs([[hp.lat, hp.lng], [p.lat, p.lng]]); }
+}
+setInterval(() => { try {
+  for (const x of BER_KANON) {
+    const h = haspel(x.hid), b = (S.beregening_beurten || []).find(y => y.id === x.bid), k = kanonSchatting(h, b); if (!k) continue;
+    const van = BER_TOON.get(x.hid) || k, ver = berAfstandM(van.lat, van.lng, k.lat, k.lng) || 0;
+    BER_TOON.set(x.hid, {lat: k.lat, lng: k.lng});
+    if (ver < .3) continue;
+    if (ver > 300 || document.hidden) { berKanonZet(x, k); continue; }   // echt verplaatst (weggereden): meteen erheen
+    const t0 = performance.now(), stap = () => { const f = Math.min(1, (performance.now() - t0) / 2000), e = f * f * (3 - 2 * f);
+      berKanonZet(x, {lat: van.lat + (k.lat - van.lat) * e, lng: van.lng + (k.lng - van.lng) * e}); if (f < 1) requestAnimationFrame(stap); };
+    requestAnimationFrame(stap);
+  }
+} catch {} }, 10e3);
 // klaar-seintje: een haspel die bijna binnen is (1x per beurt)
 const berGemeld = new Set();
 setInterval(() => { try {
@@ -22789,7 +22832,13 @@ async function open3D(opt = {}) {
   drieD.on('load', () => {
     // gaat er iets mis bij het tekenen van de lagen of de trekkers, dan moet de film tóch starten
     try { drieDLagen(t); } catch (e) { console.warn('3D-lagen', e); }
-    if (p && !opt.film) {   // camera op het perceel (of het stuk van de taak) en eromheen draaien
+    const hsp = opt.haspel && haspel(opt.haspel);
+    if (hsp) {   // camera op de haspel en het kanon
+      const b = (S.beregening_beurten || []).find(x => x.status === 'bezig' && x.haspel_id === hsp.id), hp = haspelPlek(hsp, b) || (hsp.h_lat != null ? {lat: hsp.h_lat, lng: hsp.h_lng} : hsp.lat != null ? {lat: hsp.lat, lng: hsp.lng} : null);
+      if (hp) { const k = hsp.lat != null ? [(+hp.lng + +hsp.lng) / 2, (+hp.lat + +hsp.lat) / 2] : [+hp.lng, +hp.lat], ver = hsp.lat != null ? berAfstandM(hp.lat, hp.lng, hsp.lat, hsp.lng) || 0 : 0;
+        drieD.jumpTo({center: k, zoom: Math.max(16.2, Math.min(19.2, 19.4 - Math.log2(Math.max(1, ver / 25)))), pitch: 62, bearing: drieD.getBearing()}); drieDDraai(true); }
+      else toast('Van deze haspel is nog geen plek bekend', 1);
+    } else if (p && !opt.film) {   // camera op het perceel (of het stuk van de taak) en eromheen draaien
       const geb = t ? taakGebied(t)[0] || p.geo : p.geo, bb = turf.bbox(geb);
       const cam = drieD.cameraForBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: 50});
       drieD.jumpTo({center: cam?.center || turf.centroid(geb).geometry.coordinates, zoom: (cam?.zoom || 16) - .55, pitch: 62, bearing: drieD.getBearing()});
@@ -23015,6 +23064,64 @@ function gebouwen3d(T) {
   V3.sc.add(groep);
   // de platte "blokken" van MapLibre weglaten voor gebouwen met een echt model
   try { drieD.setFilter('gebouwen', ['!=', ['get', 'model'], true]); } catch {}
+}
+
+// --- haspels in 3D: haspel op de plek van het baken, kanonwagen op de plek van het kastje, slang ertussen over de grond ---
+// De trommel rolt echt op en af: hoeveel slang er nog op zit volgt uit de afstand haspel-kanon. Tussen twee meldingen (elke 5 min)
+// schuift het kanon rustig verder met de snelheid sinds de start van de beurt, en bij een nieuwe melding glijdt hij naar de echte plek.
+const HSP3 = {items: new Map()};
+function haspels3d(T, nu) {
+  if (!M3D?.haspel3d || !V3.sc) return;
+  const K = 111320, clA = Math.cos(V3.A.lat * Math.PI / 180), xz = (lat, lng) => [(lng - V3.A.lng) * K * clA, -(lat - V3.A.lat) * K];
+  const sk = 1.6, zien = new Set(), beurten = (S.beregening_beurten || []).filter(b => b.status === 'bezig');
+  for (const h of S.haspels || []) {
+    const b = beurten.find(x => x.haspel_id === h.id), hp = haspelPlek(h, b) || (h.h_lat != null ? {lat: h.h_lat, lng: h.h_lng} : null);
+    if (!hp) continue;
+    let it = HSP3.items.get(h.id);
+    if (!it) {
+      const hm = M3D.haspel3d(), km = M3D.kanonwagen3d();
+      hm.groep.scale.setScalar(sk); km.groep.scale.setScalar(sk);
+      const sm = new T.MeshStandardMaterial({color: '#1d1e1f', roughness: .55}), stuk = () => { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 10), sm); m.castShadow = true; m.receiveShadow = true; V3.sc.add(m); return m; };
+      it = {hm, km, slang: [stuk(), stuk(), stuk()], hoek: 0, rol: 0, vorigeUit: null, kanon: null, tijd: nu};
+      V3.sc.add(hm.groep); V3.sc.add(km.groep); HSP3.items.set(h.id, it);
+    }
+    zien.add(h.id);
+    const dt = Math.min(1, (nu - it.tijd) / 1000); it.tijd = nu;
+    const H = xz(hp.lat, hp.lng);
+    // waar is het kanon? laatste melding, tussendoor doorgeschoven met de snelheid van deze beurt
+    const vers = h.lat != null && h.gezien && Date.now() - new Date(h.gezien) < 2 * 864e5;
+    let doel = null;
+    if (vers) { const k = kanonSchatting(h, b) || h; doel = xz(+k.lat, +k.lng); }
+    const afst = doel ? Math.hypot(doel[0] - H[0], doel[1] - H[1]) : 0, thuis = !doel || afst < 7 * sk;
+    if (!thuis) { it.hoek = Math.atan2(-(doel[1] - H[1]), doel[0] - H[0]); }
+    const fw = [Math.cos(it.hoek), -Math.sin(it.hoek)];   // wereldrichting van de haspel naar het kanon (x, z)
+    if (thuis) doel = [H[0] + fw[0] * 3.6 * sk, H[1] + fw[1] * 3.6 * sk];   // kanonwagen staat voor de haspel (slang helemaal op)
+    if (!it.kanon) it.kanon = [...doel]; else { const f = Math.min(1, dt / 1.5); it.kanon[0] += (doel[0] - it.kanon[0]) * f; it.kanon[1] += (doel[1] - it.kanon[1]) * f; }
+    // haspel neerzetten, kanonwagen met de slangkant naar de haspel
+    it.hm.groep.position.set(H[0], 0, H[1]); it.hm.groep.rotation.y = it.hoek;
+    const kd = [H[0] - it.kanon[0], H[1] - it.kanon[1]], kh = Math.hypot(...kd) > .5 ? Math.atan2(-kd[1], kd[0]) : it.hoek + Math.PI;
+    it.km.groep.position.set(it.kanon[0], 0, it.kanon[1]); it.km.groep.rotation.y = kh;
+    // trommel: hoeveel slang ligt eruit, hoe dik is de wikkel nog, en laat hem meedraaien
+    const M = it.hm.M, L = +h.slang_m || 350, uitgelegd = Math.max(0, Math.hypot(...kd) - 3.6 * sk), op = Math.max(0, L - uitgelegd);
+    const Rw = Math.min(M.Rf - .02, Math.sqrt(M.R0 * M.R0 + 1.1 * op * M.d * M.d / (Math.PI * M.W)));
+    it.hm.wikkel.scale.set(Rw, 1, Rw);
+    if (it.vorigeUit != null) it.rol += (uitgelegd - it.vorigeUit) / (Rw * sk);
+    it.vorigeUit = uitgelegd; it.hm.trommel.rotation.z = -it.rol;
+    // slang: van de trommel naar de geleider, naar de grond, en over de grond naar het kanon
+    it.hm.groep.updateMatrixWorld(true); it.km.groep.updateMatrixWorld(true);
+    const p0 = it.hm.groep.localToWorld(new T.Vector3(Rw * .72, M.yA - Rw * .7, 0)), p1 = it.hm.groep.localToWorld(it.hm.uit.clone());
+    const p2 = it.hm.groep.localToWorld(new T.Vector3(3.2, .06, 0)), p3 = it.km.groep.localToWorld(new T.Vector3(1.35, .28, 0));
+    const r = M.d / 2 * sk, zet = (m, a, c) => { const d = new T.Vector3().subVectors(c, a), l = d.length(); m.visible = l > .05; if (!m.visible) return;
+      m.position.copy(a).addScaledVector(d, .5); m.scale.set(r, l, r); m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); };
+    zet(it.slang[0], p0, p1);
+    if (thuis) { zet(it.slang[1], p1, p3); it.slang[2].visible = false; } else { zet(it.slang[1], p1, p2); zet(it.slang[2], p2, p3); }
+    // water: alleen tijdens een lopende beurt met het kanon uitgereden; het kanon zwaait heen en weer (sector achter de wagen)
+    const spuit = !!b && !thuis;
+    it.km.straal.visible = spuit;
+    if (spuit) { it.km.zetWorp((+h.breedte_m || 60) / 2 / sk); it.km.kop.rotation.y = Math.sin(nu / 1000 * .35) * 1.2; it.km.water(nu / 1000); }
+    else it.km.kop.rotation.y = 0;
+  }
+  HSP3.items.forEach((it, id) => { if (zien.has(id)) return; M3D.opruimen(it.hm.groep); M3D.opruimen(it.km.groep); it.slang.forEach(m => { m.geometry.dispose(); m.parent?.remove(m); }); HSP3.items.delete(id); });
 }
 
 /* ============ FILM: KEUZE WELKE PLEKKEN + FOTO'S EN VIDEO'S PER PERCEEL/PAND ============ */
@@ -24635,9 +24742,85 @@ function maakM3D(T, mergeGeo) {
     return {combo, aan, koppel: tr.koppel, aanLengte: wt?.getrokken ? wt.lengte : 0, bijPlek, karMidden: tr.koppel - .15 - 4.72,
       werkbreedte: tr.zelfrijdend ? (boom?.half || 12) * 2 : wt ? wt.werkbreedte : 3, halveBoom: boom?.half || 0, anim};
   }
+  /* ---------- HASPEL (beregening): haspel met trommel die echt op- en afrolt, slang over de grond en de kanonwagen ----------
+     Maten (meter) zoals een gewone haspel van ± 110 mm slang: trommel Ø ± 3 m, 1,3 m breed, op een draaischijf op twee wielen.
+     Lokaal: x = naar het kanon (daar gaat de slang heen), y = omhoog, z = opzij. De trommel draait om z. */
+  const HASPEL_MAAT = {R0: .8, Rf: 1.55, W: 1.3, d: .11, yA: 2.62};
+  function slangTex() {   // gewikkelde slang: zwart met naden tussen de windingen
+    return tex('slangwik', 32, 64, (c, b, h) => { c.fillStyle = '#1c1d1e'; c.fillRect(0, 0, b, h); c.fillStyle = '#3a3c3e'; c.fillRect(0, 0, b, 2); c.fillStyle = '#0b0b0b'; c.fillRect(0, h - 3, b, 3); }, true);
+  }
+  function haspel3d(opt = {}) {
+    const M = HASPEL_MAAT, groen = mat('lak', opt.kleur || '#2e7d32'), staal = mat('staal', '#a3a9ad'), donker = mat('mat', '#2b2f33');
+    const g = new T.Group();
+    // onderstel: twee wielen, langsbalken, dissel met oog, steunpoten
+    for (const s of [-1, 1]) { const w = wiel(1.0, .34, '#c9ccce', s); w.position.set(-.2, .5, s * 1.18); g.add(w); }
+    voeg(g, cil(.05, .05, 2.5, 10), staal, -.2, .5, 0, Math.PI / 2);
+    for (const s of [-1, 1]) voeg(g, rblok(3.2, .16, .12, .02), groen, -.1, .78, s * .62);
+    voeg(g, rblok(.16, .16, 1.4, .02), groen, 1.42, .78, 0); voeg(g, rblok(.16, .16, 1.4, .02), groen, -1.62, .78, 0);
+    buis(g, [-1.62, .78, .6], [-3.3, .58, 0], .06, groen); buis(g, [-1.62, .78, -.6], [-3.3, .58, 0], .06, groen);
+    voeg(g, cil(.09, .09, .06, 16), staal, -3.4, .58, 0);
+    for (const [x, s] of [[1.42, 1], [1.42, -1], [-1.5, 1], [-1.5, -1]]) { buis(g, [x, .78, s * .62], [x + .1, .05, s * .95], .045, staal); voeg(g, doos(.3, .04, .3), staal, x + .1, .03, s * .95); }
+    // draaischijf en trommelbok (A-vorm aan beide kanten)
+    voeg(g, cil(.95, .95, .14, 36), staal, 0, .93, 0);
+    const zb = M.W / 2 + .14;
+    for (const s of [-1, 1]) {
+      buis(g, [-1.05, 1.0, s * zb], [0, M.yA, s * zb], .07, groen); buis(g, [1.05, 1.0, s * zb], [0, M.yA, s * zb], .07, groen);
+      buis(g, [-.7, 1.6, s * zb], [.7, 1.6, s * zb], .05, groen);
+      voeg(g, cil(.12, .12, .14, 16), staal, 0, M.yA, s * (zb + .02), Math.PI / 2);
+    }
+    // aandrijving: turbine + tandwielkast + computertje opzij
+    voeg(g, rblok(.62, .72, .42, .05), groen, -.35, 1.45, zb + .32);
+    voeg(g, cil(.24, .24, .3, 20), staal, .2, 1.25, zb + .3, Math.PI / 2);
+    voeg(g, rblok(.26, .2, .1, .02), donker, -.35, 1.95, zb + .36);
+    voeg(g, doos(.18, .1, .012), mat('licht', '#66bb6a'), -.35, 1.97, zb + .415);
+    // trommel (draait): kern, twee flenzen met spaken, gewikkelde slang (schaal = hoeveel er nog op zit)
+    const trommel = draaiend(new T.Group()); trommel.position.set(0, M.yA, 0); g.add(trommel);
+    voeg(trommel, cil(M.R0, M.R0, M.W, 40), donker, 0, 0, 0, Math.PI / 2);
+    for (const s of [-1, 1]) {
+      voeg(trommel, cil(M.Rf, M.Rf, .035, 48), groen, 0, 0, s * (M.W / 2 + .02), Math.PI / 2);
+      const sp = []; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; sp.push({p: [Math.cos(a) * M.Rf * .55, Math.sin(a) * M.Rf * .55, s * (M.W / 2 + .06)], r: [0, 0, a]}); }
+      veel(trommel, doos(M.Rf * .9, .09, .05), staal, sp);
+    }
+    const wm = new T.MeshStandardMaterial({map: (() => { const t = slangTex().clone(); t.needsUpdate = true; t.repeat.set(10, Math.round(M.W / M.d)); return t; })(), roughness: .6, metalness: .05});
+    const wikkel = draaiend(new T.Mesh(cil(1, 1, M.W - .02, 48), wm)); wikkel.rotation.x = Math.PI / 2; wikkel.castShadow = true; wikkel.receiveShadow = true; trommel.add(wikkel);
+    // slanggeleider voorop (rollen waar de slang onderdoor gaat)
+    buis(g, [1.0, 1.0, .45], [1.95, .86, .3], .04, groen); buis(g, [1.0, 1.0, -.45], [1.95, .86, -.3], .04, groen);
+    voeg(g, cil(.07, .07, .7, 14), staal, 1.95, .95, 0, Math.PI / 2); voeg(g, cil(.07, .07, .7, 14), staal, 1.95, .72, 0, Math.PI / 2);
+    voeg(g, doos(3.6, .02, 3.2), mat('schaduw'), -.3, .01, 0);   // zachte schaduw onder de haspel
+    bak(g);
+    const uit = new T.Vector3(1.95, .84, 0);   // hier komt de slang uit de geleider
+    return {groep: g, trommel, wikkel, uit, M};
+  }
+  function kanonwagen3d(opt = {}) {
+    const g = new T.Group(), staal = mat('staal', '#a3a9ad'), rood = mat('lak', opt.kleur || '#2e7d32');
+    // lokaal: x = naar de haspel (daar zit de slang aan), het kanon spuit naar achteren (-x)
+    for (const s of [-1, 1]) { const w = wiel(.72, .2, '#c9ccce', s); w.position.set(0, .36, s * .95); g.add(w); }
+    voeg(g, cil(.04, .04, 1.95, 10), staal, 0, .36, 0, Math.PI / 2);
+    voeg(g, rblok(1.9, .1, .12, .02), staal, .1, .5, 0);
+    buis(g, [-.7, .5, 0], [-.7, .05, .55], .03, staal); buis(g, [-.7, .5, 0], [-.7, .05, -.55], .03, staal);
+    buis(g, [1.0, .5, 0], [1.35, .28, 0], .055, staal);   // aansluiting van de slang
+    buis(g, [-.1, .5, 0], [-.1, 1.55, 0], .06, staal);    // stijgbuis
+    voeg(g, cil(.09, .09, .12, 16), rood, -.1, 1.58, 0);
+    const kop = draaiend(new T.Group()); kop.position.set(-.1, 1.64, 0); g.add(kop);
+    buis(kop, [0, 0, 0], [-.95, .42, 0], .055, staal);    // kanon onder ± 24°
+    voeg(kop, cil(.04, .07, .22, 14), mat('chroom'), -1.05, .47, 0, 0, 0, Math.PI / 2 + .42);
+    voeg(kop, rblok(.25, .14, .12, .03), rood, .05, .08, 0);
+    buis(kop, [.05, .15, 0], [-.55, .38, .12], .015, staal);   // slagarm
+    // waterstraal: een boog van druppelwolkjes (alleen als hij aan het beregenen is)
+    const straal = new T.Group(); kop.add(straal);
+    const waterM = new T.MeshStandardMaterial({color: '#eaf6ff', roughness: 1, transparent: true, opacity: .32, depthWrite: false});
+    let worp = 30;
+    const boog = wolk(straal, 90, waterM, (f, b, c) => {
+      const x = f * worp, a = .42, v2 = 9.81 * worp / Math.sin(2 * a), y = x * Math.tan(a) - 9.81 * x * x / (2 * v2 * Math.cos(a) ** 2);
+      return [-1.1 - x, .5 + y + (b - .5) * f * .8, (c - .5) * f * 1.6, .12 + f * (.5 + b * .5)];
+    });
+    voeg(g, doos(1.4, .02, 1.4), mat('schaduw'), 0, .01, 0);
+    bak(g);
+    return {groep: g, kop, straal, zetWorp: r => { worp = Math.max(8, Math.min(60, r)); }, water: (tijd) => boog(tijd, .55)};
+  }
   function opruimen(obj) { obj.traverse(n => { if (n.geometry?.userData?.eigen) n.geometry.dispose(); }); obj.parent?.remove(obj); }
   const schaduwSterkte = v => { mat('schaduw').opacity = v; };
-  return {T, combinatie, omgeving, opruimen, schaduwSterkte};
+  return {T, combinatie, omgeving, opruimen, schaduwSterkte, haspel3d, kanonwagen3d};
 }
 
 /* ============================================================
@@ -24907,15 +25090,16 @@ function startRijden3d() {
   if (!drieD) return;
   const c = drieD.getCenter(); V3.A = {lng: c.lng, lat: c.lat};
   if ('WebGLRenderingContext' in window) laadM3D().catch(() => {});
+  if (!S.haspels && typeof laadBeregeningPlan === 'function') laadBeregeningPlan().catch(() => {});   // haspels in 3D
   cancelAnimationFrame(V3.raf);
   let nodig = true, check = 0;   // alleen steeds opnieuw tekenen als er een trekkertje rijdt (anders krijgt de kaart de tijd om te laden)
-  const loop = () => { if (!drieD) return; const nu = performance.now(); if (nu - check > 1000) { check = nu; nodig = vlootTaken().length > 0 || (S.tractoren || []).some(isLive); } if (nodig) drieD.triggerRepaint(); V3.raf = requestAnimationFrame(loop); };
+  const loop = () => { if (!drieD) return; const nu = performance.now(); if (nu - check > 1000) { check = nu; nodig = vlootTaken().length > 0 || (S.tractoren || []).some(isLive) || HSP3.items.size > 0 || (S.haspels || []).some(h => h.h_lat != null || h.lat != null); } if (nodig) drieD.triggerRepaint(); V3.raf = requestAnimationFrame(loop); };
   V3.raf = requestAnimationFrame(loop);
 }
 function stopVloot3d() {
   cancelAnimationFrame(V3.raf); V3.raf = 0;
   if (M3D) V3.items.forEach(it => { if (it.m) { M3D.opruimen(it.m.combo); if (it.m.aan) M3D.opruimen(it.m.aan); } });
-  V3.items.clear(); try { V3.r?.dispose(); } catch {} V3.r = null; V3.A = null; V3.gebSleutel = null; V3.geb = null;
+  V3.items.clear(); HSP3.items.clear(); try { V3.r?.dispose(); } catch {} V3.r = null; V3.A = null; V3.gebSleutel = null; V3.geb = null;
 }
 function schaal3d(b) { return Math.min(5, Math.max(1, (b?.span || 50) / 55)); }   // groter dan echt, zodat je ze goed ziet
 function tekenOverlay3d() {
@@ -24928,7 +25112,7 @@ function tekenOverlay3d() {
     const T = M3D.T; let cv = $('#drieDGL');
     if (!cv) { cv = document.createElement('canvas'); cv.id = 'drieDGL'; $('#drieD').appendChild(cv); }
     if (!V3.r || V3.r.domElement !== cv) {
-      try { V3.r?.dispose(); } catch {} V3.items.clear();
+      try { V3.r?.dispose(); } catch {} V3.items.clear(); HSP3.items.clear();
       V3.r = new T.WebGLRenderer({canvas: cv, alpha: true, antialias: true}); V3.r.setPixelRatio(dpr); V3.r.outputColorSpace = T.SRGBColorSpace;
       V3.r.toneMapping = T.ACESFilmicToneMapping; V3.r.toneMappingExposure = .95; V3.r.setClearColor(0x000000, 0);
       V3.r.shadowMap.enabled = true; V3.r.shadowMap.type = T.PCFSoftShadowMap;
@@ -24938,6 +25122,7 @@ function tekenOverlay3d() {
       V3.cam = new T.Camera(); V3.W = 0; V3.gebSleutel = null; V3.geb = null;
     }
     try { gebouwen3d(T); } catch (e) { console.warn('gebouwen 3D', e); }
+    try { haspels3d(T, nu); } catch (e) { console.warn('haspels 3D', e); }
     if (V3.W !== B || V3.H !== H) { V3.W = B; V3.H = H; V3.r.setSize(B, H); }
     M3D.schaduwSterkte(.3);
     if (doek) doek.getContext('2d').clearRect(0, 0, doek.width, doek.height);
