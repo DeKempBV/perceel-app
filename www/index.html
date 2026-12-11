@@ -5689,7 +5689,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v327';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v328';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -8744,7 +8744,7 @@ function taakInfo3d(t) {
     ${rij('👤', wie ? esc(wie.naam) : 'nog niemand toegewezen')}
     ${rij('🗓️', [t.gepland ? 'gepland ' + datumKort(t.gepland) : '', t.deadline ? `<span class="${telaat ? 'telaat' : ''}">klaar vóór ${datumKort(t.deadline)}${telaat ? ' (te laat)' : ''}</span>` : '', t.herhaal ? herhaalTekst(t) : ''].filter(Boolean).join(' · '))}
     ${(() => { const r = (S.rooiplanning || []).find(x => x.taak_id === t.id); return r ? rij('👥', `Op de rooier: <b>${esc(rpChauf(r) ? naamVan(rpChauf(r)) : '?')}</b>${r.bijrijders?.length ? ' · bijrijders: ' + r.bijrijders.map(naamVan).map(esc).join(', ') : ''}${r.bakkenisten?.length ? ' · bakkenist: ' + r.bakkenisten.map(naamVan).map(esc).join(', ') : ''}${rpAantal(r) ? ' · ' + esc(rpAantal(r)) : ''}`) : ''; })()}
-    ${rij('✅', voortgangTekst(t) ? `${voortgangTekst(t)}${!TM.aan && mag('taken_afvinken') ? ` <button class="link klein" onclick="voortgangAanpassen('${t.id}')">✏️ aanpassen</button>` : ''}` : (!t.klaar && !TM.aan && mag('taken_afvinken') && t.perceel_id ? `<button class="link klein" onclick="voortgangAanpassen('${t.id}')">sporen afvinken</button>` : ''))}
+    ${rij('✅', (voortgangTekst(t) ? `${voortgangTekst(t)}${!TM.aan && mag('taken_afvinken') ? ` <button class="link klein" onclick="voortgangAanpassen('${t.id}')">✏️ aanpassen</button>` : ''}` : (!t.klaar && !TM.aan && mag('taken_afvinken') && t.perceel_id ? `<button class="link klein" onclick="voortgangAanpassen('${t.id}')">sporen afvinken</button>` : '')) + (!t.klaar && !TM.aan && mag('taken_afvinken') && t.perceel_id && (S.tractoren || []).some(x => x.kastje_gezien) ? ` <button class="link klein" onclick="rijenUitRoute('${t.id}')">🤖 uit de route halen</button>` : ''))}
     ${rij('🚜', [t.trekker, t.werktuig].filter(Boolean).map(esc).join(' + '))}
     ${rij('🎛️', esc(instelTekst(t)))}
     ${rij('🧪', t.product || m ? `<b>${esc(t.product || m.naam)}</b>${t.dosering != null ? ` · ${(+t.dosering).toLocaleString('nl-NL')} ${esc(t.eenheid || '')}` : ''}${verbruik ? ` · totaal ± <b>${getal(verbruik, 1)} ${esc(m?.voorraad_eenheid || '')}</b>` : ''}` : '')}
@@ -13493,7 +13493,7 @@ async function werkTaakMaken(w, pid) {
   if (!data?.id) return null;
   S.taken.push(data); return data;
 }
-async function werkstukRijen(w) {
+async function werkstukRijen(w, vasteTaak) {
   const tr = S.tractoren.find(x => x.id === w.tractor_id), ruw = (w.punten || []).filter(x => isFinite(x[0]) && isFinite(x[1]));
   if (ruw.length < 3) return {rijen: []};
   const pts = spoorNaarAchteras(tr, ruw);
@@ -13501,8 +13501,9 @@ async function werkstukRijen(w) {
   const tel = {}; for (let i = 0; i < pts.length; i += 3) { const pc = perceelOpPunt(puntGeo([pts[i][1], pts[i][0]])); if (pc) tel[pc.id] = (tel[pc.id] || 0) + 1; }
   const pid = Object.keys(tel).sort((a, b) => tel[b] - tel[a])[0]; if (!pid) return {rijen: [], reden: 'niet op een perceel'};
   const mm = machine(w.machine_id);
-  let taak = passendeTaak(pid, mm, w.van), nieuw = false;
-  if (!taak) { taak = await werkTaakMaken(w, pid); nieuw = !!taak; }
+  if (vasteTaak && vasteTaak.perceel_id !== pid) return {rijen: []};
+  let taak = vasteTaak || passendeTaak(pid, mm, w.van), nieuw = false;
+  if (!taak && !vasteTaak) { taak = await werkTaakMaken(w, pid); nieuw = !!taak; }
   if (!taak) return {rijen: [], reden: 'geen taak op ' + (perceel(pid)?.naam || 'dit perceel') + ' (en geen te maken: ' + (mm?.naam || 'onbekende machine') + ')'};
   const groepen = new Map();
   for (const x of pts) { const sp = spoorOpPunt(pid, puntGeo([x[1], x[0]])); if (!sp) continue; const key = `${sp.zone}:${sp.spoor}`; (groepen.get(key) || groepen.set(key, []).get(key)).push(x); }
@@ -13557,6 +13558,33 @@ async function werkstukkenVerwerken() {
   } catch (e) { console.warn('werkstukken', e); } finally { WSV.bezig = false; }
 }
 setInterval(werkstukkenVerwerken, 5000);
+// ---- rijen alsnog uit de gereden route halen (als het automatisch registreren iets gemist heeft) ----
+// Alle trekkers met een kastje: de stukken waar de machine in de grond zat (dik oranje op de kaart) sinds de taak er is
+// (hooguit 3 dagen terug). Per rij het gereden stuk; eerst laten zien, dan pas boeken.
+async function rijenUitRoute(tid) {
+  const t = S.taken.find(x => x.id === tid); if (!t || t.klaar || !t.perceel_id) return;
+  const van = new Date(Math.max(Date.now() - 3 * 864e5, new Date(t.created_at || Date.now() - 864e5).getTime() - 3600e3)), tot = new Date();
+  toast('🔎 Route doorzoeken…');
+  const perRij = new Map();
+  for (const tr of (S.tractoren || []).filter(x => x.kastje_gezien || x.kastje_info)) {
+    let pts = []; try { pts = await routeLaden(tr.id, van, tot); } catch {}
+    const stukken = []; let stuk = [];
+    for (const p of pts) { const werk = +p[2] === 1, tijd = +p[3] || 0;
+      if (werk && stuk.length && tijd - (+stuk[stuk.length - 1][3] || 0) > 60) { stukken.push(stuk); stuk = []; }
+      if (werk) stuk.push(p); else if (stuk.length) { stukken.push(stuk); stuk = []; } }
+    if (stuk.length) stukken.push(stuk);
+    for (const sk of stukken) {
+      if (sk.length < 3) continue;
+      const {rijen} = await werkstukRijen({tractor_id: tr.id, machine_id: null, punten: sk.map(p => [+p[0], +p[1]]), van: new Date((+sk[0][3] || 0) * 1000).toISOString()}, t);
+      for (const r of rijen || []) { const o = perRij.get(r.key); if (!o) perRij.set(r.key, {...r}); else o.bereik = [Math.min(o.bereik[0], r.bereik[0]), Math.max(o.bereik[1], r.bereik[1])]; }
+    }
+  }
+  const lijst = [...perRij.values()].map(r => { const L = rijMeta(t, r.key)?.L; return {...r, m: Math.round(r.bereik[1] - r.bereik[0]), heel: r.bereik[0] < 1 && L && r.bereik[1] >= L - .5}; }).sort((a, b) => a.nr - b.nr);
+  if (!lijst.length) { toast('Geen rijen gevonden waar de machine in de grond zat (sinds ' + van.toLocaleDateString('nl-NL') + ')', 1); return; }
+  if (!await bevestigJa(`${lijst.length} rij${lijst.length === 1 ? '' : 'en'} gevonden`, `Volgens de route zat de machine in de grond op:<br>${lijst.map(r => `• rij ${r.nr}: ${r.heel ? '<b>helemaal</b>' : `± ${r.m} m (${Math.round(r.bereik[0])}–${Math.round(r.bereik[1])} m)`}`).join('<br>')}<br><br>Zo boeken? (aanpassen kan daarna in de rijenlijst)`, 'Ja, boeken')) return;
+  for (const r of lijst) { try { await tmRijDeel(t.id, r.key, null, null, r.bereik); } catch (e) { console.warn(e); } }
+  toast(`✅ ${lijst.length} rij${lijst.length === 1 ? '' : 'en'} geboekt voor ${t.tekst}`); render(true);
+}
 async function tmVlag() {
   if (!TM.pid || !TM.pos) { toast(TM.pos ? 'Je staat niet op een perceel' : 'Nog geen GPS-plek', 1); return; }
   actief = TM.pid; await nieuweMarkering('vlag', JSON.parse(JSON.stringify(TM.pos))); tmRender();
