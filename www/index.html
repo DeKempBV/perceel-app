@@ -5679,7 +5679,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v302';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v303';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -17931,10 +17931,12 @@ function etBoxHtml(v, code, nr) {
       <div class="etQr">${qr}<span>Box ${esc(nr ?? '…')}</span></div></div></div>`;
 }
 // bladen om af te drukken: palletkaart 1 per A4, boxkaarten 2 onder elkaar
-const ET_PAL_KOPIEEN = 2;
+// hoeveel keer elke palletkaart geprint wordt (1, 2 of 4 per pallet); standaard 4
+let etPalKopie = 4;
+const etPalKopieKnoppen = () => `<div class="chips">${[1, 2, 4].map(n => `<button type="button" class="chip ${etPalKopie === n ? 'aan' : ''}" onclick="etPalKopie=${n};this.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.toggle('aan',c===this))">${n}×</button>`).join('')}</div>`;
 function etBladen(rijen) {
   const pal = rijen.filter(r => r.soort === 'pallet'), box = rijen.filter(r => r.soort === 'box'), uit = [];
-  pal.forEach(r => { for (let k = 0; k < ET_PAL_KOPIEEN; k++) uit.push(`<div class="etPagina">${etPalletHtml(r.data || {}, r.code, r.nr)}</div>`); });   // elke palletkaart 2x (twee kanten van de pallet)
+  pal.forEach(r => { for (let k = 0; k < etPalKopie; k++) uit.push(`<div class="etPagina">${etPalletHtml(r.data || {}, r.code, r.nr)}</div>`); });   // elke palletkaart 1, 2 of 4 keer (kanten van de pallet)
   const bd = r => ({partij_id: r.partij_id, ...(r.data || {})});
   for (let i = 0; i < box.length; i += 2) uit.push(`<div class="etPagina">${etBoxHtml(bd(box[i]), box[i].code, box[i].nr)}${box[i + 1] ? `<div class="etKnip"></div>${etBoxHtml(bd(box[i + 1]), box[i + 1].code, box[i + 1].nr)}` : ''}</div>`);
   return uit.join('');
@@ -18009,6 +18011,7 @@ function htmlEtiketten() {
     <div class="raster2">${veld('perceel', 'Perceel', (S.percelen || []).map(p => p.naam))}${pal ? '<div></div>' : veld('opmerking', 'Opmerking')}</div>
     <label class="vinkje" style="margin-top:8px"><input type="checkbox" ${v.bio ? 'checked' : ''} onchange="etZet('bio',this.checked)"> 🌿 Bio (met SKAL-nummer en EU-blad)</label>
     <div class="raster2"><div><label>Hoeveel ${pal ? 'palletkaarten' : 'boxkaarten'}?</label><input class="veld" type="number" inputmode="numeric" min="1" value="${esc(v.aantal)}" oninput="etZet('aantal',this.value)"></div>
+      ${pal ? `<div><label>Hoeveel per pallet?</label>${etPalKopieKnoppen()}</div>` : ''}
       ${pal && mag('voorraad_beheren') ? `<div><label>Kistjes op de pallet <small>(voor het inslaan)</small></label><input class="veld" type="number" inputmode="numeric" value="${esc(v.kistjes)}" oninput="etZet('kistjes',this.value)"></div>` : '<div></div>'}</div>
     ${pal && mag('voorraad_beheren') ? `<label>Meteen inslaan in koelcel? <small>(kan ook later door de streepjescode te scannen)</small></label><select class="veld" onchange="etZet('koelcel',this.value)"><option value="">– nee, later –</option>${cellen.map(c => `<option ${c === v.koelcel ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
     <div class="rij" style="flex-wrap:wrap"><button class="knop" onclick="etAfdrukken()">🖨️ Afdrukken</button><button class="knop licht" onclick="etScan()">📷 Scannen</button>${mag('voorraad_beheren') || magBeheer() ? '<button class="knop licht" onclick="etInstellingen()">⚙️ Lijsten en kleuren</button>' : ''}</div>
@@ -19465,12 +19468,13 @@ async function sorAfdrukken(pid, sortering, aantal, per) {
   const w = await formulier(`🖨️ ${partijRas(x) || ''} ${x.batch || x.nak || ''}`, [
     {k: 'wat', label: 'Wat wil je afdrukken?', type: 'select', waarde: PASPOORT_AAN ? 'paspoort' : 'pallet', opties: PASPOORT_AAN ? [['paspoort', '🌱 Paspoortkaartjes (kistkaarten) → kistkaartenprinter'], ['papier', '📄 Paspoortkaartjes op gewoon papier (test)'], ['pallet', '🧱 Palletkaarten']] : [['pallet', '🧱 Palletkaarten']]},
     {k: 'sortering', label: 'Sortering', waarde: sortering || '', placeholder: 'bijv. Frigo A2+'},
-    {k: 'aantal', label: 'Hoeveel kaartjes?', type: 'number', waarde: aantal || ''}], 'Verder',
+    {k: 'aantal', label: 'Hoeveel kaartjes?', type: 'number', waarde: aantal || ''},
+    {k: 'kopie', label: 'Hoeveel per pallet?', type: 'select', waarde: '4', opties: [['1', '1 per pallet'], ['2', '2 per pallet'], ['4', '4 per pallet (alle kanten)']], als: ['wat', 'pallet']}], 'Verder',
     r => !(parseInt(r.aantal, 10) >= 1) ? ['Vul in hoeveel kaartjes', 'aantal'] : r.wat === 'pallet' && parseInt(r.aantal, 10) > 200 ? ['Maximaal 200 palletkaarten tegelijk', 'aantal'] : '');
   if (!w) return; const n = parseInt(w.aantal, 10);
   if (w.wat === 'pallet') {
     if (n > 200) { toast('Maximaal 200 palletkaarten tegelijk', 1); return; }
-    etVorm = etNieuweVorm(); etSoort = 'pallet'; etKiesPartij(pid);
+    etPalKopie = +w.kopie || 4; etVorm = etNieuweVorm(); etSoort = 'pallet'; etKiesPartij(pid);
     const sp0 = kkSortSplits(w.sortering), pk = per || sp0.per || sp0.slash;
     Object.assign(etVorm, {sortering: sp0.sort || etVorm.sortering, ...(pk ? {per_kist: pk} : {}), aantal: n, datum: dKey(new Date()), koelcel: ''});
     await etAfdrukken(); return;
