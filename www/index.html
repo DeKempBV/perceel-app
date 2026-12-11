@@ -1335,7 +1335,8 @@ body.metVpBalk{padding-bottom:140px}
 .vpPrecies summary{cursor:pointer;color:#546e7a;font-size:14px;margin-top:4px}
 .vpOnder{position:sticky;bottom:-24px;background:#fff;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 0;margin-top:10px;border-top:1px solid #e3e8e0}.vpOnder #vpTel{flex:1;font-weight:700;color:#2e7d32;min-width:160px}.vpOnder .knop{width:auto}
 .kcRassen{display:grid;gap:8px}.kcRasKop{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;background:#fff;border:1px solid #dfe6dc;border-left:8px solid var(--kc,#90a4ae);border-radius:12px;padding:14px 16px;cursor:pointer;min-height:56px}
-.kcRasKop.open{background:#f3f7f1;border-color:#b9cdb3}.kcRasNaam{font-weight:800;font-size:19px;flex:1}.kcRasTel{color:#455a64;font-size:15px}.kcRasPijl{font-size:20px;color:#607d8b}
+.kcRasKop.open{background:#f3f7f1;border-color:#b9cdb3}
+.kcKaarten[hidden],.kcRassen [hidden]{display:none!important}.kcRasNaam{font-weight:800;font-size:19px;flex:1}.kcRasTel{color:#455a64;font-size:15px}.kcRasPijl{font-size:20px;color:#607d8b}
 .kcRassen>.kcKaarten{margin:2px 0 8px 10px}
 .kcSoort h4{margin:12px 0 4px;font-size:17px}.kcSoort h4 small{background:#eceff1;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:4px}
 .kpPlekken{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kpPlek{border:0;border-radius:10px;background:#24452e;color:#fff;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer;text-align:left}.kpPlek:disabled{opacity:.6;cursor:default}.kpPlek small{opacity:.8}.kiepPlanRij.klik{cursor:pointer}
@@ -5761,7 +5762,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v376';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v377';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18020,12 +18021,13 @@ async function kcVerplaatsNu(pid, van, naar, pallet) {
       rijen.push({...b, pallet, aantal: -n, koelcel: r.cel === '—' ? null : r.cel}, {...b, pallet: nieuwNr, aantal: n, koelcel: naar}); });
     if (!rijen.length) return;
   } else {
-    const x = kcLos(pid, van); if (!x || x.planten <= .5) return;
-    const per = x.eenheid && x.eenheid !== 'planten' ? +x.per_eenheid || 0 : 0;
-    const w = await formulier(`↔ Naar ${naar}`, [{type: 'uitleg', waarde: `${esc(partijRas(S.partijen.find(z => z.id === pid)) || '?')} · in ${esc(van)}: <b>${eenhedenTekst(x.planten, x.eenheid, x.per_eenheid)}</b>`},
-      {k: 'n', label: per ? `Hoeveel ${x.eenheid}` : 'Hoeveel planten', type: 'number', waarde: per ? Math.round(x.planten / per * 10) / 10 : Math.round(x.planten)}], 'Verplaatsen');
+    const x = kcLos(pid, van), inEenh = x && x.eenheid && x.eenheid !== 'planten' && x.eenheden > .01;   // kuubskisten/trays: altijd in hele eenheden verplaatsen
+    if (!x || (x.planten <= .5 && !inEenh)) return;
+    const per = inEenh ? +x.per_eenheid || 0 : 0;
+    const w = await formulier(`↔ Naar ${naar}`, [{type: 'uitleg', waarde: `${esc(partijRas(S.partijen.find(z => z.id === pid)) || '?')} · in ${esc(van)}: <b>${inEenh ? `${getal(Math.round(x.eenheden * 10) / 10)} ${esc(eenheidNaam(x.eenheid, x.eenheden))}` : eenhedenTekst(x.planten, x.eenheid, x.per_eenheid)}</b>`},
+      {k: 'n', label: inEenh ? `Hoeveel ${x.eenheid}` : 'Hoeveel planten', type: 'number', waarde: inEenh ? Math.round(x.eenheden * 10) / 10 : Math.round(x.planten)}], 'Verplaatsen');
     if (!w) return; const n = leesGetal(w.n, 0); if (!(n > 0)) return;
-    const y = S.partijen.find(z => z.id === pid), b = {partij_id: pid, seizoen_id: y?.seizoen_id || bekeken, soort: 'correctie', datum: nu, eenheid: per ? x.eenheid : 'planten', per_eenheid: per || null, notitie, door: naamMe()};
+    const y = S.partijen.find(z => z.id === pid), b = {partij_id: pid, seizoen_id: y?.seizoen_id || bekeken, soort: 'correctie', datum: nu, eenheid: inEenh ? x.eenheid : 'planten', per_eenheid: per || null, notitie, door: naamMe()};
     rijen.push({...b, aantal: -n, koelcel: van === '—' ? null : van}, {...b, aantal: n, koelcel: naar});
   }
   const {data, error} = await sb.from('partij_mutaties').insert(rijen).select(); if (error) { toast(foutTekst(error), 1); return; }
