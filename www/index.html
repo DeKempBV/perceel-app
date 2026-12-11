@@ -5690,7 +5690,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v329';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v330';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -21169,7 +21169,7 @@ function htmlBerPlanning() {
     ${voorstel.length && magBeregenen() ? `<section class="kaartje"><h4>💡 Voorstel: deze percelen zijn droog</h4><p class="hint" style="margin-top:0">Neerslagtekort van de laatste 30 dagen, droogste eerst. Nog niet gepland voor de komende 3 dagen.</p>
       ${voorstel.map(({p, b}) => `<div class="resRij" style="align-items:center"><div style="flex:1"><b>${esc(p.naam)}</b><small>${berSystemen(p.id).map(s => BER_SYS[s]?.[0] + ' ' + BER_SYS[s]?.[1]).join(' · ') || 'systeem nog niet ingesteld'} · over 7 dagen ${Math.round(b.straks)} mm</small></div>
         <b style="color:${tekortKleur(b.nu)};margin-right:8px">${Math.round(b.nu)} mm</b><button class="knop klein" style="width:auto" onclick="beurtForm(null,'${p.id}','${dag}')">Plan</button></div>`).join('')}</section>` : ''}
-    ${(S.haspels || []).length ? `<section class="kaartje"><h4>🌀 Haspels</h4>${haspelsVrij.map(({h, b}) => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${b ? `💧 bezig op ${esc(perceel(b.perceel_id)?.naam || b.perceel_naam || '')}` : 'vrij'}${h.gezien ? ` · tracker ${geleden(h.gezien)}` : ' · geen tracker'}${h.accu != null ? ` · 🔋 ${getal(h.accu)}${+h.accu > 5 ? ' %' : ' V'}` : ''}</small></div>
+    ${(S.haspels || []).length ? `<section class="kaartje"><h4>🌀 Haspels</h4>${haspelsVrij.map(({h, b}) => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${b ? `💧 bezig op ${esc(perceel(b.perceel_id)?.naam || b.perceel_naam || '')}` : 'vrij'}${h.gezien ? ` · tracker ${geleden(h.gezien)}` : ' · geen tracker'}${h.accu != null ? ` · 🔋 ${getal(h.accu, 2)}${+h.accu > 5 ? ' %' : ' V'}` : ''}</small></div>
       ${h.lat != null ? `<button class="weg" title="Op de kaart" onclick="berNaarHaspel('${h.id}')">🗺️</button>` : ''}</div>`).join('')}</section>` : ''}`;
 }
 function berNaarHaspel(id) { const h = haspel(id); if (!h || h.lat == null) return; weergave._beregening = true; bewaarWeergave(); kaartTonen(true); setTimeout(() => map.setView([h.lat, h.lng], 17), 300); }
@@ -21422,10 +21422,15 @@ function tekenHaspels(laag) {
       BER_KANON.push({hid: h.id, bid: b.id, mk, lijn, cirkel});
     }
   });
+  // vrije haspels: de haspel staat waar het baken het laatst dichtbij was; staat het kanon ergens anders (> 10 m), dan ook het kanon
   (S.haspels || []).filter(h => !(S.beregening_beurten || []).some(b => b.status === 'bezig' && b.haspel_id === h.id)).forEach(h => {
-    const vers = t => t && Date.now() - new Date(t) < 7 * 864e5;
-    if (h.h_lat != null && vers(h.h_gezien)) L.marker([h.h_lat, h.h_lng], {icon: ic('🌀'), opacity: .7}).bindTooltip(`🌀 ${esc(h.naam)} (vrij) · ${geleden(h.h_gezien)}`).addTo(laag);
-    else if (h.lat != null && vers(h.gezien)) L.marker([h.lat, h.lng], {icon: ic('🌀'), opacity: .7}).bindTooltip(`🌀 ${esc(h.naam)} (vrij) · ${geleden(h.gezien)}`).addTo(laag); });
+    const vers = t => t && Date.now() - new Date(t) < 7 * 864e5, hp = h.h_lat != null && vers(h.h_gezien) ? {lat: +h.h_lat, lng: +h.h_lng} : null, kv = h.lat != null && vers(h.gezien) ? {lat: +h.lat, lng: +h.lng} : null;
+    if (hp) L.marker([hp.lat, hp.lng], {icon: ic('🌀'), opacity: .85}).bindTooltip(`🌀 ${esc(h.naam)} (vrij)${h.baken ? ` · staat hier sinds het kanon het baken ${geleden(h.bij_haspel || h.h_gezien)} voor het laatst dichtbij zag` : ' · ' + geleden(h.h_gezien)}`).addTo(laag);
+    if (kv && (!hp || (berAfstandM(hp.lat, hp.lng, kv.lat, kv.lng) || 0) > 10)) {
+      if (hp && z >= 13) L.polyline([[hp.lat, hp.lng], [kv.lat, kv.lng]], {color: '#1e88e5', weight: 3, dashArray: '4,6', opacity: .7, interactive: false}).addTo(laag);
+      L.marker([kv.lat, kv.lng], {icon: ic('💦'), opacity: .85}).bindTooltip(`💦 Kanon ${esc(h.naam)} · laatste melding ${geleden(h.gezien)}${hp ? ` · ${Math.round(berAfstandM(hp.lat, hp.lng, kv.lat, kv.lng))} m van de haspel` : ''}`).addTo(laag);
+    }
+  });
 }
 // het kanon elke 10 s een stukje verder zetten (geschat tussen de meldingen door), zonder de hele kaart opnieuw te tekenen
 // Niet verspringen: hij glijdt in 2 s naar de nieuwe plek (ook als er een nieuwe melding binnenkomt die iets anders ligt).
