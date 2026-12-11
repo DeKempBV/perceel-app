@@ -1292,6 +1292,9 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 #appAftel{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}.aaDoos{background:#1f4d2b;color:#fff;border-radius:18px;padding:22px 26px;display:flex;flex-direction:column;gap:10px;align-items:center;font-size:20px;text-align:center;max-width:90vw}.aaDoos big{font-size:34px;font-weight:800}.aaDoos small{font-size:14px;opacity:.85}.aaDoos{cursor:pointer}.aaDoos div{display:flex;gap:10px}.aaDoos button{font:700 18px system-ui,sans-serif;border:0;border-radius:12px;padding:12px 18px;cursor:pointer;background:#fff;color:#1f4d2b}.aaDoos button[data-later]{background:transparent;color:#fff;border:2px solid #fff}
 .kpRij{font-size:14px;color:#ffd54f;font-weight:700;min-height:0}.kpRij:empty{display:none}
 .kcFilter{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;position:sticky;top:-24px;background:#fff;padding:6px 0;z-index:2}.kcFilter button{border:1px solid #cfdccf;background:#f3f7f1;border-radius:20px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}.kcFilter button.aan{background:#2e7d32;color:#fff;border-color:#2e7d32}.kcFilter small{opacity:.75;margin-left:2px}
+.kcRassen{display:grid;gap:8px}.kcRasKop{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;background:#fff;border:1px solid #dfe6dc;border-left:8px solid var(--kc,#90a4ae);border-radius:12px;padding:14px 16px;cursor:pointer;min-height:56px}
+.kcRasKop.open{background:#f3f7f1;border-color:#b9cdb3}.kcRasNaam{font-weight:800;font-size:19px;flex:1}.kcRasTel{color:#455a64;font-size:15px}.kcRasPijl{font-size:20px;color:#607d8b}
+.kcRassen>.kcKaarten{margin:2px 0 8px 10px}
 .kcSoort h4{margin:12px 0 4px;font-size:17px}.kcSoort h4 small{background:#eceff1;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:4px}
 .kpPlekken{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kpPlek{border:0;border-radius:10px;background:#24452e;color:#fff;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer;text-align:left}.kpPlek:disabled{opacity:.6;cursor:default}.kpPlek small{opacity:.8}.kiepPlanRij.klik{cursor:pointer}
 #vtBalk{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);z-index:100001;background:#1f4d2b;color:#fff;border-radius:12px;padding:8px 12px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)}#vtBalk button{margin-left:8px;border:0;border-radius:8px;padding:4px 10px;cursor:pointer}
@@ -5692,7 +5695,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v341';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v343';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -17598,7 +17601,7 @@ function kcOpen(naam) {
     ${beh ? `<div class="kcInslaan"><b>⬇️ Inslaan</b><div class="rij" style="gap:6px;flex-wrap:wrap">
       ${knop('🧱 Pallet (kistjes)', `kcPalletInslag(${esc(JSON.stringify(naam))})`)}${knop('📦 Kuubskist', `mutatieFormulier('','in',null,{eenheid:'kuubskisten',koelcel:${esc(JSON.stringify(naam))}})`)}
       ${knop('🥡 Trays', `mutatieFormulier('','in',null,{eenheid:'trays',koelcel:${esc(JSON.stringify(naam))}})`)}${knop('🌱 Losse planten', `mutatieFormulier('','in',null,{eenheid:'planten',koelcel:${esc(JSON.stringify(naam))}})`)}</div></div>` : ''}
-    <div class="kcKaarten">${kcPalletGroepen(inh.pallets).map(g => `<details class="kcGroep" style="--kc:${kcPartijKleur(g.regels[0]?.partij_id)}"><summary class="kcItem pallet"><div><b>🧱 ${g.naam}</b><div class="kcGroot">${g.l.length}<span>${g.l.length === 1 ? 'pallet' : 'pallets'} × ${getal(g.l[0].kistjes)} kistjes</span></div>${(() => {
+    <div class="kcKaarten">${kcPalletGroepen(inh.pallets).map(g => `<details class="kcGroep" data-ras="${esc(kcRasVan(g.regels[0]?.partij_id))}" data-n="${g.l.length}" style="--kc:${kcPartijKleur(g.regels[0]?.partij_id)}"><summary class="kcItem pallet"><div><b>🧱 ${g.naam}</b><div class="kcGroot">${g.l.length}<span>${g.l.length === 1 ? 'pallet' : 'pallets'} × ${getal(g.l[0].kistjes)} kistjes</span></div>${(() => {
           const pl = g.l[0].regels.reduce((a, r) => a + (+r.per > 0 ? r.kistjes * r.per : 0), 0), perKist = g.l[0].regels.length === 1 && +g.l[0].regels[0].per > 0 ? +g.l[0].regels[0].per : 0;
           return pl ? `<small class="kcPerPallet">${perKist ? `${getal(g.l[0].kistjes)} × ${getal(perKist)} = ` : ''}<b>${getal(Math.round(pl))}</b> planten per pallet${g.l.length > 1 ? ` · samen ${getal(Math.round(pl * g.l.length))}` : ''}</small>` : ''; })()}
         <small>${g.l.length > 1 ? `samen ${getal(g.kistjes)} kistjes · ` : ''}nr. ${g.l.map(p => esc(p.nr)).join(', ')} · tik voor info en de pallets</small></div></summary>
@@ -17606,10 +17609,10 @@ function kcOpen(naam) {
       <div class="kcPalNrs">${g.l.map(p => `<button class="kcPalNr" onclick="kcPalKies(this,'${esc(String(p.nr))}')" title="Pallet ${esc(p.nr)}: tik voor verplaatsen, eruit halen, geschiedenis">🧱 ${esc(p.nr)}${Math.abs(p.kistjes - g.l[0].kistjes) > .05 ? ` <small>${getal(p.kistjes)}</small>` : ''}</button>`).join('')}</div>
       ${g.l.map(p => `<div class="kcPalActies" data-pal="${esc(String(p.nr))}" hidden><b>🧱 Pallet ${esc(p.nr)}</b> <span class="kcHoog">${getal(p.kistjes)}/${KC_PALLET_MAX} kistjes</span>
       <div class="kcItemKnop">${knop('↔ Verplaatsen', ver(null, p.nr, 'pallet ' + p.nr))}${knop('⬆️ Eruit halen', `kcPalletUit(${esc(JSON.stringify(naam))},${esc(JSON.stringify(p.nr))})`)}${knop('📜', `kcGeschiedenis(null,null,${esc(JSON.stringify(String(p.nr)))})`)}${magEtiket() && (S.etiketten || []).some(x => x.soort === 'pallet' && String(x.nr) === String(p.nr)) ? knop('🖨️ Kaart', `etOpnieuw(['P${esc(p.nr)}'])`) : ''}${beh ? `<button class="kcX" title="Pallet verwijderen" onclick="$('#modal').classList.remove('open');kcPalletWeg(${esc(JSON.stringify(p.nr))},${esc(JSON.stringify(naam))})">✕</button>` : ''}</div></div>`).join('')}</details>`).join('')}
-${naam === kcOntvangst() ? nietIngeslagen().map(o => `<div class="kcItem veld"><div><b>📦 ${esc(partijRas(o.x) || soort(o.x.soort_id)?.naam || '?')}</b> ${esc(o.x.batch || o.x.nak || '')} ${esc(o.x.klasse || '')}<div class="kcGroot">${getal(o.n)}<span>kuubskisten</span></div><small>🚜 van het veld, niet gescand</small>
+${naam === kcOntvangst() ? nietIngeslagen().map(o => `<div class="kcItem veld" data-ras="${esc(kcRasVan(o.pid))}" data-n="${o.n}"><div><b>📦 ${esc(partijRas(o.x) || soort(o.x.soort_id)?.naam || '?')}</b> ${esc(o.x.batch || o.x.nak || '')} ${esc(o.x.klasse || '')}<div class="kcGroot">${getal(o.n)}<span>kuubskisten</span></div><small>🚜 van het veld, niet gescand</small>
       <small class="kcHerkomst">${kcHerkomst(o.x, naam) || ''}</small></div>
       <div class="kcItemKnop">${knop('↔ Verplaatsen', `kcVeldDan('${o.pid}',${esc(JSON.stringify(naam))},'ver')`)}${knop('🧾 Order', `kcVeldDan('${o.pid}',${esc(JSON.stringify(naam))},'order')`)}${knop('⬆️ Eruit halen', `kcVeldDan('${o.pid}',${esc(JSON.stringify(naam))},'uit')`)}</div></div>`).join('') : ''}
-    ${los.map(({y, x}) => `<div class="kcItem" data-e="${esc(x.eenheid || 'planten')}" style="border-top-color:${kcPartijKleur(y.id)}"><div><b>${eenheidIcoon(x.eenheid)} ${esc(partijRas(y) || soort(y.soort_id)?.naam || '?')}</b> ${esc(y.batch || '')} ${esc(y.klasse || '')}${x.eenheid !== 'planten' && x.eenheden > .01 ? `<div class="kcGroot">${getal(Math.round(x.eenheden * 10) / 10)}<span>${esc(eenheidNaam(x.eenheid, x.eenheden))}</span></div>` : ''}<small>${eenhedenTekst(x.planten, x.eenheid, x.per_eenheid)}${vbGereserveerd(y.id, naam) ? ` · ${getal(vbGereserveerd(y.id, naam))} voor een order` : ''}</small>
+    ${los.map(({y, x}) => `<div class="kcItem" data-e="${esc(x.eenheid || 'planten')}" data-ras="${esc(kcRasVan(y.id))}" data-n="${Math.round((x.eenheid !== 'planten' ? +x.eenheden : 0) || 0)}" style="border-top-color:${kcPartijKleur(y.id)}"><div><b>${eenheidIcoon(x.eenheid)} ${esc(partijRas(y) || soort(y.soort_id)?.naam || '?')}</b> ${esc(y.batch || '')} ${esc(y.klasse || '')}${x.eenheid !== 'planten' && x.eenheden > .01 ? `<div class="kcGroot">${getal(Math.round(x.eenheden * 10) / 10)}<span>${esc(eenheidNaam(x.eenheid, x.eenheden))}</span></div>` : ''}<small>${eenhedenTekst(x.planten, x.eenheid, x.per_eenheid)}${vbGereserveerd(y.id, naam) ? ` · ${getal(vbGereserveerd(y.id, naam))} voor een order` : ''}</small>
       <small class="kcHerkomst">${kcHerkomst(y, naam)}</small></div>
       <div class="kcItemKnop">${knop('📜', `kcGeschiedenis('${y.id}',${esc(JSON.stringify(naam))})`)}${knop('↔ Verplaatsen', ver(y.id, null, partijRas(y) || 'deze partij'))}${knop('🧾 Order', `vbKies('${y.id}',${esc(JSON.stringify(naam))})`)}${knop('⬆️ Eruit halen', `mutatieFormulier('${y.id}','uit',null,{koelcel:${esc(JSON.stringify(naam))}})`)}</div></div>`).join('')}</div>
     <div class="rij"><button class="knop licht" id="mNee">Sluiten</button></div></div>`;
@@ -17619,6 +17622,26 @@ ${naam === kcOntvangst() ? nietIngeslagen().map(o => `<div class="kcItem veld"><
 // koelcel-popup: pallets, kuubskisten, trays enz. elk in een eigen blok, met bovenaan een balkje om te kiezen wat je wilt zien
 let kcFilter = 'alles';
 const KC_SOORT = [['pallet', '🧱', 'Pallets'], ['kuubskisten', '📦', 'Kuubskisten'], ['trays', '🥡', 'Trays'], ['kistjes', '🧺', 'Losse kistjes'], ['planten', '🌱', 'Losse planten']];
+const kcRasVan = pid => { const y = (S.partijen || []).find(z => z.id === pid); return partijRas(y) || soort(y?.soort_id)?.naam || '?'; };
+// binnen elk blok: eerst alleen de rassen (Florice, Hademar …); tik op een ras = de kaarten van dat ras klappen open
+const KC_OPEN = new Set();
+function kcPerRas(sec, soortK) {
+  const g = sec.querySelector('.kcKaarten'); if (!g) return;
+  const kaarten = [...g.children], per = new Map(); kaarten.forEach(c => { const r = c.dataset.ras || '?'; if (!per.has(r)) per.set(r, []); per.get(r).push(c); });
+  if (per.size < 2 && kaarten.length < 4) return;   // weinig: gewoon laten zien
+  const eenh = soortK === 'pallet' ? ['pallet', 'pallets'] : soortK === 'kuubskisten' ? ['kuubskist', 'kuubskisten'] : soortK === 'trays' ? ['tray', 'trays'] : soortK === 'kistjes' ? ['kistje', 'kistjes'] : ['', ''];
+  const lijst = document.createElement('div'); lijst.className = 'kcRassen';
+  [...per.keys()].sort((a, b) => a.localeCompare(b, 'nl')).forEach(r => {
+    const l = per.get(r), n = l.reduce((a, c) => a + (+c.dataset.n || 0), 0), sleutel = soortK + '|' + r, open = KC_OPEN.has(sleutel);
+    const kl = l[0].style.getPropertyValue('--kc') || l[0].style.borderTopColor || '#90a4ae';
+    const kop = document.createElement('button'); kop.type = 'button'; kop.className = 'kcRasKop' + (open ? ' open' : ''); kop.style.setProperty('--kc', kl);
+    kop.innerHTML = `<span class="kcRasNaam">${esc(r)}</span><span class="kcRasTel">${n && eenh[0] ? `<b>${getal(n)}</b> ${n === 1 ? eenh[0] : eenh[1]} · ` : ''}${l.length} ${l.length === 1 ? 'regel' : 'regels'}</span><span class="kcRasPijl">${open ? '▾' : '▸'}</span>`;
+    const kk = document.createElement('div'); kk.className = 'kcKaarten'; kk.hidden = !open; l.forEach(c => kk.appendChild(c));
+    kop.onclick = () => { const nu = kk.hidden; kk.hidden = !nu; kop.classList.toggle('open', nu); kop.querySelector('.kcRasPijl').textContent = nu ? '▾' : '▸'; if (nu) KC_OPEN.add(sleutel); else KC_OPEN.delete(sleutel); };
+    lijst.appendChild(kop); lijst.appendChild(kk);
+  });
+  g.replaceWith(lijst);
+}
 function kcIndelen(m) {
   const grid = m.querySelector('.kcKaarten'); if (!grid) return;
   const soortVan = c => c.classList.contains('kcGroep') ? 'pallet' : c.classList.contains('veld') ? 'kuubskisten' : (KC_SOORT.some(k => k[0] === c.dataset.e) ? c.dataset.e : 'planten');
@@ -17627,7 +17650,7 @@ function kcIndelen(m) {
   if (!per.has(kcFilter)) kcFilter = 'alles';
   const blok = document.createElement('div'); blok.className = 'kcSoorten';
   soorten.forEach(([k, i, l]) => { const sec = document.createElement('div'); sec.className = 'kcSoort'; sec.dataset.k = k;
-    sec.innerHTML = `<h4>${i} ${l} <small>${per.get(k).length}</small></h4>`; const g = document.createElement('div'); g.className = 'kcKaarten'; per.get(k).forEach(c => g.appendChild(c)); sec.appendChild(g); blok.appendChild(sec); });
+    sec.innerHTML = `<h4>${i} ${l} <small>${per.get(k).length}</small></h4>`; const g = document.createElement('div'); g.className = 'kcKaarten'; per.get(k).forEach(c => g.appendChild(c)); sec.appendChild(g); kcPerRas(sec, k); blok.appendChild(sec); });
   if (soorten.length > 1) { const bar = document.createElement('div'); bar.className = 'kcFilter';
     const zet = () => { bar.querySelectorAll('button').forEach(b => b.classList.toggle('aan', b.dataset.f === kcFilter)); blok.querySelectorAll('.kcSoort').forEach(sb => sb.hidden = kcFilter !== 'alles' && sb.dataset.k !== kcFilter); };
     bar.innerHTML = [['alles', '', 'Alles'], ...soorten].map(([k, i, l]) => `<button data-f="${k}">${i} ${l}${k === 'alles' ? '' : ` <small>${per.get(k).length}</small>`}</button>`).join('');
@@ -18983,6 +19006,16 @@ async function hfBoek0(actie, doel, codes, houd) {
   if (actie === 'koelcel' && !fouten.length && bonVoor) setTimeout(() => kcBonVraag(doel, kcNieuweIn(bonVoor, doel)), 300);
   await hfVervers([...new Set([...codes, ...HF.hand.map(e => e.code), ...hfPalCodes()])], sinds);
   if (!houd && !fouten.length && kistOk) hfLeeg(true);
+  else if (!houd && fouten.length && fouten.length < (data || []).length) {
+    // een deel lukte niet: alleen die blijven in je hand, de rest is geboekt en gaat eruit
+    const mis = new Set(fouten.map(r => String(r.code || '').toUpperCase()));
+    HF.paletten = HF.paletten.filter(pe => mis.has(String(pe.code).toUpperCase()));
+    HF.hand = HF.hand.filter(e => mis.has(String(e.code).toUpperCase()) || mis.has(String(e.op_pallet || '').toUpperCase()));
+    HF.pallet = HF.paletten[HF.paletten.length - 1] || null;
+    if (kistOk) HF.kist = [];
+    const goed = (data || []).length - fouten.length;
+    hfMeld(`✅ ${goed} ingeslagen · ⚠️ ${fouten.length} niet: ${fouten.length === 1 ? 'die blijft' : 'die blijven'} in je hand`, 1);
+  }
   hfTeken();
 }
 // kistjes van kistkaarten in de koelcel zetten (op de pallet als je die in je hand hebt)
