@@ -2203,6 +2203,7 @@ function abHier(zoneId) {
 function abInvoer(z, bew) {
   const id = z.id.replace(/[^a-z0-9]/gi, '_'), ab = z.ab_punt;
   return `<div class="spuitrij abrij"><div class="spuitkop">📍 Vast A-punt van de GPS-lijn</div>
+    <label class="vinkje klein" style="margin:2px 0 6px"><input type="checkbox" ${abTonen ? 'checked' : ''} onchange="abTonen=this.checked;render(true)"> 👁️ A-punt en AB-lijn op de kaart laten zien</label>
     ${ab ? `<div class="abwaarde">A = <b>${(+ab[1]).toFixed(6)}, ${(+ab[0]).toFixed(6)}</b>${bew ? ` <a href="#" onclick="zetABPunt('${z.id}',null);return false">wissen</a>` : ''}</div>` :
       '<p class="hint" style="margin:2px 0 6px">Nog niet ingesteld: de sporen beginnen nu aan de rand van het perceel.</p>'}
     ${bew ? `<div class="rij"><input class="veld" id="abIn_${id}" placeholder="51.48234, 5.98122  of  51° 30' 33,498&quot;N 5° 59' 34,515&quot;E" onkeydown="if(event.key==='Enter')abTyp('${z.id}')">
@@ -2214,7 +2215,8 @@ function abInvoer(z, bew) {
   </div>`;
 }
 // A-punt en AB-lijn zijn alleen om de sporen uit te lijnen: alleen laten zien bij de instellingen van het perceel (of tijdens het aanwijzen)
-const abZien = () => !(typeof TM !== 'undefined' && TM.aan) && (gereedschap === 'ab' || !['info', 'weer', 'oogst', 'partijen', 'film', 'monsters', 'taken', 'historie'].includes(perceelTab));
+let abTonen = false;   // A-punt en AB-lijn standaard verborgen; aan te zetten bij "Vast A-punt van de GPS-lijn"
+const abZien = () => !(typeof TM !== 'undefined' && TM.aan) && (gereedschap === 'ab' || abTonen);
 function tekenABLijn(z) {
   if (!Array.isArray(z.ab_punt)) return;
   const [x, y] = z.ab_punt, r = +z.richting || 0, bb = turf.bbox(z._vak ? z.geo : z.geo);
@@ -5652,7 +5654,8 @@ function tekenZone(p, isA) {
     }
     if (stukken.length > 1 && isA) {   // wissellijnen
       const meta = banenVan(p).meta, v = p.banen[bn.nr - 1];
-      v.k.forEach(k => {
+      v.k.forEach((k, j) => {
+        if (JSON.stringify(v.s[j] ?? null) === JSON.stringify(v.s[j + 1] ?? null) && !(v.h && (j in v.h || (j + 1) in v.h))) return;   // aan beide kanten hetzelfde (bijv. allebei gerooid): geen wissel tekenen
         if (bn.delen && !bn.delen.some(([x, y]) => k > x + .3 && k < y - .3)) return;   // wissel in het kopeinde (of weggehaald stuk): daar is geen lijn nodig
         const t = bn.t0 + k, a = meta.naarG([meta.n[0] * bn.a + meta.d[0] * t, meta.n[1] * bn.a + meta.d[1] * t]);
         const b = meta.naarG([meta.n[0] * (bn.a + bn.b) + meta.d[0] * t, meta.n[1] * (bn.a + bn.b) + meta.d[1] * t]);
@@ -5684,7 +5687,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v313';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v315';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -14105,8 +14108,10 @@ async function tmRijDeel(id, key, waarde, kant, bereik) {
   const k = taakSporen(t).find(x => x.key === key), db = {...(t.voortgang?.deelBraak || {})}, ri = rijMeta(t, key), L = ri?.L || k?.m || 0, vorigSt = deelStukken(db[key], L);
   let m, stukken;
   if (bereik) { stukken = stukkenSamen([...vorigSt, bereik]); m = Math.round(stukken.reduce((x, [a, b]) => x + b - a, 0) * 10) / 10; kant = null; }
-  else { m = parseFloat(String(waarde ?? '').replace(',', '.')) || 0; stukken = m > 0 ? [kant === 'b' ? [Math.max(0, L - m), L] : [0, Math.min(m, L)]] : []; }
-  if (k?.m && m >= k.m - (bereik ? 2 : 0)) { TM.rijKeuze = null; return tmSporenKlaar(id, [key]); }
+  else { const mk = parseFloat(String(waarde ?? '').replace(',', '.')) || 0, deze = mk > 0 ? [kant === 'b' ? [Math.max(0, L - mk), L] : [0, Math.min(mk, L)]] : [];
+    const andere = L ? vorigSt.filter(([a, b]) => kant === 'b' ? a < 1 && b < L - 1 : b > L - 1 && a > 1) : [];   // wat al van de andere kant gerooid was
+    stukken = stukkenSamen([...andere, ...deze]); m = Math.round(stukken.reduce((x, [a, b]) => x + b - a, 0) * 10) / 10; }
+  if (k?.m && m >= k.m - 2) { TM.rijKeuze = null; return tmSporenKlaar(id, [key]); }   // van beide kanten samen (bijna) de hele rij: rij klaar, wissels weg
   const deels = {...(t.voortgang?.deels || {})}, oud = n0(deels[key]); if (m > 0) deels[key] = m; else delete deels[key];
   const kanten = {...(t.voortgang?.deelsKant || {})}; if (m > 0 && kant) kanten[key] = kant; else delete kanten[key];
   // rooien/frezen: het stuk dat gerooid is wordt ook echt braak, de rest blijft staan
@@ -14126,6 +14131,15 @@ async function tmRijDeel(id, key, waarde, kant, bereik) {
 }
 // een deel van een rij braak zetten: knippen op de gerooide meters en dat stuk braak. Altijd vanaf de oorspronkelijke
 // indeling van de rij (bewaard in deelBraak), zodat je het aantal meters later nog kunt aanpassen of wissen.
+// wissels opruimen: knippen tussen twee stukken met hetzelfde erop weghalen; een restje van < 2 m tussen twee braak-stukken
+// (rooier net niet helemaal tot elkaar) ook braak. Blijft er één stuk over, dan is de rij weer een gewone rij zonder wissel.
+function knipSamen(v, L, B) {
+  if (!isGeknipt(v)) return v;
+  const n = {k: [...v.k], s: [...v.s], ...(v.h ? {h: {...v.h}} : {})}, g = () => [0, ...n.k, L], zelfde = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  if (B != null) { const gg = g(); n.s.forEach((w, j) => { if (j > 0 && j < n.s.length - 1 && gg[j + 1] - gg[j] < 2 && zelfde(n.s[j - 1], B) && zelfde(n.s[j + 1], B)) { n.s[j] = B; if (n.h) delete n.h[j]; } }); }
+  for (let j = n.s.length - 2; j >= 0; j--) if (zelfde(n.s[j], n.s[j + 1]) && !(n.h && (j in n.h || (j + 1) in n.h))) { n.k.splice(j, 1); n.s.splice(j + 1, 1); }
+  return n.k.length ? n : n.s[0];
+}
 function braakTussen(v, van, tot, L, B) {
   let n = isGeknipt(v) ? {k: [...v.k], s: [...v.s], ...(v.h ? {h: {...v.h}} : {})} : {k: [], s: [v ?? null]};
   for (const x of [van, tot]) if (x > 1 && x < L - 1) { const m = voegKnipToe(n, x); if (m) n = m; }
@@ -14150,6 +14164,7 @@ async function rijDeelBraak(t, key, stukken, vorige) {
   const banen = [...(p.banen || [])], vakken = (p.vakken || []).map(v => ({...v, banen: [...(v.banen || [])]})), arr = z._vak ? vakken.find(v => v.id === z._vak.id).banen : banen;
   const oorspr = vorige ? vorige.oud : arr[nr - 1] ?? null;
   let w = oorspr; for (const [a, b] of stukken) w = braakTussen(w, a, b, L, B);
+  w = knipSamen(w, L, B);
   arr[nr - 1] = w;
   if (!await plantenOpslaan(p, banen, vakken, p.gewas ?? null)) return false;
   stukCache.delete(p.id + ':' + nr);

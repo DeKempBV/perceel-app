@@ -2,7 +2,7 @@
 // - De app start altijd meteen uit de opslag (ook zonder wifi of 4G). Is er internet, dan haalt hij op de achtergrond
 //   de nieuwste versie op; die staat er de volgende keer (of meteen na "Bijwerken", dat gaat altijd eerst naar internet).
 // - Kaartbibliotheken en bekeken kaarttegels worden bewaard, zodat de kaart ook zonder bereik werkt.
-const CACHE = 'perceel-v313', TEGELS = 'perceel-tegels', APP = 'perceel-app', MAX_TEGELS = 4000;   // APP: de laatst bekende app (blijft bij een nieuwe versie)
+const CACHE = 'perceel-v315', TEGELS = 'perceel-tegels', APP = 'perceel-app', MAX_TEGELS = 4000;   // APP: de laatst bekende app (blijft bij een nieuwe versie)
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['offline.html', 'icon-192.png', 'icon-512.png'])));
   self.skipWaiting();
