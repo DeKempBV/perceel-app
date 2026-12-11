@@ -5692,7 +5692,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v334';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v335';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -13489,6 +13489,7 @@ async function werkTaakMaken(w, pid) {
   if (soort === 'kar') return null;
   const naam = WERK_NAAM[soort] || (m?.naam ? 'Werk met ' + m.naam : 'Werk');
   const zelfde = S.taken.find(t => t.perceel_id === pid && !t.klaar && /^🤖/.test(t.omschrijving || '') && normTekst(t.werktuig || '') === normTekst(m?.naam || ''));
+  if (/maaier/.test(soort) && S.taken.some(t => t.perceel_id === pid && !t.klaar && (isRooiTaak(t) || haaltPlantenWeg(t)))) return null;   // maaier hoort bij het rooien
   if (zelfde) return zelfde;
   const {data, error} = await sb.rpc('werk_taak_maken', {p_tractor: w.tractor_id, p_perceel: pid, p_machine: m?.id || null, p_dag: dKey(new Date(w.van || Date.now())), p_tekst: `${naam}: ${perceel(pid)?.naam || ''}`.trim(),
     p_omschrijving: `🤖 Automatisch gemaakt: het trekkerkastje van ${tr?.naam || 'de trekker'} zag dat er gewerkt werd${m ? ' met ' + m.naam : ''}, maar er stond geen taak voor. Pas hier aan wat niet klopt.`});
@@ -13506,6 +13507,8 @@ async function werkstukRijen(w, vasteTaak) {
   const mm = machine(w.machine_id);
   if (vasteTaak && vasteTaak.perceel_id !== pid) return {rijen: []};
   let taak = vasteTaak || passendeTaak(pid, mm, w.van), nieuw = false;
+  // frontmaaier (loof eraf) vóór de rooier: staat er een open rooitaak op dit perceel, dan hoort het daarbij (geen aparte maaitaak)
+  if (!vasteTaak && /maaier/.test(machineSoort(mm))) { const rt = passendeTaak(pid, null, w.van); if (rt && (isRooiTaak(rt) || haaltPlantenWeg(rt))) taak = rt; }
   if (!taak && !vasteTaak) { taak = await werkTaakMaken(w, pid); nieuw = !!taak; }
   if (!taak) return {rijen: [], reden: 'geen taak op ' + (perceel(pid)?.naam || 'dit perceel') + ' (en geen te maken: ' + (mm?.naam || 'onbekende machine') + ')'};
   const groepen = new Map();
