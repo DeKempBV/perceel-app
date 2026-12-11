@@ -5692,7 +5692,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v336';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v337';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -13591,18 +13591,20 @@ async function routeAutomatisch() {
         if (werk && stuk.length && tijd - (+stuk[stuk.length - 1][3] || 0) > 60) { stukken.push(stuk); stuk = []; }
         if (werk) stuk.push(p); else if (stuk.length) { stukken.push(stuk); stuk = []; } }
       if (stuk.length) stukken.push(stuk);
-      const laatste = pts[pts.length - 1], nogBezig = +laatste[2] === 1 && nu / 1000 - (+laatste[3] || 0) < 90;
-      const huidigeRij = nogBezig ? (() => { const pc = perceelOpPunt(puntGeo([+laatste[1], +laatste[0]])); const sp = pc && spoorOpPunt(pc.id, puntGeo([+laatste[1], +laatste[0]])); return sp ? `${sp.zone}:${sp.spoor}` : null; })() : null;
       for (const sk of stukken) {
         if (sk.length < 3) continue;
+        // alleen stukken die af zijn: de machine is al minstens 45 s uit de grond (op de kopakker omhoog). Zo wordt elke rij
+        // één keer geboekt, met het hele stuk, en niet elke minuut opnieuw terwijl hij er nog in rijdt.
+        if (nu / 1000 - (+sk[sk.length - 1][3] || 0) < 45) continue;
         const id = tr.id + '@' + (+sk[0][3] || 0);
+        if (RA.gedaan.has(id)) continue;
         const res = await werkstukRijen({tractor_id: tr.id, machine_id: tr.werktuig_id || tr.werktuig_voor_id || null, punten: sk.map(p => [+p[0], +p[1]]), van: new Date((+sk[0][3] || 0) * 1000).toISOString()});
         const geboekt = [];
         for (const r of res.rijen || []) {
-          if (r.key === huidigeRij && sk === stukken[stukken.length - 1] && nogBezig) continue;   // zit er nog in
-          const rid = `${id}|${r.key}|${Math.round(r.bereik[0])}-${Math.round(r.bereik[1])}`; if (RA.gedaan.has(rid)) continue;
+          const rid = `${id}|${r.key}`; if (RA.gedaan.has(rid)) continue;
           try { await tmRijDeel(r.taak.id, r.key, null, null, r.bereik); RA.gedaan.add(rid); geboekt.push(r); } catch (e) { console.warn('rij boeken', e); }
         }
+        RA.gedaan.add(id);   // dit stuk is verwerkt (ook als er niets te boeken viel): niet nog eens
         if (geboekt.length) { toast(`🤖 ${tr.naam}: ${geboekt.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} uitgerooid (${geboekt[0].taak.tekst})`); render(true); }
         else if (!(res.rijen || []).length && res.reden && magAlles && !RA.gemeld.has(id)) { RA.gemeld.add(id); toast(`🤖 ${tr.naam}: niets geboekt: ${res.reden}`, 1); }
       }
