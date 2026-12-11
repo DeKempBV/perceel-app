@@ -1303,7 +1303,11 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 @media(max-width:600px){.ppRij{grid-template-columns:repeat(4,minmax(0,1fr))}.ppRij .ppNaam{grid-column:1/-1}.ppRij.kop .ppNaam{display:none}.ppCel b{font-size:15px}}
 .vpCellen{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0}.vpCel{font:inherit;border:1px solid #cfdccf;background:#f3f7f1;border-radius:12px;padding:14px 10px;min-height:64px;cursor:pointer;display:grid;gap:2px;text-align:center}.vpCel b{font-size:17px}.vpCel small{color:#607d8b}
 .vpRegel{padding:8px 4px;border-bottom:1px solid #eee}.vpRegel small{color:#607d8b}.vpRoute{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:800;margin:6px 0 12px;flex-wrap:wrap}.vpRoute b{color:#2e7d32}
-.vpTaak{display:flex;gap:10px;align-items:center;font-size:18px;padding:12px 6px;border-bottom:1px solid #eee}.vpTaak input{width:26px;height:26px}
+.vpTaak{display:flex;gap:10px;align-items:center;font-size:18px;padding:12px 6px;border-bottom:1px solid #eee;transition:background .3s}.vpTaak.gescand{background:#c8e6c9}.vpScanTip{background:#e3f2fd;border-radius:10px;padding:10px 12px;font-weight:600;margin:6px 0}.vpTaak input{width:26px;height:26px}
+.vpKies .kcRassen{gap:8px}.vpKaart.gekozen{outline:3px solid #2e7d32;background:#f1f8e9 !important}.vpPalNr.aan{background:#2e7d32;color:#fff;border-color:#2e7d32;font-weight:700}
+.vpTeller{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.vpTeller span{font-weight:600;flex:1 1 100%;font-size:14px;color:#37474f}.vpTeller button.vpMin,.vpTeller button.vpPlus{width:48px;height:48px;border-radius:12px;border:1px solid #b9cdb3;background:#fff;font-size:26px;font-weight:800;cursor:pointer}.vpTeller b{font-size:28px;min-width:36px;text-align:center}
+.vpPrecies summary{cursor:pointer;color:#546e7a;font-size:14px;margin-top:4px}
+.vpOnder{position:sticky;bottom:-24px;background:#fff;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 0;margin-top:10px;border-top:1px solid #e3e8e0}.vpOnder #vpTel{flex:1;font-weight:700;color:#2e7d32;min-width:160px}.vpOnder .knop{width:auto}
 .kcRassen{display:grid;gap:8px}.kcRasKop{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;background:#fff;border:1px solid #dfe6dc;border-left:8px solid var(--kc,#90a4ae);border-radius:12px;padding:14px 16px;cursor:pointer;min-height:56px}
 .kcRasKop.open{background:#f3f7f1;border-color:#b9cdb3}.kcRasNaam{font-weight:800;font-size:19px;flex:1}.kcRasTel{color:#455a64;font-size:15px}.kcRasPijl{font-size:20px;color:#607d8b}
 .kcRassen>.kcKaarten{margin:2px 0 8px 10px}
@@ -5707,7 +5711,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v346';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v349';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18638,9 +18642,32 @@ async function vpLaad() {
   if (['verplaats', 'voorraad', 'hfscan'].includes(tab)) render(true);
 }
 const vpCode = v => 'VP' + v.nr;
+const vpPalSleutel = regels => [...new Set(regels.map(r => r.partij_id))].sort().join('+');   // soort + batch (partij), welke pallet maakt niet uit
+// opdracht open en je scant een pallet: die regel afvinken (true = afgehandeld)
+function vpPalletScan(raw) {
+  if (!VP.actief || !document.querySelector('#modal.open .vpOpdracht')) return false;
+  const m = String(raw || '').trim().toUpperCase().match(/(?:^|[=:])P(\d+)$/); if (!m) return false;
+  let rij = document.querySelector(`.vpOpdracht .vpTaak[data-pal="${m[1]}"]`);
+  if (!rij) {   // geen vast palletnummer: past hij bij "x pallets van deze soort" in de opdracht?
+    const v = (S.verplaatsingen || []).find(x => x.nr === VP.actief), p = kcPallets().find(x => String(x.nr) === m[1]);
+    if (v && p) { const sl = vpPalSleutel(p.regels), i = (v.regels || []).findIndex((r, j) => r.type === 'pallets' && r.sleutel === sl && (VP.scans[j] || []).length < r.aantal && !(VP.scans[j] || []).includes(m[1]));
+      if (i >= 0 && (p.cel || '—') !== (v.van || '—')) { toast(`⚠️ Pallet ${m[1]} staat niet in ${v.van} maar in ${p.cel || '?'}`, 1); return true; }
+      if (i >= 0) { const l = VP.scans[i] = [...(VP.scans[i] || []), m[1]], r = v.regels[i], el = document.querySelector(`.vpOpdracht .vpTaak[data-i="${i}"]`);
+        try { navigator.vibrate?.(60); } catch {}
+        if (el) { el.querySelector('.vpScans').textContent = `${l.length} van ${r.aantal} gescand: ${l.join(', ')}`; if (l.length >= r.aantal) el.querySelector('input').checked = true; el.classList.add('gescand'); setTimeout(() => el.classList.remove('gescand'), 1200); }
+        toast(`✔ Pallet ${m[1]} · ${l.length} van ${r.aantal}${l.length >= r.aantal ? ' — compleet' : ''}`); return true; } }
+  }
+  try { navigator.vibrate?.(rij ? 60 : [90, 60, 90]); } catch {}
+  if (!rij) { toast(`⚠️ Pallet ${m[1]} hoort niet bij deze opdracht`, 1); return true; }
+  const c = rij.querySelector('input'); c.checked = true; rij.classList.add('gescand'); setTimeout(() => rij.classList.remove('gescand'), 1200);
+  const alle = document.querySelectorAll('.vpOpdracht .vpTaak[data-pal]'), klaar = [...alle].filter(x => x.querySelector('input').checked).length;
+  toast(`✔ Pallet ${m[1]} · ${klaar} van ${alle.length} pallets gescand${klaar === alle.length ? ' — druk op Voltooien' : ''}`);
+  return true;
+}
 const vpCodeUit = raw => { const m = String(raw || '').trim().toUpperCase().match(/^(?:VP[:\-]?)(\d+)$/); return m ? +m[1] : null; };
 const vpYnaam = id => { const y = (S.partijen || []).find(z => z.id === id); return `${partijRas(y) || soort(y?.soort_id)?.naam || '?'} ${y?.batch || y?.nak || ''}`.trim(); };
 function vpRegelTekst(r) {
+  if (r.type === 'pallets') return `🧱 ${r.aantal} ${r.aantal === 1 ? 'pallet' : 'pallets'} × ${esc(r.info || '')} <small>(welke maakt niet uit)</small>`;
   if (r.type === 'pallet') { const p = kcPallets().find(x => String(x.nr) === String(r.nr)); return `🧱 Pallet ${r.nr}${p ? ' · ' + p.regels.map(q => `${getal(q.kistjes)}× ${vpYnaam(q.partij_id)}`).join(' + ') : r.info ? ' · ' + r.info : ''}`; }
   return `${eenheidIcoon(r.eenheid)} ${getal(r.aantal)} ${esc(eenheidNaam(r.eenheid || 'planten', r.aantal))} ${esc(vpYnaam(r.partij_id))}`;
 }
@@ -18667,23 +18694,56 @@ function vpNieuw() {
     <div class="rij"><button class="knop licht" onclick="$('#modal').classList.remove('open')">Annuleren</button></div></div>`;
   m.classList.add('open');
 }
-// stap 2: wat en hoeveel
+// stap 2: wat en hoeveel — zelfde opbouw als de koelcel: per ras uitklappen, per partij de pallets, tik op een pallet = mee
 function vpKiesInhoud(van) {
-  const m = $('#modal'), pal = kcPallets().filter(x => x.cel === van), los = (S.partijen || []).map(y => { let x = null; try { x = kcLos(y.id, van); } catch {} return {y, x}; }).filter(o => o.x && o.x.planten > .5);
-  m.innerHTML = `<div class="dialoog groot"><h3>🚚 Uit ${esc(van)} · 2. Wat en hoeveel?</h3>
-    ${pal.length ? `<h4 style="margin:8px 0 4px">🧱 Pallets <button class="link klein" onclick="document.querySelectorAll('.vpPal').forEach(c=>c.checked=true)">alles</button></h4>${pal.map(p => `<label class="vinkje vpRegel"><input type="checkbox" class="vpPal" value="${esc(String(p.nr))}"> <b>Pallet ${esc(p.nr)}</b> <small>${p.regels.map(q => `${getal(q.kistjes)}× ${esc(vpYnaam(q.partij_id))}`).join(' + ')}</small></label>`).join('')}` : ''}
-    ${los.length ? `<h4 style="margin:12px 0 4px">📦 Los <small>vul in hoeveel (leeg = niet)</small></h4>${los.map(({y, x}) => { const per = x.eenheid && x.eenheid !== 'planten' ? +x.per_eenheid || 0 : 0, max = per ? Math.round(x.planten / per * 10) / 10 : Math.round(x.planten);
-      return `<div class="vpRegel rij" style="align-items:center;gap:8px;margin:4px 0"><div style="flex:1"><b>${esc(vpYnaam(y.id))}</b><small style="display:block">${eenhedenTekst(x.planten, x.eenheid, x.per_eenheid)} in ${esc(van)}</small></div>
-        <input class="veld vpLos" style="width:110px;margin:0" type="number" inputmode="decimal" min="0" max="${max}" placeholder="0" data-pid="${y.id}" data-eenheid="${esc(per ? x.eenheid : 'planten')}" data-per="${per || ''}" data-max="${max}"><button class="knop licht klein" style="width:auto" onclick="this.previousElementSibling.value='${max}'">alles</button></div>`; }).join('')}` : ''}
-    ${!pal.length && !los.length ? '<p class="hint">Hier staat niets.</p>' : ''}
-    <div class="rij"><button class="knop licht" onclick="vpNieuw()">◀ Terug</button><button class="knop" id="vpVerder">Verder ▶</button></div></div>`;
+  if (!VP.keuze || VP.keuze.van !== van) VP.keuze = {van, pal: new Set(), los: {}, open: new Set(), aantal: {}};
+  const K = VP.keuze, m = $('#modal'), pal = kcPallets().filter(x => x.cel === van), groepen = kcPalletGroepen(pal);
+  const los = (S.partijen || []).map(y => { let x = null; try { x = kcLos(y.id, van); } catch {} return {y, x}; }).filter(o => o.x && o.x.planten > .5);
+  const rasVan = pid => kcRasVan(pid), perRas = new Map(), bij = (r, t, o) => { const g = perRas.get(r) || {pal: [], los: []}; g[t].push(o); perRas.set(r, g); };
+  groepen.forEach(g => bij(rasVan(g.regels[0]?.partij_id), 'pal', g)); los.forEach(o => bij(rasVan(o.y.id), 'los', o));
+  const rassen = [...perRas.keys()].sort((a, b) => a.localeCompare(b, 'nl'));
+  if (rassen.length === 1) K.open.add(rassen[0]);
+  const gk = g => g.l.map(p => p.nr).join('|');   // de kaart (zelfde partij en zelfde aantal kistjes)
+  const palKaart = g => { const pl = g.l[0].regels.reduce((a, r) => a + (+r.per > 0 ? r.kistjes * r.per : 0), 0), gekozen = g.l.filter(p => K.pal.has(String(p.nr))).length, na = +K.aantal[gk(g)] || 0, vrij = g.l.length - gekozen;
+    return `<div class="kcItem pallet vpKaart ${gekozen || na ? 'gekozen' : ''}" style="border-top-color:${kcPartijKleur(g.regels[0]?.partij_id)}"><div><b>🧱 ${g.naam}</b>
+      <div class="kcGroot">${g.l.length}<span>${g.l.length === 1 ? 'pallet' : 'pallets'} × ${getal(g.l[0].kistjes)} kistjes</span></div>
+      ${pl ? `<small class="kcPerPallet"><b>${getal(Math.round(pl))}</b> planten per pallet</small>` : ''}</div>
+      <div class="vpTeller"><span>Hoeveel pallets mee?</span><button type="button" class="vpMin" data-g="${esc(gk(g))}">−</button><b>${na}</b><button type="button" class="vpPlus" data-g="${esc(gk(g))}" data-max="${vrij}">+</button>${vrij > 1 ? `<button type="button" class="knop licht klein vpAlleN" style="width:auto" data-g="${esc(gk(g))}" data-max="${vrij}">alle ${vrij}</button>` : ''}</div>
+      <details class="vpPrecies" ${gekozen ? 'open' : ''}><summary>of kies precies welke pallets${gekozen ? ` (${gekozen})` : ''}</summary><div class="kcPalNrs" style="padding:6px 0 0">${g.l.map(p => `<button type="button" class="kcPalNr vpPalNr ${K.pal.has(String(p.nr)) ? 'aan' : ''}" data-nr="${esc(String(p.nr))}">${K.pal.has(String(p.nr)) ? '✔' : '🧱'} ${esc(p.nr)}</button>`).join('')}</div></details></div>`; };
+  const losKaart = ({y, x}) => { const per = x.eenheid && x.eenheid !== 'planten' ? +x.per_eenheid || 0 : 0, max = per ? Math.round(x.planten / per * 10) / 10 : Math.round(x.planten), w = K.los[y.id] || '';
+    return `<div class="kcItem vpKaart ${+w > 0 ? 'gekozen' : ''}" style="border-top-color:${kcPartijKleur(y.id)}"><div><b>${eenheidIcoon(x.eenheid)} ${esc(vpYnaam(y.id))}</b>${x.eenheid !== 'planten' && x.eenheden > .01 ? `<div class="kcGroot">${getal(Math.round(x.eenheden * 10) / 10)}<span>${esc(eenheidNaam(x.eenheid, x.eenheden))}</span></div>` : `<div class="kcGroot">${getal(Math.round(x.planten))}<span>planten</span></div>`}</div>
+      <div class="rij" style="gap:6px;margin:0;align-items:center"><input class="veld vpLos" style="flex:1;margin:0;font-size:18px" type="number" inputmode="decimal" min="0" max="${max}" placeholder="hoeveel" value="${esc(String(w))}" data-pid="${y.id}" data-eenheid="${esc(per ? x.eenheid : 'planten')}" data-per="${per || ''}" data-max="${max}"><button type="button" class="knop licht klein vpLosAlles" style="width:auto">alles</button></div></div>`; };
+  const telRas = r => { const g = perRas.get(r); return g.pal.reduce((a, gg) => a + gg.l.filter(p => K.pal.has(String(p.nr))).length + (+K.aantal[gk(gg)] || 0), 0) + g.los.filter(o => +K.los[o.y.id] > 0).length; };
+  m.innerHTML = `<div class="dialoog groot kcPop vpKies"><h3>🚚 Uit ${esc(van)} · 2. Wat en hoeveel?</h3>
+    <p class="hint" style="margin-top:0">Tik op een ras, en dan op de pallets die mee moeten (of vul bij los in hoeveel).</p>
+    ${rassen.length ? `<div class="kcRassen">${rassen.map(r => { const g = perRas.get(r), open = K.open.has(r), n = telRas(r), np = g.pal.reduce((a, gg) => a + gg.l.length, 0);
+      return `<button type="button" class="kcRasKop ${open ? 'open' : ''}" data-ras="${esc(r)}" style="--kc:${kcPartijKleur((g.pal[0]?.regels[0] || {}).partij_id || g.los[0]?.y.id)}"><span class="kcRasNaam">${esc(r)}</span><span class="kcRasTel">${np ? `<b>${np}</b> ${np === 1 ? 'pallet' : 'pallets'}` : ''}${np && g.los.length ? ' · ' : ''}${g.los.length ? g.los.length + ' los' : ''}${n ? ` · <b style="color:#2e7d32">✔ ${n} gekozen</b>` : ''}</span><span class="kcRasPijl">${open ? '▾' : '▸'}</span></button>
+        <div class="kcKaarten" ${open ? '' : 'hidden'}>${g.pal.map(palKaart).join('')}${g.los.map(losKaart).join('')}</div>`; }).join('')}</div>` : '<p class="hint">Hier staat niets.</p>'}
+    <div class="vpOnder"><span id="vpTel"></span><button class="knop licht" onclick="VP.keuze=null;vpNieuw()">◀ Terug</button><button class="knop" id="vpVerder">Verder ▶</button></div></div>`;
+  m.classList.add('open');
+  const tel = () => { const np = K.pal.size + Object.values(K.aantal).reduce((a, n) => a + (+n || 0), 0), nl = Object.values(K.los).filter(v => +v > 0).length; $('#vpTel').textContent = np || nl ? `✔ ${np ? np + (np === 1 ? ' pallet' : ' pallets') : ''}${np && nl ? ' + ' : ''}${nl ? nl + ' los' : ''} gekozen` : 'Nog niets gekozen'; };
+  tel();
+  m.querySelectorAll('.kcRasKop').forEach(b => b.onclick = () => { const r = b.dataset.ras; if (K.open.has(r)) K.open.delete(r); else K.open.add(r); vpKiesInhoud(van); });
+  m.querySelectorAll('.vpPalNr').forEach(b => b.onclick = () => { const nr = b.dataset.nr; if (K.pal.has(nr)) K.pal.delete(nr); else K.pal.add(nr); vpKiesInhoud(van); });
+  m.querySelectorAll('.vpPlus').forEach(b => b.onclick = () => { const k = b.dataset.g; K.aantal[k] = Math.min(+b.dataset.max, (+K.aantal[k] || 0) + 1); vpKiesInhoud(van); });
+  m.querySelectorAll('.vpMin').forEach(b => b.onclick = () => { const k = b.dataset.g; K.aantal[k] = Math.max(0, (+K.aantal[k] || 0) - 1); vpKiesInhoud(van); });
+  m.querySelectorAll('.vpAlleN').forEach(b => b.onclick = () => { const k = b.dataset.g; K.aantal[k] = +K.aantal[k] === +b.dataset.max ? 0 : +b.dataset.max; vpKiesInhoud(van); });
+  m.querySelectorAll('.vpLos').forEach(i => i.oninput = () => { K.los[i.dataset.pid] = i.value; i.closest('.vpKaart').classList.toggle('gekozen', +i.value > 0); tel(); });
+  m.querySelectorAll('.vpLosAlles').forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.value = i.dataset.max; i.oninput(); });
   $('#vpVerder').onclick = () => {
-    const regels = [...document.querySelectorAll('.vpPal:checked')].map(c => { const p = kcPallets().find(x => String(x.nr) === c.value), et = vpEtiket(c.value);
-      return {type: 'pallet', nr: c.value, info: p?.regels.map(q => `${getal(q.kistjes)}× ${vpYnaam(q.partij_id)}`).join(' + ') || '',
-        inhoud: (p?.regels || []).map(q => ({partij_id: q.partij_id, kistjes: q.kistjes, per: +q.per || +et?.data?.per_kist || null, sortering: et?.data?.sortering || ''}))}; });
-    for (const i of document.querySelectorAll('.vpLos')) { const n = leesGetal(i.value, 0); if (!(n > 0)) continue; if (n > +i.dataset.max + .001) { toast(`Meer dan er staat (${i.dataset.max})`, 1); i.focus(); return; }
+    const regels = [...K.pal].map(nr => { const p = kcPallets().find(x => String(x.nr) === nr), et = vpEtiket(nr);
+      return {type: 'pallet', nr, info: p?.regels.map(q => `${getal(q.kistjes)}× ${vpYnaam(q.partij_id)}`).join(' + ') || '',
+        inhoud: (p?.regels || []).map(q => ({partij_id: q.partij_id, kistjes: q.kistjes, per: +q.per || +et?.data?.per_kist || null, sortering: et?.data?.sortering || ''}))}; })
+      .sort((a, b) => String(a.nr).localeCompare(String(b.nr), 'nl', {numeric: true}));
+    // "x pallets van deze soort en batch": welke precies maakt niet uit (je scant ze bij het uitvoeren)
+    groepen.forEach(g => { const n = +K.aantal[gk(g)] || 0; if (!n) return; const et = vpEtiket(g.l[0].nr);
+      regels.push({type: 'pallets', aantal: n, sleutel: vpPalSleutel(g.l[0].regels), info: `${g.l[0].regels.map(q => `${getal(q.kistjes)}× ${vpYnaam(q.partij_id)}`).join(' + ')}`,
+        inhoud: g.l[0].regels.map(q => ({partij_id: q.partij_id, kistjes: q.kistjes, per: +q.per || +et?.data?.per_kist || null, sortering: et?.data?.sortering || ''}))}); });
+    for (const i of m.querySelectorAll('.vpLos')) { const n = leesGetal(i.value, 0); if (!(n > 0)) continue; if (n > +i.dataset.max + .001) { toast(`Meer dan er staat (${i.dataset.max})`, 1); i.focus(); return; }
       regels.push({type: 'los', partij_id: i.dataset.pid, eenheid: i.dataset.eenheid, aantal: n, per: +i.dataset.per || null}); }
-    if (!regels.length) { toast('Kies een pallet of vul een aantal in', 1); return; }
+    // los dat in een dichtgeklapt ras is ingevuld
+    for (const [pid, v] of Object.entries(K.los)) { const n = leesGetal(v, 0); if (n > 0 && !regels.some(r => r.type === 'los' && r.partij_id === pid)) { const o = los.find(q => q.y.id === pid); if (o) { const per = o.x.eenheid && o.x.eenheid !== 'planten' ? +o.x.per_eenheid || 0 : 0; regels.push({type: 'los', partij_id: pid, eenheid: per ? o.x.eenheid : 'planten', aantal: n, per: per || null}); } } }
+    if (!regels.length) { toast('Tik een pallet aan of vul bij los een aantal in', 1); return; }
     vpKiesNaar(van, regels);
   };
 }
@@ -18703,7 +18763,7 @@ async function vpOpslaan(van, naar) {
   const {data, error} = await sb.from('verplaatsingen').insert({van, naar, regels: c.regels, notitie: $('#vpNotitie')?.value.trim() || null, gemaakt_door: naamMe()}).select().single();
   VP.bezig = false;
   if (error) { toast(/does not exist|schema cache/i.test(error.message || '') ? 'Draai eerst verplaatsingen.sql in Supabase' : foutTekst(error), 1); return; }
-  S.verplaatsingen = [data, ...(S.verplaatsingen || []).filter(v => v.id !== data.id)]; VP.concept = null;
+  S.verplaatsingen = [data, ...(S.verplaatsingen || []).filter(v => v.id !== data.id)]; VP.concept = null; VP.keuze = null;
   $('#modal').classList.remove('open'); toast(`🚚 Opdracht ${vpCode(data)} gemaakt`); render(true);
   vpBon(data.id);
 }
@@ -18717,6 +18777,8 @@ function vpBonRegels(v) {   // per partij + sortering: stuks, fusteenheden (kist
     if (r.type === 'pallet') { const inh = r.inhoud?.length ? r.inhoud : (kcPallets().find(p => String(p.nr) === String(r.nr))?.regels || []).map(q => ({partij_id: q.partij_id, kistjes: q.kistjes, per: q.per, sortering: vpEtiket(r.nr)?.data?.sortering || ''}));
       const tot = inh.reduce((a, q) => a + n0(q.kistjes), 0) || 1;
       inh.forEach(q => voeg(q.partij_id, q.sortering, n0(q.kistjes), +q.per || null, n0(q.kistjes) / tot, tot, n0(q.kistjes) * (+q.per || 0))); }
+    else if (r.type === 'pallets') { const inh = r.inhoud || [], tot = inh.reduce((a, q) => a + n0(q.kistjes), 0) || 1;
+      inh.forEach(q => voeg(q.partij_id, q.sortering, n0(q.kistjes) * r.aantal, +q.per || null, n0(q.kistjes) / tot * r.aantal, tot, n0(q.kistjes) * r.aantal * (+q.per || 0))); }
     else { const fe = r.eenheid && r.eenheid !== 'planten' ? n0(r.aantal) : 0; voeg(r.partij_id, '', fe, r.per || null, 0, null, fe ? fe * (+r.per || 0) : n0(r.aantal)); }
   });
   return [...per.values()];
@@ -18748,7 +18810,7 @@ function vpBon(id) {
     <table><tr><th>mag.</th><th>artikelcode</th><th>artikelomschrijving</th><th>batch&shy;nummer</th><th class="r">stuks</th><th class="r">aantal<br>FE</th><th class="r">pl. per<br>FE</th><th class="r">aantal<br>FD</th><th class="r">FE per<br>FD</th><th class="r">FD<br>afger.</th><th>✓</th></tr>
       ${rg.map(o => regel(o, -1, mu).replace('<tr>', '<tr class="uit">')).join('')}<tr class="tus"><td colspan="11"></td></tr>
       ${rg.map(o => regel(o, 1, mo).replace('<tr>', '<tr class="in">')).join('')}</table>
-    ${(v.regels || []).some(r => r.type === 'pallet') ? `<p class="noot"><b>Pallets:</b> ${(v.regels || []).filter(r => r.type === 'pallet').map(r => esc(r.nr)).join(', ')}</p>` : ''}
+    ${(v.regels || []).some(r => r.type === 'pallet' || r.type === 'pallets') ? `<p class="noot"><b>Pallets:</b> ${[...(v.regels || []).filter(r => r.type === 'pallet').map(r => 'nr. ' + esc(r.nr)), ...(v.regels || []).filter(r => r.type === 'pallets').map(r => `${r.aantal}× ${esc(r.info)} (vrij te kiezen, scan ze)`)].join(' · ')}</p>` : ''}
     <div class="tot"><span>Aantal uitgiftemag.</span><span class="r">${g(-stuks)}</span><span></span><span>Aantal stuks:</span><span class="r">${g(stuks)}</span>
       <span>Aantal ontvangstmag.</span><span class="r">${g(stuks)}</span><span></span><span>Aantal fusteenheden:</span><span class="r">${g(fe, 1)}</span>
       <span></span><span></span><span></span><span>Aantal fustdragers:</span><span class="r">${g(fd, 1)} &nbsp; afgerond: ${g(Math.round(fd))}</span></div>
@@ -18767,11 +18829,12 @@ async function vpOpen(nr) {
   m.innerHTML = `<div class="dialoog groot vpOpdracht"><h3>🚚 Opdracht ${vpCode(v)}${klaar ? ` <span class="badge">${v.status === 'klaar' ? '✅ klaar' : '✕ geannuleerd'}</span>` : ''}</h3>
     <div class="vpRoute"><span>${esc(v.van || '?')}</span><b>→</b><span>${esc(v.naar)}</span></div>
     ${v.notitie ? `<p class="hint">📝 ${esc(v.notitie)}</p>` : ''}
-    ${(v.regels || []).map((r, i) => `<label class="vinkje vpTaak"><input type="checkbox" class="vpGedaan" data-i="${i}" ${klaar ? 'checked disabled' : ''}> <span>${vpRegelTekst(r)}</span></label>`).join('')}
+    ${!klaar && (v.regels || []).some(r => r.type === 'pallet' || r.type === 'pallets') ? '<p class="vpScanTip">📷 Scan de pallets die je meeneemt: ze worden vanzelf afgevinkt.</p>' : ''}
+    ${(v.regels || []).map((r, i) => `<label class="vinkje vpTaak" data-i="${i}" ${r.type === 'pallet' ? `data-pal="${esc(String(r.nr))}"` : ''}><input type="checkbox" class="vpGedaan" data-i="${i}" ${klaar ? 'checked disabled' : ''}> <span>${vpRegelTekst(r)}${r.type === 'pallets' ? `<small class="vpScans" style="display:block;color:#2e7d32">${klaar && r.gedaan ? 'pallets ' + r.gedaan.join(', ') : '0 van ' + r.aantal + ' gescand'}</small>` : ''}</span></label>`).join('')}
     ${klaar ? `<p class="hint">${v.status === 'klaar' ? `Voltooid ${datumKort(v.voltooid_op)} door ${esc(v.voltooid_door || '?')}` : ''}</p>` : `<p class="hint">Vink af wat je verplaatst hebt. Wat niet is afgevinkt, blijft staan waar het stond.</p>`}
     <div class="rij" style="flex-wrap:wrap">${!klaar && beh ? '<button class="knop" id="vpKlaar" style="min-height:60px;font-size:19px">✅ Voltooien</button>' : ''}<button class="knop licht" onclick="vpBon('${v.id}')">🖨️ Bon</button>
       ${!klaar && beh ? '<button class="knop licht" id="vpWeg">✕ Annuleren</button>' : ''}<button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button></div></div>`;
-  m.classList.add('open');
+  m.classList.add('open'); VP.actief = klaar ? null : v.nr; VP.scans = {};
   if ($('#vpKlaar')) $('#vpKlaar').onclick = () => vpVoltooien(v, [...document.querySelectorAll('.vpGedaan:checked')].map(c => +c.dataset.i));
   if ($('#vpWeg')) $('#vpWeg').onclick = async () => { if (!await bevestig(`${vpCode(v)} annuleren?`, 'Er wordt niets verplaatst.')) return;
     const {error} = await sb.from('verplaatsingen').update({status: 'geannuleerd'}).eq('id', v.id); if (error) { toast(foutTekst(error), 1); return; } v.status = 'geannuleerd'; $('#modal').classList.remove('open'); render(true); };
@@ -18782,7 +18845,12 @@ async function vpVoltooien(v, gedaan) {
   const regels = gedaan.map(i => v.regels[i]), fouten = [];
   try {
     // pallets: zoals scannen in een koelcel (ook de boxen erop gaan mee)
-    const pal = regels.filter(r => r.type === 'pallet').map(r => 'P' + r.nr);
+    const pal = regels.filter(r => r.type === 'pallet').map(r => 'P' + r.nr), gebruikt = new Set(regels.filter(r => r.type === 'pallet').map(r => String(r.nr)));
+    gedaan.forEach(i => { const r = v.regels[i]; if (r.type !== 'pallets') return;
+      const nrs = [...(VP.scans?.[i] || [])]; nrs.forEach(n => gebruikt.add(n));
+      kcPallets().filter(p => (p.cel || '—') === (v.van || '—') && vpPalSleutel(p.regels) === r.sleutel && !gebruikt.has(String(p.nr))).forEach(p => { if (nrs.length < r.aantal) { nrs.push(String(p.nr)); gebruikt.add(String(p.nr)); } });
+      if (nrs.length < r.aantal) fouten.push(`maar ${nrs.length} van ${r.aantal} pallets ${r.info} gevonden`);
+      r.gedaan = nrs; nrs.forEach(n => pal.push('P' + n)); });
     if (pal.length) { const {data, error} = await sb.rpc('scan_boek', {p_actie: 'koelcel', p_codes: pal, p_doel: v.naar});
       if (error) fouten.push(foutTekst(error)); else (data || []).filter(r => !r.ok).forEach(r => fouten.push(r.melding)); }
     // los: van de ene plek af, op de andere erbij
@@ -18792,7 +18860,7 @@ async function vpVoltooien(v, gedaan) {
       rijen.push({...b, aantal: -r.aantal, koelcel: v.van === '—' ? null : v.van}, {...b, aantal: r.aantal, koelcel: v.naar}); });
     if (rijen.length) { const {data, error} = await sb.from('partij_mutaties').insert(rijen).select(); if (error) fouten.push(foutTekst(error)); else S.partij_mutaties = [...(S.partij_mutaties || []), ...(data || [])]; }
     if (fouten.length && fouten.length >= regels.length) { toast('⚠️ Niet gelukt: ' + fouten[0], 1); return; }
-    const {error} = await sb.from('verplaatsingen').update({status: 'klaar', voltooid_door: naamMe(), voltooid_op: new Date().toISOString(),
+    const {error} = await sb.from('verplaatsingen').update({status: 'klaar', voltooid_door: naamMe(), voltooid_op: new Date().toISOString(), regels: v.regels,
       notitie: [v.notitie, gedaan.length < v.regels.length ? `${v.regels.length - gedaan.length} regel(s) niet afgevinkt` : '', fouten.length ? '⚠️ ' + fouten.join('; ') : ''].filter(Boolean).join(' · ') || null}).eq('id', v.id);
     if (error) { toast(foutTekst(error), 1); return; }
     Object.assign(v, {status: 'klaar', voltooid_door: naamMe(), voltooid_op: new Date().toISOString()});
@@ -19278,6 +19346,7 @@ async function hfKistInslaan(cel) {
 async function hfScan(raw, cam) {
   const s = String(raw || '').trim(); if (!s) return;
   { const vn = vpCodeUit(s); if (vn) { if (s === HF.laatst && Date.now() - HF.laatstT < 2500) return; HF.laatst = s; HF.laatstT = Date.now(); vpOpen(vn); return; } }
+  if (vpPalletScan(s)) return;
   { const lj = lijnCodeUit(s); if (lj) { if (s === HF.laatst && Date.now() - HF.laatstT < 1500) return; HF.laatst = s; HF.laatstT = Date.now(); await lijnCodeGescand(lj); return; } }
   if (lijnScanWil()) { if (s === LS.laatst && Date.now() - LS.t < 2000) return; LS.laatst = s; LS.t = Date.now(); await lijnScan(s); return; }
   const isKist = /^K\d/i.test(s);
@@ -20294,6 +20363,7 @@ document.addEventListener('keydown', e => {
 function handscan(raw) {
   try {
     { const vn = vpCodeUit(raw); if (vn) { try { navigator.vibrate?.(60); } catch {} vpOpen(vn); return; } }
+    if (vpPalletScan(raw)) return;
     { const lj = lijnCodeUit(raw); if (lj) { lijnCodeGescand(lj); return; } }
     if (lijnScanWil()) { hfScan(raw); return; }
     if (kiepScanActief()) { try { navigator.vibrate?.(60); } catch {} hfScan(raw); return; }
