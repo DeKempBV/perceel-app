@@ -5726,7 +5726,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v360';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v363';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11477,7 +11477,7 @@ function kiepLijnStandHtml(lijn) {
 const NACHT = '🌙';
 const volgendeWerkdag = d => { const x = new Date(d + 'T12:00'); do x.setDate(x.getDate() + 1); while (x.getDay() === 0); return dKey(x); };   // zondag overslaan
 function kiepNachtTekst(lijn) {
-  const l = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && String(i.opmerking || '').startsWith(NACHT) && String(i.opmerking).includes('lijn ' + lijnKort(lijn)) && (i.datum === vandaag() || i.datum > vandaag()) );
+  const l = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && String(i.opmerking || '').startsWith(NACHT) && (i.lijn === lijn || String(i.opmerking).includes('lijn ' + lijnKort(lijn))) && (i.datum === vandaag() || i.datum > vandaag()) );
   if (!l.length) return '';
   return `<div class="kiepUitleg" style="color:#b3e5fc">${l.map(i => { const x = (S.partijen || []).find(y => y.id === i.partij_id);
     return n0(i.bakken) > 0 ? `${NACHT} ${fmt(i.bakken, 2)} ${n0(i.bakken) === 1 ? 'bak' : 'bakken'} ${esc(x ? partijKort(x) : '')} lagen er nog: die tellen ${i.datum === vandaag() ? 'vandaag' : 'op ' + datumKort(i.datum + 'T12:00')}` : `${NACHT} ${fmt(-n0(i.bakken), 2)} ${esc(x ? partijKort(x) : '')} blijft liggen tot ${datumKort(volgendeWerkdag(i.datum) + 'T12:00')}`; }).join('<br>')}</div>`;
@@ -11495,12 +11495,11 @@ async function kiepNachtLiggen(lijn = kiepLijnNu()) {
   if (!(b > 0)) { toast('Vul in hoeveel bakken er blijven liggen', 1); return; }
   if (b > vandaagGekiept + .001) { toast(`Vandaag zijn er maar ${fmt(vandaagGekiept, 2)} bakken van deze partij gekiept`, 1); return; }
   if (naar <= dag) { toast('Kies een dag na vandaag', 1); return; }
-  const l = lijnKort(lijn), basis = {soort: 'kiepen', partij_id: st.partij_id, bron: 'kiep', door: naamMe()};
-  const {data, error} = await sb.from('res_invoer').insert([
-    {...basis, datum: dag, bakken: -b, opmerking: `${NACHT} bleef liggen op lijn ${l} → ${naar}`},
-    {...basis, datum: naar, bakken: b, opmerking: `${NACHT} van ${dag}, lag 's nachts op lijn ${l}`}]).select();
-  if (error) { toast(foutTekst(error).replace(/^RES:\s*/, ''), 1); return; }
-  S.res_invoer = [...(S.res_invoer || []), ...(data || [])];
+  const l = lijnKort(lijn);
+  const {data: r, error} = await sb.rpc('kiep_nacht', {p_partij: st.partij_id, p_bakken: b, p_naar: naar, p_lijn: lijn});
+  if (error) { toast(/kiep_nacht|schema cache|function/i.test(error.message || '') ? 'Draai eerst kiep-nacht.sql in Supabase' : foutTekst(error).replace(/^RES:\s*/, ''), 1); return; }
+  const {data} = await sb.from('res_invoer').select('*').in('id', r?.ids || []);
+  S.res_invoer = [...(S.res_invoer || []).filter(i => !(data || []).some(d => d.id === i.id)), ...(data || [])];
   toast(`${NACHT} ${fmt(b, 2)} ${b === 1 ? 'bak' : 'bakken'} ${x ? partijKort(x) : ''} tellen voor ${datumKort(naar + 'T12:00')}`); kiepVerversen();
 }
 /* ---------- wat ligt er op de lijn (tabel sorteerlijn_stand) ---------- */
@@ -11526,7 +11525,12 @@ function kiepPidsVanCodes(codes) {
   return [...set];
 }
 // kiep je een andere soort dan er op de lijn ligt? dan eerst vragen of de lijn leeg is
+// de vraag "is de lijn leeg?" moet boven de kiep-pop-up (hoeveel kiep je) komen, niet eronder
 async function kiepLijnCheck(pids) {
+  const m = $('#modal'); m.style.zIndex = '6500';
+  try { return await kiepLijnCheckNu(pids); } finally { m.style.zIndex = ''; }
+}
+async function kiepLijnCheckNu(pids) {
   const lijn = kiepLijnNu(); pids = (pids || []).filter(Boolean);
   if (!lijn || !pids.length) return true;
   await Promise.race([lijnStandLaden(true), new Promise(r => setTimeout(r, 2500))]);
@@ -11571,7 +11575,9 @@ const ssorKleuren = () => { let k = null; try { k = JSON.parse(S.inst?.ssor_kleu
   const volg = Object.keys(SSOR_KLEUR_STD); return Object.entries(k).sort((a, b) => (volg.indexOf(a[0]) + 1 || 99) - (volg.indexOf(b[0]) + 1 || 99)); };
 const ssorKleurNaam = code => (ssorKleuren().find(([, c]) => +c === +code) || ['Kleur ' + code])[0];
 const ssorKoppeling = () => { try { return JSON.parse(S.inst?.ssor_lijn_koppeling || '{}') || {}; } catch { return {}; } };
-const magLijnenSsor = () => !archief && (isKiep() || isKoelcelPlek?.() || recht('lijnen_instellen') || recht('voorraad_beheren') || isBeheerder());
+// ⏸ lijnen tijdelijk NIET aan SSOR koppelen (test 12 december: eerst alleen kiepen en lijnen in de app). Weer aan: true
+const LIJN_SSOR = false;
+const magLijnenSsor = () => LIJN_SSOR && !archief && (isKiep() || isKoelcelPlek?.() || recht('lijnen_instellen') || recht('voorraad_beheren') || isBeheerder());
 // de SSOR-lijn bij een app-lijn: eerst de vaste koppeling, anders alleen bij precies dezelfde naam
 const ssorLijnVan = appLijn => { const k = ssorKoppeling()[appLijn]; if (k) return k; const l = (S.ssorL?.lijnen || []).find(x => x.naam === appLijn); return l ? l.naam : ''; };
 async function ssorLijnenLaden(forceer) {
@@ -11656,7 +11662,7 @@ async function lijnPartijUitCode(raw) {
   if (e.soort === 'pallet') { const b = (S.etiketten || []).find(x => x.op_pallet === e.code && x.partij_id); return b?.partij_id || null; }
   return null;
 }
-const lijnScanWil = () => !!$('#lpPop') || ((!!$('#kiepScherm') || tab === 'reskiep') && kiepTab === 'lijnen');
+const lijnScanWil = () => LIJN_SSOR && (!!$('#lpPop') || ((!!$('#kiepScherm') || tab === 'reskiep') && kiepTab === 'lijnen'));
 async function lijnScan(raw) {
   const pid = await lijnPartijUitCode(raw);
   if (!pid) { toast(`${String(raw).trim()}: geen partij gevonden`, 1); try { navigator.vibrate?.([90, 60, 90]); } catch {} return; }
@@ -19526,7 +19532,7 @@ const lijnCodeUit = t => { const m = String(t || '').trim().match(/^LIJN:(.+)$/i
 // lijn gescand: op het tabblad Lijnen (of met de lijn-pop-up open) = die lijn openen (met de gescande box); anders = op deze lijn kiepen
 async function lijnCodeGescand(n) {
   try { navigator.vibrate?.(60); } catch {}
-  if ($('#lpPop') || lijnScanWil()) { $('#lpPop')?.remove(); await lijnPopOpen(n, LS.pid || undefined); return; }
+  if (LIJN_SSOR && ($('#lpPop') || lijnScanWil())) { $('#lpPop')?.remove(); await lijnPopOpen(n, LS.pid || undefined); return; }
   if (kiepLijnNu() === n) { toast(`🏭 Je kiept al op ${lijnKort(n)}`); return; }
   await kiepZetLijn(n);
 }
