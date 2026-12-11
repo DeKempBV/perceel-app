@@ -1293,6 +1293,7 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .kpRij{font-size:14px;color:#ffd54f;font-weight:700;min-height:0}.kpRij:empty{display:none}
 .kcFilter{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;position:sticky;top:-24px;background:#fff;padding:6px 0;z-index:2}.kcFilter button{border:1px solid #cfdccf;background:#f3f7f1;border-radius:20px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}.kcFilter button.aan{background:#2e7d32;color:#fff;border-color:#2e7d32}.kcFilter small{opacity:.75;margin-left:2px}
 .kcSoort h4{margin:12px 0 4px;font-size:17px}.kcSoort h4 small{background:#eceff1;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:4px}
+.kpPlekken{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kpPlek{border:0;border-radius:10px;background:#24452e;color:#fff;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer;text-align:left}.kpPlek:disabled{opacity:.6;cursor:default}.kpPlek small{opacity:.8}.kiepPlanRij.klik{cursor:pointer}
 .kcGroep{margin:0}.kcGroep>summary{list-style:none;cursor:pointer}.kcGroep>summary::-webkit-details-marker{display:none}.kcGroep[open]>summary{background:#eef6ef}.kcGroep>.kcItem{margin-left:14px}
 #kiepPop .hfWissel{display:block;margin:14px auto 0;border:0;background:none;color:#1565c0;font:600 15px/1.2 system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 #kiepPop .hfKeuze{display:flex;flex-direction:column;gap:6px;margin-top:12px}#kiepPop .hfKeuze button{border:2px solid #d5ded8;background:#fff;border-radius:12px;padding:10px;font:15px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}#kiepPop .hfKeuze button.aan{border-color:#2e7d32;background:#e8f5e9}#kiepPop .hfKeuze small{display:block;color:#5d6b62}
@@ -5687,7 +5688,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v318';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v320';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -19232,23 +19233,13 @@ async function kpForm(id) {
   const ps = (S.partijen || []).filter(y => waar.has(y.id)).sort((a, c) => waar.get(a.id) - waar.get(c.id) || (partijRas(a) || '').localeCompare(partijRas(c) || '', 'nl') || String(a.batch || '').localeCompare(String(c.batch || ''), 'nl', {numeric: true}));
   const cellen = [...new Set([...kcLijst().map(c => c.naam), ...voorraadRegels().map(o => o.cel).filter(Boolean)])];
   const wBelofte = formulier(id ? '✏️ Kiepplanning' : '＋ Partij inplannen om te kiepen', [
-    {k: 'partij_id', label: 'Partij', type: 'select', waarde: k.partij_id || '', opties: [['', ps.length ? '– kies (❄️ koelcel · 🚜 van het veld · 🌱 staat nog op het veld) –' : '– niets te kiepen –'], ...ps.map(y => [y.id, `${WAAR_IC[waar.get(y.id)]} ${partijRas(y) || '?'} · ${y.batch || y.nak || ''}${y.klasse ? ' ' + y.klasse : ''}${voorraadRegels().filter(o => o.pid === y.id).map(o => ' · ' + o.cel + ': ' + getal(o.n) + ' ' + eenheidNaam(o.eenheid, o.n)).join('')}`])]},
+    {k: 'partij_id', label: 'Partij', type: 'select', waarde: k.partij_id || '', opties: [['', ps.length ? '– kies (❄️ koelcel · 🚜 van het veld · 🌱 staat nog op het veld) –' : '– niets te kiepen –'], ...ps.map(y => [y.id, `${WAAR_IC[waar.get(y.id)]} ${partijRas(y) || '?'} · ${y.batch || y.nak || ''}${y.klasse ? ' ' + y.klasse : ''}${kpPlekken(y.id).map(o => ' · ' + (o.waarde ? o.waarde + ': ' + getal(o.n) + ' ' + (o.n === 1 ? 'kist' : 'kisten') : 'veld: ' + getal(o.n) + ' ' + (o.n === 1 ? 'bak' : 'bakken'))).join('')}`])]},   // alleen kuubskisten (per plek opgeteld) en bakken van het veld; kistjes zijn al gesorteerd
     {k: 'aantal', label: 'Hoeveel bakken / kisten (mag leeg)', type: 'number', waarde: k.aantal ?? ''},
-    {k: 'koelcel', label: 'Waar staan ze?', type: 'select', waarde: k.koelcel || '', opties: [['', '🚜 Van het veld (wagens)'], ...cellen.map(c => [c, '❄️ ' + c])]},
     {k: 'datum', label: 'Dag', type: 'date', waarde: k.datum},
     {k: 'notitie', label: 'Opmerking', waarde: k.notitie || '', placeholder: 'bijv. eerst deze, sortering A+'}], id ? 'Opslaan' : 'Inplannen');
-  // partij gekozen: "Waar staan ze?" vanzelf invullen met de plek van de oudste kisten (die plekken bovenaan)
-  setTimeout(() => {
-    const ps = $('#modal [data-k="partij_id"]'), ks = $('#modal [data-k="koelcel"]'); if (!ps || !ks) return;
-    const vul = (kies) => { const l = ps.value ? kpPlekken(ps.value) : [], bij = new Set(l.map(o => o.waarde)), oud = ks.value;
-      ks.innerHTML = [...l.map(o => `<option value="${esc(o.waarde)}">${esc(o.label)}</option>`), ...(bij.has('') ? [] : [`<option value="">🚜 Van het veld (wagens)</option>`]),
-        ...cellen.filter(c => !bij.has(c)).map(c => `<option value="${esc(c)}">❄️ ${esc(c)}</option>`)].join('');
-      ks.value = kies && l.length ? l[0].waarde : oud; if (ks.value !== (kies && l.length ? l[0].waarde : oud)) ks.value = l[0]?.waarde ?? ''; };
-    vul(!id); ps.addEventListener('change', () => vul(true));
-  }, 0);
   const w = await wBelofte;
   if (!w) return; if (!w.partij_id) { toast('Kies een partij', 1); return; }
-  const rij = {partij_id: w.partij_id, aantal: w.aantal === '' ? null : leesGetal(w.aantal, null), koelcel: w.koelcel || null, datum: w.datum || vandaag(), notitie: (w.notitie || '').trim() || null};
+  const rij = {partij_id: w.partij_id, aantal: w.aantal === '' ? null : leesGetal(w.aantal, null), koelcel: null, datum: w.datum || vandaag(), notitie: (w.notitie || '').trim() || null};   // koelcel leeg: waar ze staan ziet de heftruck vanzelf onder Gepland
   if (!id) Object.assign(rij, {volgorde: Math.max(0, ...kpLijst(rij.datum).map(x => x.volgorde)) + 1, door: naamMe()});
   const res = id ? await sb.from('kiep_planning').update(rij).eq('id', id).select().single() : await sb.from('kiep_planning').insert(rij).select().single();
   if (res.error) { toast(/kiep_planning/.test(res.error.message || '') ? 'Draai eerst orders-kiepplanning.sql in Supabase' : foutTekst(res.error), 1); return; }
@@ -19280,11 +19271,17 @@ function kiepZetTab(t) {
 }
 function kiepPlanHtml(groot) {
   const d = vandaag(), l = kpLijst(d); if (!l.length) return groot ? '<p class="kiepUitleg">Er is voor vandaag niets ingepland.</p>' : '';
+  const kc = kiepKcLijst(), ow = new Map((() => { try { return kcOnderweg().map(o => [o.pid, o.nog]); } catch { return []; } })());
   return `<div class="kiepPlan ${groot ? 'groot' : ''}">${groot ? '' : '<div class="kiepKop2" style="margin-top:4px">📋 Vandaag kiepen</div>'}${l.map((k, i) => { const y = (S.partijen || []).find(p => p.id === k.partij_id) || {}, g = kpGekiept(k.partij_id, d), af = k.aantal && g >= +k.aantal;
-    const kan = k.koelcel && kiepKcLijst().some(o => o.pid === k.partij_id && o.cel === k.koelcel), veld = !k.koelcel && kiepLijst().some(z => z.x.id === k.partij_id);
-    return `<button class="kiepPlanRij ${af ? 'af' : ''}" ${kan ? `onclick='kiepKcOpen(${JSON.stringify(k.partij_id)},${esc(JSON.stringify(k.koelcel))})'` : veld ? `onclick="kiepTik('${k.partij_id}')"` : 'disabled'}><span class="nr">${af ? '✅' : i + 1}</span>
-      <span class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b><small>${k.koelcel ? '❄️ ' + esc(k.koelcel) : '🚜 van het veld'}${k.notitie ? ' · ' + esc(k.notitie) : ''}</small></span>
-      <span class="n"><b>${getal(g)}${k.aantal ? ' / ' + getal(+k.aantal) : ''}</b>gekiept</span></button>`; }).join('')}</div>`;
+    // waar staan ze: elke koelcel (ook laden & lossen of buiten) en van het veld, de oudste eerst
+    const plekken = kpPlekken(k.partij_id).map(o => { const cel = o.waarde, w = ow.get(k.partij_id) || 0;
+      if (cel) { const kan = kc.some(z => z.pid === k.partij_id && z.cel === cel); return {klik: kan ? `kiepKcOpen(${esc(JSON.stringify(k.partij_id))},${esc(JSON.stringify(cel))})` : '', tekst: `${kcIcoon(kcPlek(cel))} ${esc(cel)} · <b>${getal(o.n)}</b>${o.sinds ? ` <small>sinds ${datumKort(o.sinds + 'T12:00')}</small>` : ''}`}; }
+      return {klik: `kiepTik('${k.partij_id}')`, tekst: `🚜 veld · <b>${getal(o.n)}</b>${w ? ` <small>(🚛 ${getal(w)} onderweg)</small>` : ''}`}; });
+    const een = plekken.length === 1 && plekken[0].klik;
+    return `<div class="kiepPlanRij ${af ? 'af' : ''} ${een ? 'klik' : ''}" ${een ? `onclick="${plekken[0].klik}"` : ''}><span class="nr">${af ? '✅' : i + 1}</span>
+      <span class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b>${k.notitie ? `<small>${esc(k.notitie)}</small>` : ''}
+        <span class="kpPlekken">${plekken.map(p => een ? `<span class="kpPlek">${p.tekst}</span>` : `<button class="kpPlek" ${p.klik ? `onclick="event.stopPropagation();${p.klik}"` : 'disabled'}>${p.tekst}</button>`).join('') || '<small>Staat nergens meer (alles gekiept?)</small>'}</span></span>
+      <span class="n"><b>${getal(g)}${k.aantal ? ' / ' + getal(+k.aantal) : ''}</b>gekiept</span></div>`; }).join('')}</div>`;
 }
 /* =====================================================================================
    TAAL – Nederlands, Pools, Roemeens. Elk apparaat onthoudt zijn eigen taal (knopje bovenin).
