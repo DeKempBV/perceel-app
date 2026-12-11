@@ -5684,7 +5684,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v312';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v313';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7720,6 +7720,9 @@ function animPunten(t) {
   const nu = Date.now(), spoor = kastjeActief(t) && Array.isArray(t.kastje_spoor) ? t.kastje_spoor : null;
   const srv = t.bijgewerkt ? new Date(t.bijgewerkt).getTime() : nu, los = t.lat != null ? [[srv, +t.lat, +t.lng, t.richting == null ? null : +t.richting]] : [];
   let ruw = spoor?.length ? spoor.map(x => [+x[4], +x[0], +x[1], x[2] == null ? null : +x[2]]).filter(x => isFinite(x[1]) && isFinite(x[2])) : los;
+  // het spoor hoort bij de laatste plek van de trekker te eindigen. Ligt het eind ver van die plek (oud of blijven hangen spoor),
+  // dan het spoor niet gebruiken: anders springt de trekker steeds terug naar die oude plek
+  if (spoor?.length && los.length && ruw.length) { const e = ruw[ruw.length - 1]; if (hefMeters([e[2], e[1]], [los[0][2], los[0][1]]) > 40) ruw = los; }
   // tijden van het kastje onbruikbaar: dan gewoon de laatste plek van de trekker
   if (ruw.some(x => !isFinite(x[0]))) ruw = los;
   // klok van het kastje loopt (na een herstart) voor of achter op de server: de punten verschuiven naar servertijd
