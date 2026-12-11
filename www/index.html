@@ -5756,7 +5756,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v373';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v375';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -10550,6 +10550,8 @@ function rrType(x) {
   if (/frigo|\bfr\b/i.test(d)) return 'Frigo';
   const t = (x.doel || partijTeelt(x) || '').trim(); return t ? t[0].toUpperCase() + t.slice(1) : 'Overig';
 }
+// perceel van een partij: gekoppeld perceel, anders via de sporen op de kaart, anders de naam uit het teeltbestand
+const rrPerceel = x => { try { return partijPerceelNaam(x) || perceel(partijPerceelUitSporen(x))?.naam || x.perceel_tekst || x.perceel_naam || ''; } catch { return x.perceel_tekst || ''; } };
 const rrRas = x => `${partijRas(x) || soort(x.soort_id)?.naam || '?'}${x.bio ? ' - BIO' : ''}`;
 // per partij: alles wat het overzicht nodig heeft
 function rrPartij(x) {
@@ -10606,13 +10608,19 @@ function htmlResRas() {
     const T = sum(data), metHa = T.ha > 0;
     const mCel = t => `<td>${fmt(t.totM)}</td><td>${fmt(t.gerM)}</td><td>${t.totM ? pct(t.gerM / t.totM) : ''}</td>`;
     // per partij (zoals "Totaal tijdens sorteren"): perceel, NAK, meters, gerooid, bakken, gesorteerd, planten per meter
-    const partijTabel = l => `<div class="rrScroll"><table class="rrTab"><thead><tr><th>Perceel</th><th>NAK / batch</th><th>Meters</th><th>Gerooid m</th><th>% gerooid</th><th>Bakken ger.</th><th>Bakken gek.</th><th>Gesorteerd</th><th>Pl./m</th><th>Pl./bak</th><th>Resultaat</th></tr></thead><tbody>
-      ${l.map(d => `<tr><td>${esc(perceel(d.x.perceel_id)?.naam || '–')}</td><td>${esc(d.x.nak || d.x.batch || '')}</td><td>${fmt(d.c.totM)}</td><td>${fmt(d.c.gerM)}</td><td>${d.c.totM ? pct(d.c.gerM / d.c.totM) : ''}</td><td>${fmt(d.c.gerB, 1)}</td><td>${fmt(d.c.kiepB, 1)}</td><td>${fmt(d.c.gesorteerd)}</td><td>${d.c.plm ? fmt(d.c.plm, 1) : ''}</td><td>${d.c.plPerBak ? fmt(d.c.plPerBak) : ''}</td><td>${fmt(d.res)}</td></tr>`).join('')}</tbody></table></div>`;
+    // gesorteerd per batch (rijen) en per sortering (kolommen)
+    const sortBatchTabel = l => { const sorts = rrSorteer([...new Set(l.flatMap(d => Object.keys(d.per)))]); if (!sorts.length) return '<p class="hint">Nog niets gesorteerd.</p>';
+      const kol = k => l.reduce((a, d) => a + n0(d.per[k]?.g), 0);
+      return `<div class="rrScroll"><table class="rrTab"><thead><tr><th>Batch</th>${sorts.map(k => `<th>${esc(k)}</th>`).join('')}<th>Totaal</th></tr></thead><tbody>
+        ${l.map(d => `<tr><td><b>${esc(d.x.batch || d.x.nak || '')}</b></td>${sorts.map(k => `<td>${d.per[k]?.g ? fmt(d.per[k].g) : ''}</td>`).join('')}<td><b>${fmt(d.c.gesorteerd)}</b></td></tr>`).join('')}</tbody>
+        <tfoot><tr><td>Totaal</td>${sorts.map(k => `<td>${fmt(kol(k))}</td>`).join('')}<td>${fmt(l.reduce((a, d) => a + n0(d.c.gesorteerd), 0))}</td></tr></tfoot></table></div>`; };
+    const partijTabel = l => `<div class="rrScroll"><table class="rrTab"><thead><tr><th>Perceel</th><th>Batch</th><th>Meters</th><th>Gerooid m</th><th>% gerooid</th><th>Bakken ger.</th><th>Bakken gek.</th><th>Gesorteerd</th><th>Pl./m</th><th>Pl./bak</th><th>Resultaat</th></tr></thead><tbody>
+      ${l.map(d => `<tr><td>${esc(rrPerceel(d.x)) || '<small title="Deze partij staat niet op een perceel en niet op de sporen">niet gekoppeld</small>'}</td><td><b>${esc(d.x.batch || d.x.nak || '')}</b>${d.x.nak && d.x.batch && d.x.nak !== d.x.batch ? `<br><small>NAK ${esc(d.x.nak)}</small>` : ''}</td><td>${fmt(d.c.totM)}</td><td>${fmt(d.c.gerM)}</td><td>${d.c.totM ? pct(d.c.gerM / d.c.totM) : ''}</td><td>${fmt(d.c.gerB, 1)}</td><td>${fmt(d.c.kiepB, 1)}</td><td>${fmt(d.c.gesorteerd)}</td><td>${d.c.plm ? fmt(d.c.plm, 1) : ''}</td><td>${d.c.plPerBak ? fmt(d.c.plPerBak) : ''}</td><td>${fmt(d.res)}</td></tr>`).join('')}</tbody></table></div>`;
     const rij = r => { const t = sum(perRas.get(r)), open = RR.open.has(r);
       return `<tr class="rrKlik ${open ? 'open' : ''}" onclick='RR.open.has(${esc(JSON.stringify(r))})?RR.open.delete(${esc(JSON.stringify(r))}):RR.open.add(${esc(JSON.stringify(r))});render(true)'>
         <td><b>${open ? '▾' : '▸'} ${esc(r)}</b> <small>${perRas.get(r).length}</small></td>${metHa ? `<td>${fmt(t.ha, 2)}</td>` : ''}${mCel(t)}<td>${fmt(t.p)}</td><td>${fmt(t.g)}</td><td>${fmt(Math.max(0, t.v - t.g))}</td><td><b>${fmt(t.v)}</b></td>
         <td class="${t.v - t.p < 0 ? 'neg' : 'pos'}">${t.p ? (t.v - t.p > 0 ? '+' : '') + fmt(t.v - t.p) : ''}</td><td>${t.p ? pct((t.v - t.p) / t.p) : ''}</td><td>${fmt(t.gerB, 1)} / ${fmt(t.kiepB, 1)}</td></tr>
-        ${open ? `<tr class="rrSub"><td colspan="${metHa ? 12 : 11}"><b>Per partij</b>${partijTabel(perRas.get(r))}<b>Per sortering</b>${rrSortTabel(rrSorteer(Object.keys(t.per)).map(k => t.per[k]))}<button class="knop licht klein" style="width:auto" onclick='event.stopPropagation();RR.view="ras";RR.ras=${esc(JSON.stringify(r))};render(true)'>🌱 Partijen van ${esc(r)} ›</button></td></tr>` : ''}`; };
+        ${open ? `<tr class="rrSub"><td colspan="${metHa ? 12 : 11}"><b>Per partij</b>${partijTabel(perRas.get(r))}<b>Gesorteerd per sortering en batch</b>${sortBatchTabel(perRas.get(r))}<b>Per sortering (totaal)</b>${rrSortTabel(rrSorteer(Object.keys(t.per)).map(k => t.per[k]))}<button class="knop licht klein" style="width:auto" onclick='event.stopPropagation();RR.view="ras";RR.ras=${esc(JSON.stringify(r))};render(true)'>🌱 Partijen van ${esc(r)} ›</button></td></tr>` : ''}`; };
     h += `<section class="kaartje"><div class="resTegels"><div class="resTegel"><small>Gerooid</small><b>${fmt(T.gerM)} m</b><small>${T.totM ? pct(T.gerM / T.totM) + ' van ' + fmt(T.totM) + ' m' : 'geen meters bekend'}</small></div><div class="resTegel"><small>Bakken</small><b>${fmt(T.gerB, 1)}</b><small>gerooid · ${fmt(T.kiepB, 1)} gekiept</small></div><div class="resTegel"><small>Prognose</small><b>${fmt(T.p)}</b></div><div class="resTegel"><small>Gesorteerd</small><b>${fmt(T.g)}</b><small>${T.v ? pct(T.g / T.v) + ' van het resultaat' : ''}</small></div><div class="resTegel"><small>Nog te sorteren</small><b>${fmt(Math.max(0, T.v - T.g))}</b></div><div class="resTegel"><small>Resultaat (verwacht)</small><b>${fmt(T.v)}</b><small>${T.p ? (T.v - T.p > 0 ? '+' : '') + fmt(T.v - T.p) + ' t.o.v. prognose' : ''}</small></div></div>
       <div class="rrScroll"><table class="rrTab"><thead><tr><th>Ras</th>${metHa ? '<th>Ha</th>' : ''}<th>Meters</th><th>Gerooid m</th><th>% gerooid</th><th>Prognose</th><th>Gesorteerd</th><th>Nog te sorteren</th><th>Resultaat</th><th>Verschil</th><th>%</th><th>Bakken ger. / gek.</th></tr></thead>
       <tbody>${rassen.map(rij).join('')}</tbody><tfoot><tr><td>Totaal ${esc(RR.type)}</td>${metHa ? `<td>${fmt(T.ha, 2)}</td>` : ''}${mCel(T)}<td>${fmt(T.p)}</td><td>${fmt(T.g)}</td><td>${fmt(Math.max(0, T.v - T.g))}</td><td>${fmt(T.v)}</td><td>${T.p ? (T.v - T.p > 0 ? '+' : '') + fmt(T.v - T.p) : ''}</td><td>${T.p ? pct((T.v - T.p) / T.p) : ''}</td><td>${fmt(T.gerB, 1)} / ${fmt(T.kiepB, 1)}</td></tr></tfoot></table></div>
@@ -10625,7 +10633,7 @@ function htmlResRas() {
     h += `<section class="kaartje"><div class="rrChips">${rassen.map(r => `<button class="${r === RR.ras ? 'aan' : ''}" onclick='RR.ras=${esc(JSON.stringify(r))};render(true)'>${esc(r)} <small>${perRas.get(r).length}</small></button>`).join('')}</div></section>`;
     h += l.map(d => { const {x, c} = d, pl = c.plPerBak, ong = Math.max(0, c.gerB - c.kiepB), restM = Math.max(0, c.totM - c.gerM);
       const sorts = rrSorteer([...d.sorts]);
-      return `<section class="kaartje rrBlok"><h4>${esc(perceel(x.perceel_id)?.naam || 'Geen perceel')} <small>${esc([x.nak ? 'NAK ' + x.nak : '', x.batch && x.batch !== x.nak ? 'batch ' + x.batch : '', rrRas(x), x.klasse].filter(Boolean).join(' · '))}</small></h4>
+      return `<section class="kaartje rrBlok"><h4>${esc(rrPerceel(x) || 'Geen perceel gekoppeld')} <small>${esc([x.batch ? 'batch ' + x.batch : '', x.nak && x.nak !== x.batch ? 'NAK ' + x.nak : '', rrRas(x), x.klasse].filter(Boolean).join(' · '))}</small></h4>
         <div class="resTegels"><div class="resTegel"><small>Bakken gerooid</small><b>${fmt(c.gerB, 2)}</b><small>${c.gerM ? fmt(c.gerM) + ' m van ' + fmt(c.totM) : ''}</small></div><div class="resTegel"><small>Bakken gekiept</small><b>${fmt(c.kiepB, 2)}</b><small>${c.sorteerDeel != null ? pct(c.sorteerDeel) + ' van gerooid' : ''}</small></div>
           <div class="resTegel"><small>Planten per bak</small><b>${pl ? fmt(pl) : '–'}</b><small>${c.plm ? fmt(c.plm, 1) + ' pl./m' : ''}</small></div><div class="resTegel"><small>Ongesorteerd</small><b>${fmt(ong, 2)}</b><small>bakken${pl && ong ? ' ≈ ' + fmt(ong * pl) + ' pl.' : ''}</small></div>
           <div class="resTegel"><small>Restant in veld</small><b>${fmt(restM)}</b><small>m${c.plm && restM ? ' ≈ ' + fmt(restM * c.plm) + ' pl.' : ''}</small></div></div>
@@ -11888,7 +11896,7 @@ function kiepInhoud() {
   const kc = kiepKcLijst(), l = kiepVeldLijst(), mijnVandaag = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === vandaag()).reduce((a, i) => a + n0(i.bakken), 0), lt = kiepOepsKnop();
   const lx = lt && (S.partijen || []).find(x => x.id === lt.partij_id);
   // tabjes: Gepland (wat er vandaag gekiept moet worden) en Wat staat er (alles, voor als ze nog een extra bak kiepen)
-  const plan = kpLijst(vandaag()), metLijnen = magLijnenSsor() && sorteerLijnen().length, tabK = kiepTab === 'lijnen' && metLijnen ? 'lijnen' : kiepTab === 'alles' || !plan.length ? 'alles' : 'gepland';
+  const plan = kpLijst(vandaag()), metLijnen = magLijnenSsor() && sorteerLijnen().length, tabK = kiepTab === 'lijnen' && metLijnen ? 'lijnen' : kiepTab === 'alles' || (!plan.length && !KIEP_TAB_GEKOZEN) ? 'alles' : 'gepland';
   const tabs = `<div class="kiepTabs${metLijnen ? ' drie' : ''}"><button class="${tabK === 'gepland' ? 'aan' : ''}" onclick="kiepZetTab('gepland')">📋 Gepland${plan.length ? ` <small>${plan.length}</small>` : ''}</button><button class="${tabK === 'alles' ? 'aan' : ''}" onclick="kiepZetTab('alles')">📦 Wat staat er <small>${fmt(l.reduce((a, y) => a + y.nog, 0) + kc.reduce((a, o) => a + o.n, 0))}</small></button>${metLijnen ? `<button class="${tabK === 'lijnen' ? 'aan' : ''}" onclick="kiepZetTab('lijnen')">🏭 Lijnen</button>` : ''}</div>`;
   if (tabK === 'lijnen') return `${kiepModusKnoppen()}${kiepLijnHtml()}${tabs}${kiepLijnenHtml()}`;
   if (tabK === 'gepland') return `${kiepModusKnoppen()}${kiepLijnHtml()}${tabs}${lt ? `<button class="kiepTerug" onclick="kiepTerug()">↶ Oeps, laatste bak terug<small>${esc(lx ? partijKort(lx) : '')} · ${tijdKort(lt.created_at)}</small></button>` : ''}
@@ -20224,12 +20232,13 @@ async function kpKopieer() {
   S.kiep_planning = [...(S.kiep_planning || []), ...(data || [])]; render(true); toast(`↻ ${rijen.length} ${rijen.length === 1 ? 'partij' : 'partijen'} overgenomen (wat nog niet gekiept was)`);
 }
 // op de heftruck: bovenaan de kieplijst
+let KIEP_TAB_GEKOZEN = false;   // zelf op Gepland getikt: ook als er niets gepland is die tab laten zien
 let kiepTab = (() => { try { return localStorage.getItem('kiepTab') || 'gepland'; } catch { return 'gepland'; } })();
 function kiepZetTab(t) {
   // naar Lijnen: je hand leegmaken, zodat een scan daar nooit per ongeluk iets boekt; terug: de gescande partij vergeten
   if (t === 'lijnen' && kiepTab !== 'lijnen') { const had = HF.hand.length || HF.pallet || HF.paletten.length || HF.kist.length; hfLeeg(true); hfKistPopDicht?.(); if (had) toast('✋ Je hand is leeggemaakt'); }
   if (t !== 'lijnen') LS.pid = null;
-  kiepTab = t; try { localStorage.setItem('kiepTab', t); } catch {} kiepVerversen(); try { hfTeken(); } catch {}
+  kiepTab = t; KIEP_TAB_GEKOZEN = true; try { localStorage.setItem('kiepTab', t); } catch {} kiepVerversen(); try { hfTeken(); } catch {}
 }
 async function kiepPlanLijn(n) { if (kiepLijnNu() === n) return; if (!n) { KP_ZONDER = true; kiepVerversen(); return; } KP_ZONDER = false; await kiepZetLijn(n); }
 let KP_ZONDER = false;
@@ -20238,7 +20247,7 @@ let KP_OPEN = (() => { try { return localStorage.getItem('kpOpen') || null; } ca
 function kpOpenZet(s) { KP_OPEN = s; try { s ? localStorage.setItem('kpOpen', s) : localStorage.removeItem('kpOpen'); } catch {} kiepVerversen(); }
 function kiepPlanHtml(groot) {
   const d = vandaag(), lijsten = kpLijsten(d).filter(o => o.datum === d);
-  if (!lijsten.length) return groot ? '<p class="kiepUitleg">Er is voor vandaag niets ingepland.</p>' : '';
+  if (!lijsten.length) return groot ? '<div class="kiepLeeg">📋 Er staat voor vandaag niks gepland.<br><small>Kijk bij 📦 Wat staat er voor alles wat gekiept kan worden.</small></div>' : '';
   if (!groot) return kiepPlanLijst(kpLijst(d), false);
   const open = lijsten.find(o => o.sleutel === KP_OPEN);
   const kaart = o => { const lijnen = [...new Set(o.rijen.map(k => k.lijn || ''))], nog = o.rijen.filter(k => !(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal)).length;
