@@ -5756,7 +5756,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v369';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v372';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11464,6 +11464,16 @@ function kiepKnopHtml(y) {
       <small>${esc([x.nak && x.batch ? 'NAK ' + x.nak : '', x.klasse, p].filter(Boolean).join(' · '))}</small>${binnen ? `<small>${binnen}</small>` : ''}</span>
     <span class="kiepNog"><b>${fmt(y.nog)}</b>${y.nog === 1 ? 'bak' : 'bakken'}</span></button>`;
 }
+// "↶ Oeps" staat maar 15 seconden in beeld na een kiep, daarna verdwijnt hij vanzelf
+const OEPS_MS = 15000, OEPS_GEZIEN = {};
+function kiepOepsKnop() {
+  const lt = kiepLaatste(); if (!lt) return null;
+  // vanaf het moment dat de tablet de kiep ziet (klok van de tablet en de server kunnen iets verschillen); al langer dan 2 min oud = niet meer tonen
+  const t = OEPS_GEZIEN[lt.id] ||= (Date.now() - (new Date(lt.created_at).getTime() || Date.now()) > 120000 ? 1 : Date.now()), over = t + OEPS_MS - Date.now();
+  if (over <= 0) return null;
+  clearTimeout(kiepOepsKnop.t); kiepOepsKnop.t = setTimeout(() => { try { kiepVerversen(); } catch {} }, over + 50);
+  return lt;
+}
 function kiepLaatste() { return (S.res_invoer || []).filter(i => i.soort === 'kiepen' && !String(i.opmerking || '').startsWith('🌙') && i.user_id === me?.id && Date.now() - new Date(i.created_at) < 30 * 60e3).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]; }
 // kieplijst: handmatig tikken of scannen
 let kiepModus = (() => { try { return localStorage.getItem('kiepModus') || 'hand'; } catch { return 'hand'; } })();
@@ -11493,7 +11503,7 @@ function kiepLijnHtml() {
   if (!l.length) return beh ? `<div class="kiepUitleg">🏭 Nog geen sorteerlijnen. <button class="kiepLijnInst" onclick="sorteerLijnenInstellen()">⚙️ Sorteerlijnen opgeven</button></div>` : '';
   return `<div class="kiepLijnen"><span>🏭 Ik kiep op:</span>${l.map(n => `<button class="${n === nu ? 'aan' : ''}" onclick='kiepZetLijn(${esc(JSON.stringify(n))})' title="${esc(n)}">${esc(lijnKort(n))}</button>`).join('')}${beh ? '<button class="kiepLijnInst" onclick="sorteerLijnenInstellen()" title="Sorteerlijnen aanpassen">⚙️</button>' : ''}</div>
     ${beh && !sorteerLijnenOpgeslagen().length ? '<button class="kiepLijnSync" onclick="sorteerLijnenAutoOpslaan()">📤 Zet deze lijnen op alle tablets en apparaten</button>' : ''}
-    ${beh ? '<button class="kiepLijnSync" style="background:#37474f" onclick="kcQrAfdrukken(true)">🖨️ Streepjescodes van de lijnen afdrukken</button>' : ''}
+    ${beh && !isTabletPlek() ? '<button class="kiepLijnSync" style="background:#37474f" onclick="kcQrAfdrukken(true)">🖨️ Streepjescodes van de lijnen afdrukken</button>' : ''}
     ${nu ? kiepLijnStandHtml(nu) : '<div class="kiepUitleg" style="color:#ffd54f">⚠️ Kies eerst op welke lijn je kiept.</div>'}`;
 }
 function kiepLijnStandHtml(lijn) {
@@ -11825,7 +11835,7 @@ function kiepModusKnoppen() {
   return `<div class="kiepModus"><button class="${kiepModus === 'hand' ? 'aan' : ''}" onclick="kiepZetModus('hand')">✋ Handmatig</button><button class="${kiepModus === 'scan' ? 'aan' : ''}" onclick="kiepZetModus('scan')">📷 Scannen</button></div>`;
 }
 function kiepScanInhoud() {
-  const lt = kiepLaatste(), vandaag_ = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === vandaag()).reduce((a, i) => a + n0(i.bakken), 0);
+  const lt = kiepOepsKnop(), vandaag_ = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === vandaag()).reduce((a, i) => a + n0(i.bakken), 0);
   return `${kiepModusKnoppen()}${kiepLijnHtml()}${kiepPlanHtml()}${lt ? `<button class="kiepTerug" onclick="kiepTerug()">↶ Oeps, laatste terug <small>${esc(lt.bron === 'scan' ? lt.opmerking || '' : ((S.partijen || []).find(x => x.id === lt.partij_id)?.batch || ''))} · ${tijdKort(lt.created_at)}</small></button>` : ''}
     <div class="kiepUitleg">Scan de bakken (of een pallet), dan op 🧺 Gekiept tikken. <b>Vandaag ${fmt(vandaag_)} gekiept (alle tablets samen).</b></div>
     <div id="kiepHand">${kiepHandBinnen()}</div>${kiepVandaagHtml()}`;
@@ -11871,7 +11881,7 @@ async function kiepScanCode(raw) {
 }
 function kiepInhoud() {
   if (kiepModus === 'scan') return kiepScanInhoud();
-  const kc = kiepKcLijst(), l = kiepVeldLijst(), mijnVandaag = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === vandaag()).reduce((a, i) => a + n0(i.bakken), 0), lt = kiepLaatste();
+  const kc = kiepKcLijst(), l = kiepVeldLijst(), mijnVandaag = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === vandaag()).reduce((a, i) => a + n0(i.bakken), 0), lt = kiepOepsKnop();
   const lx = lt && (S.partijen || []).find(x => x.id === lt.partij_id);
   // tabjes: Gepland (wat er vandaag gekiept moet worden) en Wat staat er (alles, voor als ze nog een extra bak kiepen)
   const plan = kpLijst(vandaag()), metLijnen = magLijnenSsor() && sorteerLijnen().length, tabK = kiepTab === 'lijnen' && metLijnen ? 'lijnen' : kiepTab === 'alles' || !plan.length ? 'alles' : 'gepland';
@@ -20233,13 +20243,13 @@ function kiepPlanHtml(groot) {
   return `<div class="kpLijstKaarten">${lijsten.map(kaart).join('')}</div>`
     + (open ? `<div id="kpVol"><div class="kpVolKop"><div><b>📋 ${open.naam ? esc(open.naam) : 'Kieplijst van vandaag'}</b><small>Vandaag ${fmt((S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === d).reduce((a, i) => a + n0(i.bakken), 0))} gekiept (alle tablets samen)</small></div>
         <button class="kpVolX" onclick="kpOpenZet(null)" aria-label="Sluiten">✕</button></div>
-        ${(() => { const lt = kiepLaatste(), lx = lt && (S.partijen || []).find(x => x.id === lt.partij_id); return lt ? `<button class="kiepTerug" onclick="kiepTerug()">↶ Oeps, laatste terug<small>${esc(lx ? partijKort(lx) : '')} · ${tijdKort(lt.created_at)}</small></button>` : ''; })()}
+        ${(() => { const lt = kiepOepsKnop(), lx = lt && (S.partijen || []).find(x => x.id === lt.partij_id); return lt ? `<button class="kiepTerug" onclick="kiepTerug()">↶ Oeps, laatste terug<small>${esc(lx ? partijKort(lx) : '')} · ${tijdKort(lt.created_at)}</small></button>` : ''; })()}
         <div class="kiepUitleg">Dit moet er vandaag gekiept worden. Tik op een regel om te kiepen.</div>${kiepPlanLijst(open.rijen, true)}</div>` : '');
 }
 function kiepPlanLijst(alle, groot) {
   const d = vandaag();
   // lijnen in de planning: grote knoppen bovenaan; je ziet alleen de bakken van de gekozen lijn, in de opgegeven volgorde
-  const lijnen = kpLijnen(d), metLijn = lijnen.some(Boolean), nu = kiepLijnNu(), kies = KP_ZONDER && lijnen.includes('') ? '' : lijnen.includes(nu) ? nu : null;
+  const lijnen = (() => { const l = [...new Set(alle.map(k => k.lijn || ''))], v = sorteerLijnen(); return l.sort((a, b) => (a ? 0 : 1) - (b ? 0 : 1) || (v.indexOf(a) - v.indexOf(b)) || a.localeCompare(b, 'nl', {numeric: true})); })(), metLijn = lijnen.some(Boolean), nu = kiepLijnNu(), kies = KP_ZONDER && lijnen.includes('') ? '' : lijnen.includes(nu) ? nu : null;
   const nogOp = lijn => alle.filter(k => (k.lijn || '') === lijn && !(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal)).length;
   const knoppen = metLijn ? `<div class="kpLijnKnoppen">${lijnen.map(n => `<button class="${n === kies ? 'aan' : ''}" onclick='kiepPlanLijn(${esc(JSON.stringify(n))})'><b>${n ? esc(lijnKort(n)) : 'Zonder lijn'}</b><small>${nogOp(n) ? nogOp(n) + ' te doen' : '✅ klaar'}</small></button>`).join('')}</div>
     ${kies == null ? '<div class="kiepUitleg" style="color:#ffd54f">👆 Tik op de lijn waar je kiept.</div>' : ''}` : '';
