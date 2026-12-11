@@ -5756,7 +5756,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v368';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v369';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20125,16 +20125,20 @@ async function kbKopie(sleutel) {
 let KL_TERUG = false;
 function htmlKieplijsten() {
   const nu = vandaag(), vanaf = KL_TERUG ? dKey(new Date(Date.now() - 14 * 864e5)) : nu, l = kpLijsten(vanaf), beh = kpMag();
-  const kaart = o => { const lijnen = [...new Set(o.rijen.map(k => k.lijn || ''))];
+  return `<section class="kaartje"><h4>📋 Kieplijsten <small>wat er per dag en per lijn gekiept moet worden</small></h4>
+      <div class="rij" style="flex-wrap:wrap">${beh ? `<button class="knop" style="width:auto" onclick="kbOpen()">＋ Nieuwe kieplijst</button>` : ''}<button class="knop licht" style="width:auto" onclick="KL_TERUG=!KL_TERUG;render(true)">${KL_TERUG ? '⏩ Alleen vandaag en verder' : '⏪ Ook de afgelopen 2 weken'}</button></div></section>
+    ${l.length ? l.map(o => kpLijstKaart(o)).join('') : '<section class="kaartje"><p class="hint">Nog geen kieplijsten gepland.</p></section>'}`;
+}
+// één kieplijst als kaart: per lijn de partijen in volgorde met gekiept / gepland
+function kpLijstKaart(o, metDag = true) {
+  const nu = vandaag(), beh = kpMag();
+  { const lijnen = [...new Set(o.rijen.map(k => k.lijn || ''))];
     const tot = o.rijen.reduce((a, k) => a + n0(k.aantal), 0), gek = o.rijen.reduce((a, k) => a + Math.min(n0(k.aantal) || Infinity, kpGekiept(k.partij_id, o.datum, k.lijn)), 0);
-    return `<section class="kaartje klKaart ${o.datum < nu ? 'oud' : o.datum === nu ? 'vandaag' : ''}"><div class="klKop"><div><b>${o.datum === nu ? '🔴 Vandaag' : esc(sorDatum(o.datum))}</b>${o.naam ? ` · ${esc(o.naam)}` : ''}
+    return `<section class="kaartje klKaart ${o.datum < nu ? 'oud' : o.datum === nu && metDag ? 'vandaag' : ''}"><div class="klKop"><div><b>${metDag ? (o.datum === nu ? '🔴 Vandaag' : esc(sorDatum(o.datum))) : '📋 ' + esc(o.naam || 'Kieplijst')}</b>${metDag && o.naam ? ` · ${esc(o.naam)}` : ''}
         <small>${lijnen.length} ${lijnen.length === 1 ? 'lijn' : 'lijnen'} · ${o.rijen.length} ${o.rijen.length === 1 ? 'partij' : 'partijen'}${tot ? ` · ${fmt(gek)} / ${fmt(tot)} bakken gekiept` : ''}</small></div>
       ${beh ? `<span class="logknoppen"><button class="weg" title="Kopiëren naar een andere dag" onclick="kbKopie('${o.sleutel}')">⧉</button><button class="knop klein" style="width:auto" onclick="kbOpen('${o.sleutel}')">✏️ Aanpassen</button></span>` : ''}</div>
       <div class="klLijnen">${lijnen.map(n => `<div class="klLijn"><div class="klLijnNaam">🏭 ${n ? esc(lijnKort(n)) : 'Zonder lijn'}</div>${o.rijen.filter(k => (k.lijn || '') === n).map((k, i) => { const y = (S.partijen || []).find(p => p.id === k.partij_id) || {}, g = kpGekiept(k.partij_id, o.datum, k.lijn), af = k.aantal && g >= +k.aantal;
-        return `<div class="klRij ${af ? 'af' : ''}"><span>${af ? '✅' : i + 1}</span><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b><small>${k.aantal ? `${fmt(g)} / ${fmt(+k.aantal)}` : g ? fmt(g) + ' gekiept' : ''}</small></div>`; }).join('')}</div>`).join('')}</div></section>`; };
-  return `<section class="kaartje"><h4>📋 Kieplijsten <small>wat er per dag en per lijn gekiept moet worden</small></h4>
-      <div class="rij" style="flex-wrap:wrap">${beh ? `<button class="knop" style="width:auto" onclick="kbOpen()">＋ Nieuwe kieplijst</button>` : ''}<button class="knop licht" style="width:auto" onclick="KL_TERUG=!KL_TERUG;render(true)">${KL_TERUG ? '⏩ Alleen vandaag en verder' : '⏪ Ook de afgelopen 2 weken'}</button></div></section>
-    ${l.length ? l.map(kaart).join('') : '<section class="kaartje"><p class="hint">Nog geen kieplijsten gepland.</p></section>'}`;
+        return `<div class="klRij ${af ? 'af' : ''}"><span>${af ? '✅' : i + 1}</span><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b><small>${k.aantal ? `${fmt(g)} / ${fmt(+k.aantal)}` : g ? fmt(g) + ' gekiept' : ''}</small></div>`; }).join('')}</div>`).join('')}</div></section>`; }
 }
 /* ---------- kiepplanning: op de computer invullen wat er gekiept moet worden ---------- */
 let kpDatum = null, KP_LAATSTE_LIJN = '';
@@ -20149,11 +20153,8 @@ function htmlKiepPlanning() {
   return `<section class="kaartje"><h4>📋 Wat moet er gekiept worden <small>dit ziet de heftruck bovenaan de kieplijst</small></h4>
     <div class="rij" style="align-items:center"><button class="knop ${d === vandaag() ? '' : 'licht'} klein" onclick="kpDatum=null;render(true)">Vandaag</button><button class="knop ${d === morgen ? '' : 'licht'} klein" onclick="kpDatum='${morgen}';render(true)">Morgen</button>
       <input class="veld" type="date" value="${d}" style="max-width:170px" onchange="kpDatum=this.value||null;render(true)"></div>
-    ${l.length ? kpLijnen(d).map(lijn => `<div class="kpLijnKop">🏭 ${lijn ? esc(lijnKort(lijn)) : 'Zonder lijn'}</div>` + l.filter(k => (k.lijn || '') === lijn).map((k, i) => { const y = (S.partijen || []).find(p => p.id === k.partij_id) || {}, g = kpGekiept(k.partij_id, d, k.lijn);
-      return `<div class="srRij"><div class="srDatum"><b>${i + 1}</b></div><div class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')} ${esc(y.klasse || '')}${k.aantal ? ' · ' + getal(+k.aantal) + ' bakken' : ''}</b>
-        <small>${[kpPlekken(k.partij_id).map(o => o.waarde ? `${kcIcoon(kcPlek(o.waarde))} ${esc(o.waarde)}: ${getal(o.n)}` : `🚜 veld: ${getal(o.n)}`).join(' · ') || 'staat nergens meer', g ? `${getal(g)} gekiept` : '', k.notitie ? esc(k.notitie) : ''].filter(Boolean).join(' · ')}</small></div>
-        <span class="logknoppen"><button class="weg" title="Hoger" onclick="kpSchuif('${k.id}',-1)">▲</button><button class="weg" title="Lager" onclick="kpSchuif('${k.id}',1)">▼</button><button class="weg" title="Aanpassen" onclick="kpForm('${k.id}')">✏️</button><button class="weg" title="Weghalen" onclick="kpWeg('${k.id}')">✖</button></span></div>`; }).join('')).join('') : '<p class="hint">Nog niets ingepland voor deze dag.</p>'}
-    <div class="rij" style="flex-wrap:wrap"><button class="knop" style="width:auto" onclick="kbOpen(null, kpDatum || vandaag())">＋ Kieplijst maken (lijnen + partijen)</button>${l.length ? `<button class="knop licht" style="width:auto" onclick="kbOpen('${kpLijstSleutel(l[0])}')">✏️ Lijst aanpassen</button>` : `<button class="knop licht" style="width:auto" onclick="kpKopieer()">↻ Lijst van de vorige dag overnemen</button>`}<button class="knop licht" style="width:auto" onclick="zetTab('kieplijsten')">📋 Alle geplande kieplijsten</button></div></section>`;
+    </section>${(() => { const ls = kpLijsten(d).filter(o => o.datum === d); return ls.length ? ls.map(o => kpLijstKaart(o, false)).join('') : '<section class="kaartje"><p class="hint" style="margin:0">Nog niets ingepland voor deze dag.</p></section>'; })()}
+    <section class="kaartje">    <div class="rij" style="flex-wrap:wrap"><button class="knop" style="width:auto" onclick="kbOpen(null, kpDatum || vandaag())">＋ Kieplijst maken (lijnen + partijen)</button>${l.length ? '' : `<button class="knop licht" style="width:auto" onclick="kpKopieer()">↻ Lijst van de vorige dag overnemen</button>`}<button class="knop licht" style="width:auto" onclick="zetTab('kieplijsten')">📋 Alle geplande kieplijsten</button></div></section>`;
 }
 // waar staan de kisten van deze partij: per koelcel (en van het veld), de oudste eerst
 function kpPlekken(pid) {
