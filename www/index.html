@@ -1333,6 +1333,19 @@ body.metVpBalk{padding-bottom:140px}
 .kpLijnKnoppen button{border:3px solid #1565c0;background:#0d2a4a;color:#fff;border-radius:16px;padding:16px 10px;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}
 .kpLijnKnoppen button b{font-size:26px;font-weight:900}.kpLijnKnoppen button small{font-size:14px;opacity:.85}
 .kpLijnKnoppen button.aan{background:#1565c0;border-color:#ffd54f}
+.kbLijnen{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.kbLijnen button{border:2px solid #1565c0;background:#fff;color:#0d47a1;border-radius:12px;padding:10px 14px;font:inherit;font-weight:800;cursor:pointer}.kbLijnen button.aan{background:#1565c0;color:#fff}
+.kbBlok{border:1px solid #cfd8dc;border-left:5px solid #1565c0;border-radius:12px;padding:10px;margin:8px 0;background:#f8fbff}.kbKop{font-weight:800;margin-bottom:6px}.kbKop small{font-weight:600;color:#607d8b}
+.kbRij{display:flex;gap:6px;align-items:center;margin:4px 0}.kbRij select{flex:1;min-width:0;margin:0}.kbN{width:90px;margin:0}.kbNr{min-width:22px;text-align:center}.kbKnop{display:flex;gap:2px}.kbKnop button{border:1px solid #cfd8dc;background:#fff;border-radius:8px;width:34px;height:38px;cursor:pointer}.kbKnop button:disabled{opacity:.3}
+.klKaart.vandaag{border-left:5px solid #c62828}.klKaart.oud{opacity:.7}.klKop{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.klKop small{display:block;color:#607d8b}
+.klLijnen{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px}.klLijn{background:#f3f7fb;border-radius:10px;padding:8px}.klLijnNaam{font-weight:800;color:#0d47a1;margin-bottom:4px}
+.klRij{display:flex;gap:8px;align-items:baseline;padding:3px 0}.klRij span{min-width:20px;font-weight:800}.klRij b{flex:1}.klRij.af{opacity:.55}
+#kpVol{position:fixed;inset:0;z-index:5000;background:#13281a;color:#fff;overflow:auto;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+.kpVolKop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}.kpVolKop b{font-size:22px;display:block}.kpVolKop small{opacity:.8}
+.kpVolX{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:10px;width:40px;height:40px;font-size:20px;cursor:pointer;flex:none}
+.kpLijstKaarten{display:flex;flex-direction:column;gap:8px;margin:6px 0 12px}
+.kpLijstKaart{display:flex;align-items:center;gap:12px;border:3px solid #ffd54f;background:#1565c0;color:#fff;border-radius:16px;padding:14px 16px;font:inherit;text-align:left;cursor:pointer}
+.kpLijstKaart.af{background:#33503b;border-color:#2e7d32;opacity:.75}.kpLijstKaart .i{font-size:28px}.kpLijstKaart .t{flex:1;display:flex;flex-direction:column}.kpLijstKaart .t b{font-size:21px}.kpLijstKaart .t small{opacity:.85}
+.kpLijstKaart .n{display:flex;flex-direction:column;align-items:flex-end;font-size:12px}.kpLijstKaart .n b{font-size:26px}
 .kpLijnKop{font-weight:800;margin:10px 0 4px;color:#1b5e20}
 #vtBalk{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);z-index:100001;background:#1f4d2b;color:#fff;border-radius:12px;padding:8px 12px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)}#vtBalk button{margin-left:8px;border:0;border-radius:8px;padding:4px 10px;cursor:pointer}
 .kcGroep{margin:0}.kcGroep>summary{list-style:none;cursor:pointer}.kcGroep>summary::-webkit-details-marker{display:none}.kcGroep[open]>summary{background:#eef6ef}.kcGroep>.kcItem{margin-left:14px}
@@ -5732,7 +5745,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v364';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v366';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5869,6 +5882,7 @@ function renderPaneel() {
   else if (tab === '_blok') h = htmlBlokOverzicht(sectie);
   else if (tab === 'watstaatwaar') h = htmlWatStaatWaar();
   else if (tab === 'vandaag') h = htmlVandaag();
+  else if (tab === 'kieplijsten') h = htmlKieplijsten();
   else if (tab === 'reskiep') h = (isKoelcelPlek() ? '' : seizoenKnop() + htmlKiepPlanning()) + htmlKiepPaneel();
   else if (tab === 'reskisten') h = htmlResKisten();
   else if (tab === 'dossier') h = seizoenKnop() + htmlDossier();
@@ -8405,7 +8419,7 @@ function sectieTabsBasis(s) {
     werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning']],
     poten: [['plantzaai', '🌱', 'Planten en zaaien'], ...(resIn ? [['respoten', '🌱', 'Gepoot']] : []), ...(resBek || mag('partijen_beheren') ? [['bmplan', '🧮', 'Basismateriaal']] : [])],
     sorteren: resBek && sorMagOogst() ? [['ressorteren', '🗂️', 'Sorteren']] : [],
-    kiepen: resIn || mag('voorraad_beheren') ? [['reskiep', '🧺', 'Kieplijst']] : [],
+    kiepen: resIn || mag('voorraad_beheren') ? [['reskiep', '🧺', 'Kieplijst'], ...(kpMag() && !isKoelcelPlek() ? [['kieplijsten', '📋', 'Kieplijsten']] : [])] : [],
     verkoop: ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['hforders', '🧾', 'Orders']] : [],
     rooien: [['rooiplanning', '🚜', 'Rooiplanning'], ...(resBek || mag('taken_beheren') ? [['rooihist', '📈', 'Rooigeschiedenis']] : [])],
     gewas: [['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten']],
@@ -8455,7 +8469,7 @@ const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = T
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
 const sectieTabsGefilterd = s => isKoelcelPlek() ? (s === 'voorraad' ? [['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
 // deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
-const VASTE_PLEK = {bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
+const VASTE_PLEK = {kieplijsten: 'kiepen', bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
 const logMag = () => !isApparaat() && (ziet('historie_bekijken') || isBeheerder());
 function sectieTabs(s) {
   const l = sectieTabsRuw(s).filter(t => t[0] !== 'logboek' && (isKoelcelPlek() || !VASTE_PLEK[t[0]] || VASTE_PLEK[t[0]] === s || !BLOKKEN.some(b => b[0] === s)));
@@ -12312,7 +12326,7 @@ const TAB_INFO = {
   weekplanning: ['👥', 'Weekoverzicht', 'Wie doet wat deze week'], rooiplanning: ['🚜', 'Rooiplanning', 'Welke dag, wat, hoeveel en wie'], plantzaai: ['🌱', 'Planten en zaaien', 'Wat waar de grond in gaat (batch komt later)'], teeltplan: ['📊', 'Teeltplanning', 'Van verwachte verkoop naar hectares, moederplanten en PBM'],
   spuiten: ['🧪', 'Spuiten', 'Planning en spuitregister'], bemesten: ['🌱', 'Bemesten', 'Planning en bemestingsregister'],
   tractoren: ['🚜', 'Trekkers', 'Waar de trekkers nu zijn'], logboek: ['📒', 'Logboek', 'Alles wat er onder dit kopje gebeurd is, met ongedaan maken'],
-  resinvoer: ['✍️', 'Invoer', 'Rooien, kiepen, telling en scans'], reskiep: ['🧺', 'Kieplijst', 'Wat er nog gekiept moet worden'],
+  resinvoer: ['✍️', 'Invoer', 'Rooien, kiepen, telling en scans'], reskiep: ['🧺', 'Kieplijst', 'Wat er nog gekiept moet worden'], kieplijsten: ['📋', 'Kieplijsten', 'Alle geplande kieplijsten: per dag, per lijn, in volgorde'],
   resrapport: ['📊', 'Rapport', 'Resultaat ten opzichte van de prognose'], resras: ['📋', 'Per ras', 'Zoals de Excel: totaal per ras, per partij en per dag'], exact: ['🔗', 'Exact Online', 'Alles uit Exact: relaties, orders, facturen, voorraad'], resmensen: ['👥', 'Wie deed wat', 'Per medewerker: wagens, rooien, kiepen en koelcel'], ressorteren: ['🗂️', 'Gesorteerd', 'Planten per dag uit SSOR, per partij, lijn en sortering'], resprognose: ['📈', 'Prognose', 'Verwachting per partij'], resjaren: ['📅', 'Over de jaren', 'Rassen en percelen door de seizoenen heen'],
   respoten: ['🌱', 'Poten', 'Het basisbestand per partij'], reskisten: ['📦', 'Kistjes', 'Planten per kistje per kwaliteit'],
   resinstel: ['⚙️', 'Instellingen', 'Kwaliteiten, wagens en grenzen'], voorraad: ['❄️', 'Koelcel', 'Wat er ligt, leveringen en terugzoeken'], pijplijn: ['🔄', 'Van veld tot koelcel', 'Op het veld, ongesorteerd, gesorteerd per lijn en ingeslagen'], verplaats: ['🚚', 'Interfiliaal', 'Verplaatsen naar een andere locatie, met bon en streepjescode'], etiketten: ['🏷️', 'Etiketten', 'Pallet- en boxkaarten afdrukken en scannen'], bestellingen: ['🛒', 'Bestellen', 'Iets aanvragen; goedkeuren en bijhouden'], pno: ['📊', 'P&O-dashboard', 'Uren, productiviteit en budget uit SSOR'],
@@ -20006,6 +20020,97 @@ async function hfLever(rid, deels) {
   try { navigator.vibrate?.(60); } catch {}
   render(true); toast(`${veld ? '🌱' : '⬆️'} ${eenhedenTekst(pl, v.eenheid, v.per_eenheid)} ${partijRas(y) || ''} ${veld ? 'naar het veld' : 'uitgeleverd aan ' + (b.klant || b.naam)}`);
 }
+/* ---------- 📋 KIEPLIJSTEN: één lijst (taak) voor een dag, met meerdere lijnen en per lijn meerdere partijen in volgorde ---------- */
+const kpLijstSleutel = k => k.lijst_id || 'dag:' + k.datum;   // oude regels zonder lijst: per dag één lijst
+function kpLijsten(vanaf) {
+  const m = new Map();
+  (S.kiep_planning || []).filter(k => !vanaf || k.datum >= vanaf).forEach(k => { const s = kpLijstSleutel(k), o = m.get(s) || {sleutel: s, datum: k.datum, naam: k.lijst_naam || '', rijen: []}; o.rijen.push(k); if (k.lijst_naam) o.naam = k.lijst_naam; m.set(s, o); });
+  return [...m.values()].map(o => ({...o, rijen: o.rijen.sort((a, b) => a.volgorde - b.volgorde)})).sort((a, b) => a.datum.localeCompare(b.datum) || a.naam.localeCompare(b.naam));
+}
+// welke partijen kun je kiepen (koelcel, van het veld, nog op het veld)
+function kpPartijOpties(extra) {
+  const waar = new Map(), zet = (pid, w) => { if (!waar.has(pid) || w < waar.get(pid)) waar.set(pid, w); };
+  voorraadRegels().filter(o => o.eenheid === 'kuubskisten').forEach(o => zet(o.pid, 0));
+  try { kiepVeldLijst().forEach(y => zet(y.x.id, 1)); kcOnderweg().forEach(o => zet(o.pid, 1)); } catch {}
+  (S.partijen || []).filter(y => !bekeken || y.seizoen_id === bekeken).forEach(y => { try { const c = resCijfers(y); if (c.totM > 0 && c.gerM < c.totM * .98) zet(y.id, 2); } catch {} });
+  (extra || []).forEach(pid => { if (pid) zet(pid, waar.get(pid) ?? 3); });
+  const IC = ['❄️', '🚜', '🌱', ''];
+  return (S.partijen || []).filter(y => waar.has(y.id)).sort((a, c) => waar.get(a.id) - waar.get(c.id) || (partijRas(a) || '').localeCompare(partijRas(c) || '', 'nl') || String(a.batch || '').localeCompare(String(c.batch || ''), 'nl', {numeric: true}))
+    .map(y => [y.id, `${IC[waar.get(y.id)]} ${partijRas(y) || '?'} · ${y.batch || y.nak || ''}${y.klasse ? ' · ' + y.klasse : ''}`]);
+}
+const KB = {};
+function kbOpen(sleutel, datum) {
+  if (!kpMag()) return;
+  const o = sleutel ? kpLijsten().find(l => l.sleutel === sleutel) : null;
+  const lijnen = new Map(); (o?.rijen || []).forEach(k => { const l = k.lijn || ''; (lijnen.get(l) || lijnen.set(l, []).get(l)).push({partij_id: k.partij_id, aantal: k.aantal ?? '', notitie: k.notitie || ''}); });
+  Object.assign(KB, {sleutel: o?.sleutel || null, ids: (o?.rijen || []).map(k => k.id), datum: o?.datum || datum || kpDatum || vandaag(), naam: o?.naam || '', lijnen: [...lijnen.entries()].map(([lijn, rijen]) => ({lijn, rijen}))});
+  if (!KB.lijnen.length && sorteerLijnen().length === 0) KB.lijnen = [{lijn: '', rijen: [{partij_id: '', aantal: ''}]}];
+  kbTeken();
+}
+function kbTeken() {
+  const m = $('#modal'), was = m.querySelector('.kbDoos')?.scrollTop, opt = kpPartijOpties(KB.lijnen.flatMap(l => l.rijen.map(r => r.partij_id)));
+  const alleL = sorteerLijnen(), aan = new Set(KB.lijnen.map(l => l.lijn));
+  m.innerHTML = `<div class="dialoog groot kbDoos"><h3>📋 ${KB.sleutel ? 'Kieplijst aanpassen' : 'Nieuwe kieplijst'}</h3>
+    <div class="raster2"><div><label>Dag</label><input class="veld" type="date" value="${esc(KB.datum)}" oninput="KB.datum=this.value"></div><div><label>Naam / opmerking <small>(mag leeg)</small></label><input class="veld" value="${esc(KB.naam)}" placeholder="bijv. ochtend, Florice eerst" oninput="KB.naam=this.value"></div></div>
+    <label>Op welke lijnen? <small>tik aan (meerdere mag)</small></label>
+    <div class="kbLijnen">${alleL.map(n => `<button type="button" class="${aan.has(n) ? 'aan' : ''}" onclick='kbLijn(${esc(JSON.stringify(n))})'>${aan.has(n) ? '✔ ' : ''}${esc(lijnKort(n))}</button>`).join('')}<button type="button" class="${aan.has('') ? 'aan' : ''}" onclick="kbLijn('')">${aan.has('') ? '✔ ' : ''}Zonder lijn</button></div>
+    ${KB.lijnen.map((L, li) => `<div class="kbBlok"><div class="kbKop">🏭 ${L.lijn ? esc(lijnKort(L.lijn)) : 'Zonder lijn'} <small>${L.rijen.length} ${L.rijen.length === 1 ? 'partij' : 'partijen'} · in deze volgorde kiepen</small></div>
+      ${L.rijen.map((r, ri) => `<div class="kbRij"><b class="kbNr">${ri + 1}</b>
+        <select class="veld" onchange="KB.lijnen[${li}].rijen[${ri}].partij_id=this.value"><option value="">– kies partij –</option>${opt.map(([v, t]) => `<option value="${v}" ${v === r.partij_id ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        <input class="veld kbN" type="number" inputmode="decimal" min="0" placeholder="bakken" value="${esc(String(r.aantal ?? ''))}" oninput="KB.lijnen[${li}].rijen[${ri}].aantal=this.value">
+        <span class="kbKnop"><button type="button" onclick="kbSchuif(${li},${ri},-1)" ${ri ? '' : 'disabled'}>▲</button><button type="button" onclick="kbSchuif(${li},${ri},1)" ${ri < L.rijen.length - 1 ? '' : 'disabled'}>▼</button><button type="button" onclick="KB.lijnen[${li}].rijen.splice(${ri},1);kbTeken()">✖</button></span></div>`).join('')}
+      <button type="button" class="knop licht klein" style="width:auto" onclick="KB.lijnen[${li}].rijen.push({partij_id:'',aantal:''});kbTeken()">＋ Partij op ${L.lijn ? esc(lijnKort(L.lijn)) : 'deze lijst'}</button></div>`).join('')}
+    ${KB.lijnen.length ? '' : '<p class="hint">Tik hierboven de lijnen aan waarop gekiept wordt.</p>'}
+    <div class="rij">${KB.sleutel ? '<button class="knop licht" onclick="kbWeg()">🗑️ Weghalen</button>' : ''}<button class="knop licht" onclick="$(\'#modal\').classList.remove(\'open\')">Annuleren</button><button class="knop" onclick="kbOpslaan()">💾 Opslaan</button></div></div>`;
+  m.classList.add('open'); if (was != null) m.querySelector('.kbDoos').scrollTop = was;
+}
+function kbLijn(n) {
+  const i = KB.lijnen.findIndex(l => l.lijn === n);
+  if (i >= 0) { if (KB.lijnen[i].rijen.some(r => r.partij_id) && !confirm(`${n ? lijnKort(n) : 'Zonder lijn'} met de partijen eraf halen?`)) return; KB.lijnen.splice(i, 1); }
+  else { KB.lijnen.push({lijn: n, rijen: [{partij_id: '', aantal: ''}]}); const v = [...sorteerLijnen(), '']; KB.lijnen.sort((a, b) => v.indexOf(a.lijn) - v.indexOf(b.lijn)); }
+  kbTeken();
+}
+function kbSchuif(li, ri, d) { const l = KB.lijnen[li].rijen, j = ri + d; if (j < 0 || j >= l.length) return; [l[ri], l[j]] = [l[j], l[ri]]; kbTeken(); }
+async function kbOpslaan() {
+  const rijen = []; let v = 0;
+  const lijstId = KB.sleutel && !KB.sleutel.startsWith('dag:') ? KB.sleutel : (crypto.randomUUID?.() || ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ Math.random() * 16 >> c / 4).toString(16)));
+  KB.lijnen.forEach(L => L.rijen.filter(r => r.partij_id).forEach(r => rijen.push({partij_id: r.partij_id, aantal: r.aantal === '' || r.aantal == null ? null : leesGetal(r.aantal, null), lijn: L.lijn || null, datum: KB.datum || vandaag(),
+    volgorde: ++v, notitie: r.notitie || null, lijst_id: lijstId, lijst_naam: (KB.naam || '').trim() || null, koelcel: null, door: naamMe()})));
+  if (!rijen.length) { toast('Kies minstens één partij', 1); return; }
+  if (KB.ids.length) { const {error} = await sb.from('kiep_planning').delete().in('id', KB.ids); if (error) { toast(foutTekst(error), 1); return; } }
+  const {data, error} = await sb.from('kiep_planning').insert(rijen).select();
+  if (error) { toast(/lijst_id|lijst_naam|lijn/.test(error.message || '') ? 'Draai eerst kiep-planning-lijn.sql in Supabase' : foutTekst(error), 1); return; }
+  S.kiep_planning = [...(S.kiep_planning || []).filter(k => !KB.ids.includes(k.id)), ...(data || [])];
+  $('#modal').classList.remove('open'); toast(`📋 Kieplijst ${datumKort(KB.datum + 'T12:00')} opgeslagen: ${rijen.length} ${rijen.length === 1 ? 'partij' : 'partijen'} op ${KB.lijnen.length} ${KB.lijnen.length === 1 ? 'lijn' : 'lijnen'}`); render(true);
+}
+async function kbWeg() {
+  if (!await bevestig('Kieplijst weghalen?', 'Wat al gekiept is blijft gewoon geboekt.')) return;
+  const {error} = await sb.from('kiep_planning').delete().in('id', KB.ids); if (error) { toast(foutTekst(error), 1); return; }
+  S.kiep_planning = (S.kiep_planning || []).filter(k => !KB.ids.includes(k.id)); $('#modal').classList.remove('open'); render(true);
+}
+async function kbKopie(sleutel) {
+  const o = kpLijsten().find(l => l.sleutel === sleutel); if (!o) return;
+  const w = await formulier('⧉ Kieplijst kopiëren', [{k: 'datum', label: 'Naar welke dag', type: 'date', waarde: dKey(new Date(Date.now() + 864e5))}], 'Kopiëren'); if (!w?.datum) return;
+  const id = crypto.randomUUID?.() || String(Date.now());
+  const rijen = o.rijen.map(k => ({partij_id: k.partij_id, aantal: k.aantal, lijn: k.lijn || null, datum: w.datum, volgorde: k.volgorde, notitie: k.notitie, lijst_id: id, lijst_naam: o.naam || null, koelcel: null, door: naamMe()}));
+  const {data, error} = await sb.from('kiep_planning').insert(rijen).select(); if (error) { toast(foutTekst(error), 1); return; }
+  S.kiep_planning = [...(S.kiep_planning || []), ...(data || [])]; toast(`⧉ Gekopieerd naar ${datumKort(w.datum + 'T12:00')}`); render(true);
+}
+// overzicht: alle geplande kieplijsten (vandaag en verder vooruit, en de laatste dagen terug)
+let KL_TERUG = false;
+function htmlKieplijsten() {
+  const nu = vandaag(), vanaf = KL_TERUG ? dKey(new Date(Date.now() - 14 * 864e5)) : nu, l = kpLijsten(vanaf), beh = kpMag();
+  const kaart = o => { const lijnen = [...new Set(o.rijen.map(k => k.lijn || ''))];
+    const tot = o.rijen.reduce((a, k) => a + n0(k.aantal), 0), gek = o.rijen.reduce((a, k) => a + Math.min(n0(k.aantal) || Infinity, kpGekiept(k.partij_id, o.datum, k.lijn)), 0);
+    return `<section class="kaartje klKaart ${o.datum < nu ? 'oud' : o.datum === nu ? 'vandaag' : ''}"><div class="klKop"><div><b>${o.datum === nu ? '🔴 Vandaag' : esc(sorDatum(o.datum))}</b>${o.naam ? ` · ${esc(o.naam)}` : ''}
+        <small>${lijnen.length} ${lijnen.length === 1 ? 'lijn' : 'lijnen'} · ${o.rijen.length} ${o.rijen.length === 1 ? 'partij' : 'partijen'}${tot ? ` · ${fmt(gek)} / ${fmt(tot)} bakken gekiept` : ''}</small></div>
+      ${beh ? `<span class="logknoppen"><button class="weg" title="Kopiëren naar een andere dag" onclick="kbKopie('${o.sleutel}')">⧉</button><button class="knop klein" style="width:auto" onclick="kbOpen('${o.sleutel}')">✏️ Aanpassen</button></span>` : ''}</div>
+      <div class="klLijnen">${lijnen.map(n => `<div class="klLijn"><div class="klLijnNaam">🏭 ${n ? esc(lijnKort(n)) : 'Zonder lijn'}</div>${o.rijen.filter(k => (k.lijn || '') === n).map((k, i) => { const y = (S.partijen || []).find(p => p.id === k.partij_id) || {}, g = kpGekiept(k.partij_id, o.datum, k.lijn), af = k.aantal && g >= +k.aantal;
+        return `<div class="klRij ${af ? 'af' : ''}"><span>${af ? '✅' : i + 1}</span><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b><small>${k.aantal ? `${fmt(g)} / ${fmt(+k.aantal)}` : g ? fmt(g) + ' gekiept' : ''}</small></div>`; }).join('')}</div>`).join('')}</div></section>`; };
+  return `<section class="kaartje"><h4>📋 Kieplijsten <small>wat er per dag en per lijn gekiept moet worden</small></h4>
+      <div class="rij" style="flex-wrap:wrap">${beh ? `<button class="knop" style="width:auto" onclick="kbOpen()">＋ Nieuwe kieplijst</button>` : ''}<button class="knop licht" style="width:auto" onclick="KL_TERUG=!KL_TERUG;render(true)">${KL_TERUG ? '⏩ Alleen vandaag en verder' : '⏪ Ook de afgelopen 2 weken'}</button></div></section>
+    ${l.length ? l.map(kaart).join('') : '<section class="kaartje"><p class="hint">Nog geen kieplijsten gepland.</p></section>'}`;
+}
 /* ---------- kiepplanning: op de computer invullen wat er gekiept moet worden ---------- */
 let kpDatum = null, KP_LAATSTE_LIJN = '';
 const kpLijst = d => (S.kiep_planning || []).filter(k => k.datum === d).sort((a, c) => a.volgorde - c.volgorde || String(a.created_at).localeCompare(String(c.created_at)));
@@ -20023,7 +20128,7 @@ function htmlKiepPlanning() {
       return `<div class="srRij"><div class="srDatum"><b>${i + 1}</b></div><div class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')} ${esc(y.klasse || '')}${k.aantal ? ' · ' + getal(+k.aantal) + ' bakken' : ''}</b>
         <small>${[kpPlekken(k.partij_id).map(o => o.waarde ? `${kcIcoon(kcPlek(o.waarde))} ${esc(o.waarde)}: ${getal(o.n)}` : `🚜 veld: ${getal(o.n)}`).join(' · ') || 'staat nergens meer', g ? `${getal(g)} gekiept` : '', k.notitie ? esc(k.notitie) : ''].filter(Boolean).join(' · ')}</small></div>
         <span class="logknoppen"><button class="weg" title="Hoger" onclick="kpSchuif('${k.id}',-1)">▲</button><button class="weg" title="Lager" onclick="kpSchuif('${k.id}',1)">▼</button><button class="weg" title="Aanpassen" onclick="kpForm('${k.id}')">✏️</button><button class="weg" title="Weghalen" onclick="kpWeg('${k.id}')">✖</button></span></div>`; }).join('')).join('') : '<p class="hint">Nog niets ingepland voor deze dag.</p>'}
-    <div class="rij"><button class="knop" onclick="kpForm()">＋ Partij inplannen</button>${l.length ? '' : `<button class="knop licht" onclick="kpKopieer()">↻ Lijst van de vorige dag overnemen</button>`}</div></section>`;
+    <div class="rij" style="flex-wrap:wrap"><button class="knop" style="width:auto" onclick="kbOpen(null, kpDatum || vandaag())">＋ Kieplijst maken (lijnen + partijen)</button>${l.length ? `<button class="knop licht" style="width:auto" onclick="kbOpen('${kpLijstSleutel(l[0])}')">✏️ Lijst aanpassen</button>` : `<button class="knop licht" style="width:auto" onclick="kpKopieer()">↻ Lijst van de vorige dag overnemen</button>`}<button class="knop licht" style="width:auto" onclick="zetTab('kieplijsten')">📋 Alle geplande kieplijsten</button></div></section>`;
 }
 // waar staan de kisten van deze partij: per koelcel (en van het veld), de oudste eerst
 function kpPlekken(pid) {
@@ -20088,11 +20193,28 @@ function kiepZetTab(t) {
 }
 async function kiepPlanLijn(n) { if (kiepLijnNu() === n) return; if (!n) { KP_ZONDER = true; kiepVerversen(); return; } KP_ZONDER = false; await kiepZetLijn(n); }
 let KP_ZONDER = false;
+// kieplijsten van vandaag als kaarten; tik = de lijst over het hele scherm (lijnknoppen + bakken in volgorde), ✕ = dicht
+let KP_OPEN = (() => { try { return localStorage.getItem('kpOpen') || null; } catch { return null; } })();
+function kpOpenZet(s) { KP_OPEN = s; try { s ? localStorage.setItem('kpOpen', s) : localStorage.removeItem('kpOpen'); } catch {} kiepVerversen(); }
 function kiepPlanHtml(groot) {
-  const d = vandaag(), alle = kpLijst(d); if (!alle.length) return groot ? '<p class="kiepUitleg">Er is voor vandaag niets ingepland.</p>' : '';
+  const d = vandaag(), lijsten = kpLijsten(d).filter(o => o.datum === d);
+  if (!lijsten.length) return groot ? '<p class="kiepUitleg">Er is voor vandaag niets ingepland.</p>' : '';
+  if (!groot) return kiepPlanLijst(kpLijst(d), false);
+  const open = lijsten.find(o => o.sleutel === KP_OPEN);
+  const kaart = o => { const lijnen = [...new Set(o.rijen.map(k => k.lijn || ''))], nog = o.rijen.filter(k => !(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal)).length;
+    return `<button class="kpLijstKaart ${nog ? '' : 'af'}" onclick="kpOpenZet('${o.sleutel}')"><span class="i">📋</span><span class="t"><b>${o.naam ? esc(o.naam) : 'Kieplijst van vandaag'}</b>
+      <small>${lijnen.map(n => n ? esc(lijnKort(n)) : 'zonder lijn').join(' · ')} · ${o.rijen.length} ${o.rijen.length === 1 ? 'partij' : 'partijen'}</small></span><span class="n">${nog ? `<b>${nog}</b>te doen` : '✅<br>klaar'}</span></button>`; };
+  return `<div class="kpLijstKaarten">${lijsten.map(kaart).join('')}</div>`
+    + (open ? `<div id="kpVol"><div class="kpVolKop"><div><b>📋 ${open.naam ? esc(open.naam) : 'Kieplijst van vandaag'}</b><small>Vandaag ${fmt((S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === d).reduce((a, i) => a + n0(i.bakken), 0))} gekiept (alle tablets samen)</small></div>
+        <button class="kpVolX" onclick="kpOpenZet(null)" aria-label="Sluiten">✕</button></div>
+        ${(() => { const lt = kiepLaatste(), lx = lt && (S.partijen || []).find(x => x.id === lt.partij_id); return lt ? `<button class="kiepTerug" onclick="kiepTerug()">↶ Oeps, laatste terug<small>${esc(lx ? partijKort(lx) : '')} · ${tijdKort(lt.created_at)}</small></button>` : ''; })()}
+        <div class="kiepUitleg">Dit moet er vandaag gekiept worden. Tik op een regel om te kiepen.</div>${kiepPlanLijst(open.rijen, true)}</div>` : '');
+}
+function kiepPlanLijst(alle, groot) {
+  const d = vandaag();
   // lijnen in de planning: grote knoppen bovenaan; je ziet alleen de bakken van de gekozen lijn, in de opgegeven volgorde
   const lijnen = kpLijnen(d), metLijn = lijnen.some(Boolean), nu = kiepLijnNu(), kies = KP_ZONDER && lijnen.includes('') ? '' : lijnen.includes(nu) ? nu : null;
-  const nogOp = lijn => kpLijst(d).filter(k => (k.lijn || '') === lijn && !(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal)).length;
+  const nogOp = lijn => alle.filter(k => (k.lijn || '') === lijn && !(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal)).length;
   const knoppen = metLijn ? `<div class="kpLijnKnoppen">${lijnen.map(n => `<button class="${n === kies ? 'aan' : ''}" onclick='kiepPlanLijn(${esc(JSON.stringify(n))})'><b>${n ? esc(lijnKort(n)) : 'Zonder lijn'}</b><small>${nogOp(n) ? nogOp(n) + ' te doen' : '✅ klaar'}</small></button>`).join('')}</div>
     ${kies == null ? '<div class="kiepUitleg" style="color:#ffd54f">👆 Tik op de lijn waar je kiept.</div>' : ''}` : '';
   const l = metLijn && kies != null ? alle.filter(k => (k.lijn || '') === kies) : metLijn && groot ? [] : alle;
