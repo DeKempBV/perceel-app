@@ -1279,6 +1279,15 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .resGroep>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:flex-start;padding:10px 12px}.resGroep>summary::-webkit-details-marker{display:none}
 .resGIcoon{font-size:22px;line-height:1}.resGTekst{display:flex;flex-direction:column;gap:2px;min-width:0}.resGTekst small{color:#667}.resGCijfers{font-size:15px;color:#1f4d2b}.resGCor{color:#c62828}
 .resGTabel{width:100%;border-collapse:collapse;font-size:14px}.resGTabel td{padding:5px 12px;border-top:1px solid #eef2ec;vertical-align:middle}.resGTabel td:first-child{width:52px;color:#667}.resGTabel td:nth-child(2){width:80px;font-weight:600}.resGTabel td:last-child{width:44px;text-align:right}.resGTabel tr.cor td{color:#c62828}.resGTabel small{color:#888}
+.kChips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.kChip{display:inline-flex;align-items:center;gap:5px;border:1px solid #dde5de;border-radius:9px;padding:2px 8px 2px 4px;font-size:12px;background:#fff;color:#333}.kChip i{width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.25);flex:none}.kChip small{color:#778}.kChip.beperkt{opacity:.6}
+.kKaartjes summary{cursor:pointer;font-size:12px;color:#557;margin-top:2px}.pNr{display:inline-block;background:#eceff1;color:#455a64;border-radius:6px;padding:0 5px;font-size:11px;font-weight:700}
+.fustKaart{border:1px solid #dfe8e0;border-top:5px solid #6d4c41;border-radius:14px;background:#fbfdfb;padding:12px 14px;display:flex;flex-direction:column;gap:6px}.fustKop{display:flex;gap:10px;align-items:center}.fustKop b{display:block;font-size:16px}.fustKop small{color:#667}.fustIc{font-size:26px}
+.fustNodig{font-size:13px;background:#e8f5e9;border-radius:8px;padding:5px 8px}.fustTekort{color:#b71c1c}.fustLot{display:grid;grid-template-columns:60px 1fr auto auto;gap:6px;font-size:13px;padding:3px 0;border-top:1px solid #eee;align-items:center}
+.fustTabel{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}.fustTabel th,.fustTabel td{padding:4px 8px;border-bottom:1px solid #eef2ec;text-align:left;white-space:nowrap}.fustTabel th{color:#557;font-weight:600}.fustKasBlok{margin:8px 0}.fustKasBlok summary{cursor:pointer;padding:6px 0}
+.bmKeten{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;color:#557;margin:8px 0}.bmKeten span{background:#eef6ef;border-radius:8px;padding:4px 8px;color:#1f4d2b;font-weight:600}.bmKeten small{display:block;font-weight:400;color:#667}
+.bmTabel{border-collapse:collapse;font-size:13px;min-width:100%}.bmTabel th{font-size:12px;color:#557;text-align:left;padding:4px;white-space:nowrap}.bmTabel td{padding:3px 4px;border-top:1px solid #eef2ec;vertical-align:middle}.bmTabel .link{white-space:nowrap;font-weight:700}
+.bmIn{width:92px;font:inherit;font-size:14px;padding:6px;border:1px solid #d5ded8;border-radius:8px;text-align:right}.bmRes{white-space:nowrap}.bmRes small{color:#778;margin:0 4px 0 2px}.bmPB{color:#2e7d32;font-size:16px}
+.bmDetail{background:#f7faf7;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.bmStap{display:flex;flex-direction:column;gap:2px;font-size:13px}.bmStap>b{font-size:14px;color:#1f4d2b}
 .kcGroep{margin:0}.kcGroep>summary{list-style:none;cursor:pointer}.kcGroep>summary::-webkit-details-marker{display:none}.kcGroep[open]>summary{background:#eef6ef}.kcGroep>.kcItem{margin-left:14px}
 #kiepPop .hfWissel{display:block;margin:14px auto 0;border:0;background:none;color:#1565c0;font:600 15px/1.2 system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 #kiepPop .hfKeuze{display:flex;flex-direction:column;gap:6px;margin-top:12px}#kiepPop .hfKeuze button{border:2px solid #d5ded8;background:#fff;border-radius:12px;padding:10px;font:15px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}#kiepPop .hfKeuze button.aan{border-color:#2e7d32;background:#e8f5e9}#kiepPop .hfKeuze small{display:block;color:#5d6b62}
@@ -3432,6 +3441,12 @@ async function bewerkRas(id, nieuw) {
     $('#modal').innerHTML = `<div class="dialoog"><h3>✏️ ${pl ? esc(pl.naam) + ' – ' : ''}${esc(r.naam)}</h3>
       ${nieuw ? '<p class="hint">Nieuwe soort aangemaakt. Vul hieronder meteen de partijgegevens in (batch, NAK-nummer, klasse…), of doe het later.</p>' : ''}
       <label>Naam van de soort</label><input class="veld" id="rbNaam" value="${esc(r.naam)}" ${mag('soorten_beheren') ? '' : 'disabled'}>
+      ${(() => { const dis = mag('soorten_beheren') ? '' : 'disabled', reg = rasRegister(), pap = (reg.papier || []).filter(x => x.in_gebruik || x.naam === r.palletkaart).map(x => x.naam);
+        const kaart = r.kaartjes && typeof r.kaartjes === 'object' ? Object.entries(r.kaartjes).map(([a, b]) => a + ': ' + b).join('\n') : '';
+        return `<div class="rij" style="gap:8px"><div class="flex1"><label>Kweker</label><input class="veld" id="rbKw" value="${esc(r.kweker || '')}" ${dis}></div><div class="flex1"><label>Selectienummer</label><input class="veld" id="rbSel" value="${esc(r.selectie || '')}" ${dis}></div></div>
+        <div class="rij" style="gap:8px"><div class="flex1"><label>Merknaam</label><input class="veld" id="rbMerk" value="${esc(r.merknaam || '')}" ${dis}></div><div class="flex1"><label>Draagtype</label><select class="veld" id="rbDraag" ${dis}>${['', 'Eenmaaldrager', 'Doordrager'].map(x => `<option ${x === (r.draagtype || '') ? 'selected' : ''} value="${x}">${x || '–'}</option>`).join('')}</select></div></div>
+        <div class="rij" style="gap:8px"><div class="flex1"><label>Palletkaart (papierkleur)</label><select class="veld" id="rbPal" ${dis}><option value="">–</option>${[...new Set([...pap, ...(r.palletkaart ? [r.palletkaart] : [])])].map(x => `<option ${x === r.palletkaart ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div><div class="flex1"><label>Zakkleur</label><input class="veld" id="rbZak" value="${esc(r.zakkleur || '')}" ${dis}></div></div>
+        <label>🏷️ Scankaartjes per sortering <small class="hint">één per regel, bijv. "WB H: Geel"</small></label><textarea class="veld" id="rbKaart" rows="4" ${dis}>${esc(kaart)}</textarea>`; })()}
       <label>📝 Aantekeningen</label><textarea class="veld" id="rbNot" rows="3" placeholder="bijv. vroeg/laat ras, gevoelig voor ziektes, opbrengst vorig jaar, leverancier…" ${mag('soorten_beheren') ? '' : 'disabled'}>${esc(r.notitie || '')}</textarea>
       <label>🏷️ Partijen (teeltjaar ${esc(seizoenNaam(bekeken))})</label>
       <div id="rbPartijen">${pr.length ? partijLijstPerPerceel(pr) : '<p class="hint">Nog geen partijen van deze soort.</p>'}</div>
@@ -3439,17 +3454,267 @@ async function bewerkRas(id, nieuw) {
       <button class="knop" id="mJa">Opslaan</button><button class="knop licht" id="mNee">Sluiten</button></div>`;
     const m = $('#modal'); m.classList.add('open');
     $('#mNee').onclick = () => { m.classList.remove('open'); klaar(null); };
-    $('#mJa').onclick = () => { const v = {naam: $('#rbNaam').value.trim(), notitie: $('#rbNot').value.trim()}; m.classList.remove('open'); klaar(v); };
+    $('#mJa').onclick = () => { const kaart = {}; $('#rbKaart').value.split('\n').forEach(l => { const [a, ...b] = l.split(':'); if (a.trim() && b.join(':').trim()) kaart[a.trim()] = b.join(':').trim(); });
+      const v = {naam: $('#rbNaam').value.trim(), notitie: $('#rbNot').value.trim(), extra: {kweker: $('#rbKw').value.trim() || null, selectie: $('#rbSel').value.trim() || null, merknaam: $('#rbMerk').value.trim() || null,
+        draagtype: $('#rbDraag').value || null, palletkaart: $('#rbPal').value || null, zakkleur: $('#rbZak').value.trim() || null, kaartjes: Object.keys(kaart).length ? kaart : null}}; m.classList.remove('open'); klaar(v); };
     if ($('#rbNieuw')) $('#rbNieuw').onclick = () => { m.classList.remove('open'); klaar(null); partijenToevoegen('', {soort_id: r.soort_id, ras: r.naam}); };
   });
   if (!w || !mag('soorten_beheren')) return;
-  if (w.naam === r.naam && (w.notitie || null) === (r.notitie || null)) return;
+  const extraAnders = Object.entries(w.extra || {}).some(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(r[k] ?? null));
+  if (w.naam === r.naam && (w.notitie || null) === (r.notitie || null) && !extraAnders) return;
   if (!w.naam) { toast('Geef de soort een naam', 1); return; }
   if (rassenVan(r.soort_id).some(x => x.id !== id && x.naam.toLowerCase() === w.naam.toLowerCase())) { toast(`Deze plant heeft al een soort "${w.naam}"`, 1); return; }
-  const patch = {naam: w.naam, notitie: w.notitie || null}, oud = {naam: r.naam, notitie: r.notitie};
+  const patch = {naam: w.naam, notitie: w.notitie || null, ...(extraAnders ? w.extra : {})}, oud = Object.fromEntries(Object.keys(patch).map(k => [k, r[k]]));
   Object.assign(r, patch); render(true);
-  const {error} = await sb.from('rassen').update(patch).eq('id', id);
+  let {error} = await sb.from('rassen').update(patch).eq('id', id);
+  if (error && /kweker|palletkaart|kaartjes|column/i.test(error.message || '')) { toast('Draai eerst basisregister.sql in Supabase voor kweker, palletkaart en scankaartjes', 1); ({error} = await sb.from('rassen').update({naam: w.naam, notitie: w.notitie || null}).eq('id', id)); }
   if (error) { Object.assign(r, oud); render(true); toast('Opslaan mislukt: ' + foutTekst(error), 1); } else toast('Soort opgeslagen');
+}
+/* =====================================================================================
+   FUST (trays): wat hebben we, waar ligt het in de kassen, wat is er ingekocht
+   (uit de Excel "Basisregistratie fust Tray / Mini tray / Misted Tip")
+   ===================================================================================== */
+const fustReg = () => { try { return JSON.parse(S.inst?.fust_register || 'null') || {partijen: [], kassen: [], inkoop: []}; } catch { return {partijen: [], kassen: [], inkoop: []}; } };
+const FUST_ICOON = {'Tray': '🟫', 'Mini tray': '▦', 'Misted Tip': '💧'};
+let fustKas = null;
+function fustTypen() {
+  const r = fustReg(), per = new Map(), sl = c => String(c || '').toUpperCase().replace(/\/NB?$/, '');   // MT-BK-16/N en MT-BK-16/NB zijn dezelfde tray
+  (r.partijen || []).forEach(p => { const o = per.get(sl(p.code)) || {code: p.code, soort: p.soort, omschrijving: p.omschrijving, leverancier: p.leverancier, gaten: p.gaten, gebruik: p.gebruik, nestbaar: p.nestbaar, pootjes: p.pootjes, artikel: p.artikel, stuks: 0, partijen: []};
+    o.stuks += +p.stuks || 0; o.partijen.push(p); if (!/2e hands/i.test(p.omschrijving || '')) o.omschrijving = p.omschrijving; per.set(sl(p.code), o); });
+  // ook types die alleen in de kassen voorkomen (bijv. Herkuplast eenmalig)
+  (r.kassen || []).forEach(k => { if (!per.has(sl(k.code))) per.set(sl(k.code), {code: k.code, soort: /^MIS/.test(k.code) ? 'Misted Tip' : /^MT/.test(k.code) ? 'Mini tray' : 'Tray', omschrijving: k.omschrijving, gaten: k.gaten, gebruik: /\/EM/.test(k.code) ? 'EM' : 'MM', stuks: 0, partijen: []}); });
+  // hoeveel er in één kas passen als die helemaal met dit type gevuld wordt (de indeling per kas zijn alternatieven, geen behoefte)
+  per.forEach(o => { const m = new Map(); (r.kassen || []).filter(k => sl(k.code) === sl(o.code)).forEach(k => m.set(k.kas, (m.get(k.kas) || 0) + (+k.trays || 0))); o.perKas = [...m].filter(([, n]) => n > 0); });
+  return [...per.values()].sort((a, b) => (a.soort || '').localeCompare(b.soort || '') || (a.gaten || 0) - (b.gaten || 0));
+}
+async function fustBewaar(r) {
+  const {error} = await sb.rpc('zet_fust_register', {p_waarde: JSON.stringify(r)});
+  if (error) { toast(/zet_fust_register|schema cache/i.test(error.message) ? 'Draai eerst fust_basismateriaal.sql in Supabase' : foutTekst(error), 1); return false; }
+  S.inst = {...(S.inst || {}), fust_register: JSON.stringify(r)}; render(true); return true;
+}
+function htmlFust() {
+  const r = fustReg(), typen = fustTypen(), beh = mag('voorraad_beheren');
+  if (!typen.length) return `<section class="kaartje"><h4>📦 Fust</h4><p class="hint">Nog geen fust. Draai fust_basismateriaal.sql in Supabase om de basisregistratie van de trays in te laden.</p></section>`;
+  const totT = typen.reduce((a, t) => a + t.stuks, 0), totP = typen.reduce((a, t) => a + t.stuks * (+t.gaten || 0), 0);
+  const kassen = [...new Set((r.kassen || []).map(k => k.kas))];
+  const kaart = t => {
+    return `<div class="fustKaart"><div class="fustKop"><span class="fustIc">${FUST_ICOON[t.soort] || '📦'}</span><div><b>${esc(t.omschrijving || t.code)}</b><small>${esc(t.code)}${t.leverancier ? ' · ' + esc(t.leverancier) : ''}</small></div></div>
+      <div class="kcGroot">${getal(t.stuks)}<span>stuks</span></div>
+      <small>${t.gaten ? `${t.gaten} gaten · ${getal(t.stuks * t.gaten)} plantplaatsen` : ''}</small>
+      <div class="kChips">${t.gebruik ? `<span class="kChip">${t.gebruik === 'EM' ? 'eenmalig' : 'meermalig'}</span>` : ''}${t.nestbaar ? '<span class="kChip">nestbaar</span>' : ''}${t.pootjes ? `<span class="kChip">pootjes ${t.pootjes} mm</span>` : ''}</div>
+      ${t.perKas.length ? `<div class="fustNodig">Een hele kas vol: ${t.perKas.map(([k, n]) => `${esc(k.replace(/^kas\s*/i, ''))} <b>${getal(n)}</b>${t.stuks ? (t.stuks >= n ? ' ✓' : ` <span class="fustTekort">(${getal(n - t.stuks)} te weinig)</span>`) : ''}`).join(' · ')}</div>` : ''}
+      ${t.partijen.length ? `<details><summary>${t.partijen.length} ${t.partijen.length === 1 ? 'aankoop' : 'aankopen'}</summary>${t.partijen.map(p => `<div class="fustLot"><span>${esc(p.jaar || '?')}</span><span>${esc(p.omschrijving || '')}</span><b>${getal(p.stuks || 0)}</b>${beh ? `<button class="weg" title="Weghalen" onclick="fustLotWeg(${(r.partijen || []).indexOf(p)})">×</button>` : ''}</div>`).join('')}</details>` : ''}</div>`; };
+  return `<section class="kaartje"><h4>📦 Fust: trays, mini trays en misted tip</h4>
+      <div class="resTegels"><div class="resTegel"><small>Trays in bezit</small><b>${getal(totT)}</b></div><div class="resTegel"><small>Plantplaatsen</small><b>${getal(totP)}</b></div><div class="resTegel"><small>Soorten</small><b>${typen.length}</b></div></div>
+      ${beh ? '<button class="knop licht klein" onclick="fustAankoop()">＋ Aankoop toevoegen</button>' : ''}
+      <div class="kcKaarten">${typen.map(kaart).join('')}</div></section>
+    ${kassen.length ? `<section class="kaartje"><h4>🏠 Indeling per kas</h4><p class="hint" style="margin-top:0">Hoeveel trays er per kas en afdeling passen, en hoeveel planten dat zijn. Elk type is een keuze: een afdeling ligt vol met óf het ene óf het andere type.</p>
+      <div class="chips">${kassen.map(k => `<button class="chip ${fustKas === k ? 'aan' : ''}" onclick="fustKas=${fustKas === k ? 'null' : esc(JSON.stringify(k))};render(true)">${esc(k)}</button>`).join('')}</div>
+      ${kassen.filter(k => !fustKas || k === fustKas).map(k => { const l = (r.kassen || []).filter(x => x.kas === k), pl = l.reduce((a, x) => a + (+x.planten || 0), 0);
+        const perType = new Map(); l.forEach(x => { const o = perType.get(x.code) || {code: x.code, oms: x.omschrijving, trays: 0, planten: 0}; o.trays += +x.trays || 0; o.planten += +x.planten || 0; perType.set(x.code, o); });
+        return `<details class="fustKasBlok" ${fustKas === k ? 'open' : ''}><summary><b>${esc(k)}</b> · ${getal(pl)} plantplaatsen</summary>
+          <div class="kcTot">${[...perType.values()].map(o => `<div class="kcTotRij"><b>${esc(o.oms || o.code)}</b><span>${o.trays ? getal(o.trays) + ' trays' : ''}</span><small>${getal(o.planten)} planten</small></div>`).join('')}</div>
+          <div style="overflow-x:auto"><table class="fustTabel"><tr><th>Afdeling</th><th>Kant</th><th>Tray</th><th>Trays/vak</th><th>Vakken</th><th>Trays</th><th>Planten</th></tr>
+          ${l.map(x => `<tr><td>${esc(x.afdeling || '')}</td><td>${esc(x.kant || '')}</td><td>${esc(x.code)}</td><td>${x.trays_vak ? getal(x.trays_vak) : ''}</td><td>${x.vakken ?? ''}</td><td>${x.trays ? getal(x.trays) : ''}</td><td>${getal(x.planten || 0)}</td></tr>`).join('')}</table></div></details>`; }).join('')}</section>` : ''}
+    ${(r.inkoop || []).length ? `<section class="kaartje"><details><summary><b>🧾 Inkoop Beekenkamp sinds 2008</b> · ${(r.inkoop || []).length} regels</summary>
+      <table class="fustTabel"><tr><th>Jaar</th><th>Artikel</th><th>Omschrijving</th><th>Stuks</th></tr>${r.inkoop.map(x => `<tr><td>${esc(x.jaar)}</td><td>${esc(x.artikel || '')}</td><td>${esc(x.omschrijving || '')}</td><td>${getal(x.stuks || 0)}</td></tr>`).join('')}</table></details></section>` : ''}`;
+}
+async function fustAankoop() {
+  const typen = fustTypen();
+  const w = await formulier('＋ Aankoop fust', [
+    {k: 'code', label: 'Welke tray?', type: 'select', waarde: typen[0]?.code || '', opties: [...typen.map(t => [t.code, `${t.omschrijving || t.code} (${t.code})`]), ['_nieuw', '＋ Nieuw soort tray']]},
+    {k: 'nieuwCode', label: 'Code (intern), bijv. T-BK-18/MM/NB', als: ['code', '_nieuw']}, {k: 'oms', label: 'Omschrijving', als: ['code', '_nieuw']},
+    {k: 'soort', label: 'Soort', type: 'select', waarde: 'Tray', opties: [['Tray', 'Tray'], ['Mini tray', 'Mini tray'], ['Misted Tip', 'Misted Tip']], als: ['code', '_nieuw']},
+    {k: 'gaten', label: 'Aantal gaten', type: 'number', als: ['code', '_nieuw']}, {k: 'lev', label: 'Leverancier', waarde: 'Beekenkamp', als: ['code', '_nieuw']},
+    {k: 'jaar', label: 'Jaar', waarde: String(new Date().getFullYear())}, {k: 'stuks', label: 'Aantal stuks', type: 'number'}, {k: 'tweedehands', label: 'Tweedehands?', type: 'select', waarde: '', opties: [['', 'Nee, nieuw'], ['ja', 'Ja, 2e hands']]}],
+    'Toevoegen', r => !(+r.stuks > 0) ? ['Vul het aantal in', 'stuks'] : r.code === '_nieuw' && !r.nieuwCode.trim() ? ['Geef de tray een code', 'nieuwCode'] : '');
+  if (!w) return;
+  const t = typen.find(x => x.code === w.code), r = fustReg();
+  const p = t ? {soort: t.soort, leverancier: t.leverancier, jaar: w.jaar, omschrijving: (t.omschrijving || '') + (w.tweedehands ? ' 2e hands' : ''), gebruik: t.gebruik, gaten: t.gaten, nestbaar: t.nestbaar, pootjes: t.pootjes, artikel: t.artikel, code: t.code, stuks: +w.stuks}
+    : {soort: w.soort, leverancier: w.lev, jaar: w.jaar, omschrijving: w.oms + (w.tweedehands ? ' 2e hands' : ''), gebruik: 'MM', gaten: +w.gaten || null, code: w.nieuwCode.trim(), stuks: +w.stuks};
+  r.partijen = [...(r.partijen || []), p]; if (await fustBewaar(r)) toast(`📦 ${getal(+w.stuks)} ${p.omschrijving} toegevoegd`);
+}
+async function fustLotWeg(i) {
+  const r = fustReg(), p = r.partijen?.[i]; if (!p) return;
+  if (!await bevestigJa('Aankoop weghalen?', `${esc(p.jaar || '')} · ${esc(p.omschrijving || p.code)} · ${getal(p.stuks || 0)} stuks`, 'Weghalen')) return;
+  r.partijen.splice(i, 1); if (await fustBewaar(r)) toast('Weggehaald');
+}
+
+/* =====================================================================================
+   REKENHULP BASISMATERIAAL — zoals Gloria's "Planning basismateriaal op verwachte verkoop" (2021)
+   Achteruit rekenen, per ras:
+     verwachte verkoop (A-planten) ÷ A-% = totaal te telen  (de rest zijn B-planten, voor opkweek)
+     verkoop ÷ opbrengst per ha (veld) of per strekkende meter (kas) = benodigd oppervlak
+     oppervlak × moederplanten per ha/m1 = moederplanten (BM2) om te planten  (+ verkoop frigo BM3)
+     moederplanten ÷ BM-planten per m² kas = m² kas voor de vermeerdering
+     m² × moederplanten per m² = BM1-moederplanten
+     BM1 ÷ planten per PB-plant = aantal PB-jongeplanten   (+ "PB laat" voor de verkoop frigo BM1)
+   ===================================================================================== */
+const BM_AFZET = [['HS', 'Hangend stek', 'm1'], ['LS', 'Liggend stek', 'm1'], ['SS', 'Stro stek', 'ha'], ['VV', 'Vers vroeg', 'ha'], ['VL', 'Vers laat', 'ha'], ['FR', 'Frigo', 'ha'], ['FB', 'Frigo BIO', 'ha']];
+const BM_STD = {afzet: {HS: {A: .75, opbr: 300, mp: 12}, LS: {A: .75, opbr: 300, mp: 8}, SS: {A: .8, opbr: 550000, mp: 35000}, VV: {A: .75, opbr: 350000, mp: 35000}, VL: {A: .75, opbr: 350000, mp: 35000}, FR: {A: .97, opbr: 650000, mp: 18000}, FB: {A: .97, opbr: 650000, mp: 18000}}, bm_m2: 80, mp_m2: 2, pl_pb: 200, corr: 1.1};
+const BMP = {seizoen: null, data: null, laadt: false, open: null, t: null};
+const bmKen = () => { try { const k = JSON.parse(S.inst?.bm_kengetallen || 'null'); return {std: {...BM_STD, ...(k?.std || {}), afzet: {...BM_STD.afzet, ...(k?.std?.afzet || {})}}, ras: k?.ras || {}}; } catch { return {std: BM_STD, ras: {}}; } };
+const bmSl = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function bmKenRas(ras) { const k = bmKen(); return Object.entries(k.ras).find(([n]) => bmSl(n) === bmSl(ras))?.[1] || {}; }
+// kengetal voor een ras: eigen waarde → anders de standaard
+function bmK(ras, afz, veld) { const r = bmKenRas(ras), s = bmKen().std; return afz ? (+r.afzet?.[afz]?.[veld] || +s.afzet?.[afz]?.[veld] || 0) : (+r[veld] || +s[veld] || 0); }
+function bmReken(ras, rij) {
+  const uit = {afzet: {}, MPveld: 0, ha: 0, m1: 0};
+  BM_AFZET.forEach(([k, , een]) => { const v = +rij.verkoop?.[k] || 0; if (!v) return;
+    const A = bmK(ras, k, 'A') || 1, opbr = bmK(ras, k, 'opbr'), mp = bmK(ras, k, 'mp'), totaal = v / A, opp = opbr ? v / opbr : 0, MP = opp * mp;
+    uit.afzet[k] = {verkoop: v, A, totaal, B: totaal - v, opbr, opp, een, mp, MP}; uit.MPveld += MP; uit[een] += opp; });
+  uit.MP = Math.max(0, uit.MPveld + (+rij.bm3 || 0) - (+rij.derden || 0));
+  uit.bm_m2 = bmK(ras, null, 'bm_m2'); uit.mp_m2 = bmK(ras, null, 'mp_m2'); uit.pl_pb = bmK(ras, null, 'pl_pb');
+  uit.m2 = uit.bm_m2 ? uit.MP / uit.bm_m2 : 0; uit.MPkas = uit.m2 * uit.mp_m2;
+  uit.PB = uit.pl_pb ? uit.MPkas / uit.pl_pb : 0; uit.PBlaat = uit.pl_pb ? (+rij.bm1 || 0) / uit.pl_pb : 0;
+  return uit;
+}
+async function bmLaad() {
+  if (BMP.laadt) return; BMP.laadt = true;
+  const {data, error} = await sb.from('bm_plan').select('*').eq('seizoen_id', bekeken).maybeSingle();
+  BMP.laadt = false; BMP.seizoen = bekeken; BMP.fout = error && /bm_plan|schema cache|does not exist/i.test(error.message || '') ? 'sql' : null;
+  BMP.data = data?.data || {rassen: []}; render(true);
+}
+function bmBewaarLater() {
+  clearTimeout(BMP.t); BMP.t = setTimeout(async () => {
+    const {error} = await sb.from('bm_plan').upsert({seizoen_id: bekeken, data: BMP.data, door: naamMe(), updated_at: new Date().toISOString()});
+    if (error) toast(/bm_plan|schema cache/i.test(error.message) ? 'Draai eerst fust_basismateriaal.sql in Supabase' : foutTekst(error), 1);
+  }, 700);
+}
+function bmZet(i, pad, waarde) {
+  const r = BMP.data.rassen[i]; if (!r) return; const n = parseFloat(String(waarde).replace(/\./g, '').replace(',', '.')) || 0;
+  if (pad.startsWith('v.')) (r.verkoop ||= {})[pad.slice(2)] = n; else r[pad] = n;
+  bmBewaarLater(); bmVerversUitkomst();
+}
+// alleen de uitkomsten bijwerken, zodat je in de invulvakjes kunt blijven typen
+function bmVerversUitkomst() { const el = $('#bmUitkomst'); if (el) el.innerHTML = bmUitkomstHtml(); BMP.data.rassen.forEach((r, i) => { const c = $(`#bmRes${i}`); if (c) c.innerHTML = bmRijUitkomst(r); }); }
+const bmG = n => getal(Math.round(n)), bmD = (n, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('nl-NL');
+function bmRijUitkomst(r) { const u = bmReken(r.ras, r); return `<b>${bmG(u.MP)}</b><small>MP</small> · <b>${bmD(u.m2, 0)}</b><small>m²</small> · <b class="bmPB">${bmD(u.PB + u.PBlaat, 1)}</b><small>PB</small>`; }
+function bmUitkomstHtml() {
+  const l = (BMP.data?.rassen || []).map(r => bmReken(r.ras, r)), som = k => l.reduce((a, u) => a + (u[k] || 0), 0);
+  return `<div class="resTegels"><div class="resTegel"><small>Veld</small><b>${bmD(som('ha'), 2)} ha</b></div><div class="resTegel"><small>Kas (stek)</small><b>${bmG(som('m1'))} m1</b></div>
+    <div class="resTegel"><small>Moederplanten (BM2)</small><b>${bmG(som('MP'))}</b></div><div class="resTegel"><small>Kas vermeerdering</small><b>${bmG(som('m2'))} m²</b></div>
+    <div class="resTegel"><small>BM1-moederplanten</small><b>${bmG(som('MPkas'))}</b></div><div class="resTegel"><small>PB-jongeplanten</small><b>${bmD(som('PB') + som('PBlaat'), 1)}</b></div></div>`;
+}
+function htmlBmPlan() {
+  if (BMP.seizoen !== bekeken || !BMP.data) { bmLaad(); return '<section class="kaartje"><p class="hint">Laden…</p></section>'; }
+  if (BMP.fout === 'sql') return '<section class="kaartje"><h4>🧮 Basismateriaal</h4><p class="hint">Draai eerst fust_basismateriaal.sql in Supabase.</p></section>';
+  const beh = mag('partijen_beheren'), d = BMP.data, dis = beh ? '' : 'disabled';
+  const inp = (i, pad, v) => `<input class="bmIn" inputmode="numeric" ${dis} value="${v ? getal(v) : ''}" placeholder="–" onchange="bmZet(${i},'${pad}',this.value);this.value=this.value?getal(parseFloat(this.value.replace(/\\./g,'').replace(',','.'))||0):''">`;
+  return `<section class="kaartje"><h4>🧮 Planning basismateriaal · teeltjaar ${esc(seizoenNaam(bekeken))}</h4>
+      <p class="hint" style="margin-top:0">Vul per ras de <b>verwachte verkoop in A-planten</b> in. De app rekent terug hoeveel veld, moederplanten, kas en PB-jongeplanten je nodig hebt, zoals in Gloria's planningsbestand.</p>
+      <div class="bmKeten"><span>Verkoop A</span>→<span>÷ A-%<small>totaal telen</small></span>→<span>÷ opbrengst<small>ha / m1</small></span>→<span>× MP per ha<small>moederplanten BM2</small></span>→<span>÷ BM per m²<small>m² kas</small></span>→<span>× MP per m²<small>BM1</small></span>→<span>÷ planten per PB<small>PB nodig</small></span></div>
+      <div id="bmUitkomst">${bmUitkomstHtml()}</div>
+      ${beh ? `<div class="rij" style="flex-wrap:wrap;gap:6px"><button class="knop licht klein" onclick="bmRasErbij()">＋ Ras</button><button class="knop licht klein" onclick="bmVoorbeeld()">📥 Voorbeeld Gloria 2021 laden</button><button class="knop licht klein" onclick="bmKengetallen()">⚙️ Standaard kengetallen</button></div>` : ''}</section>
+    <section class="kaartje"><div style="overflow-x:auto"><table class="bmTabel"><tr><th>Ras</th>${BM_AFZET.map(([, l]) => `<th>${l}</th>`).join('')}<th>Frigo BM3</th><th>Frigo BM1</th><th>Uitkomst</th></tr>
+      ${d.rassen.map((r, i) => `<tr><td><button class="link" onclick="BMP.open=BMP.open===${i}?null:${i};render(true)"><i class="kleurstip klein" style="background:${esc((S.rassen || []).find(x => bmSl(x.naam) === bmSl(r.ras))?.kleur || '#ccc')}"></i> ${esc(r.ras)} ${BMP.open === i ? '▴' : '▾'}</button></td>
+        ${BM_AFZET.map(([k]) => `<td>${inp(i, 'v.' + k, r.verkoop?.[k])}</td>`).join('')}<td>${inp(i, 'bm3', r.bm3)}</td><td>${inp(i, 'bm1', r.bm1)}</td><td class="bmRes" id="bmRes${i}">${bmRijUitkomst(r)}</td></tr>
+        ${BMP.open === i ? `<tr><td colspan="${BM_AFZET.length + 4}">${bmDetailHtml(r, i)}</td></tr>` : ''}`).join('') || `<tr><td colspan="${BM_AFZET.length + 4}"><p class="hint">Nog geen rassen. Tik op ＋ Ras of laad het voorbeeld.</p></td></tr>`}</table></div>
+      <p class="hint">Alle aantallen in planten. Hangend en liggend stek rekenen per strekkende meter goot (m1), de rest per hectare.</p></section>`;
+}
+function bmDetailHtml(r, i) {
+  const u = bmReken(r.ras, r), beh = mag('partijen_beheren'), ex = r._excel;
+  return `<div class="bmDetail">
+    ${Object.entries(u.afzet).map(([k, a]) => `<div class="bmStap"><b>${esc(BM_AFZET.find(x => x[0] === k)[1])}</b>
+      <span>${bmG(a.verkoop)} A-planten ÷ ${bmD(a.A * 100, 1)}% A = <b>${bmG(a.totaal)}</b> telen (${bmG(a.B)} B-planten voor opkweek)</span>
+      <span>${bmG(a.verkoop)} ÷ ${bmG(a.opbr)} per ${a.een} = <b>${bmD(a.opp, a.een === 'ha' ? 2 : 0)} ${a.een}</b> × ${bmG(a.mp)} MP = <b>${bmG(a.MP)} moederplanten</b></span></div>`).join('') || '<p class="hint">Nog geen verkoop ingevuld.</p>'}
+    <div class="bmStap"><b>Vermeerdering</b>
+      <span>${bmG(u.MPveld)}${+r.bm3 ? ` + ${bmG(r.bm3)} verkoop frigo BM3` : ''} = <b>${bmG(u.MP)} moederplanten</b> ÷ ${bmG(u.bm_m2)} BM per m² = <b>${bmD(u.m2, 0)} m² kas</b></span>
+      <span>${bmD(u.m2, 0)} m² × ${bmD(u.mp_m2, 1)} MP per m² = <b>${bmG(u.MPkas)} BM1-moederplanten</b> ÷ ${bmG(u.pl_pb)} planten per PB = <b>${bmD(u.PB, 2)} PB</b>${u.PBlaat ? ` + ${bmD(u.PBlaat, 2)} PB laat (verkoop BM1)` : ''}</span></div>
+    ${ex ? `<p class="hint">📊 In Gloria's Excel: ${bmG(ex.MP)} MP · ${bmD(ex.m2, 0)} m² · ${bmG(ex.MPkas)} BM1 · <b>${bmD(ex.PB, 2)} PB</b> ${Math.abs(ex.PB - u.PB) < .05 ? '✅ zelfde uitkomst' : '(wijkt af: kengetallen of correcties zijn anders)'}</p>` : ''}
+    ${beh ? `<div class="rij" style="gap:6px"><button class="knop licht klein" onclick="bmKengetallen(${esc(JSON.stringify(r.ras))})">⚙️ Kengetallen ${esc(r.ras)}</button><button class="knop licht klein rood" onclick="bmRasWeg(${i})">Ras weghalen</button></div>` : ''}</div>`;
+}
+async function bmRasErbij() {
+  const al = new Set(BMP.data.rassen.map(r => bmSl(r.ras)));
+  const aardbei = (S.soorten || []).find(s => /aardbei/i.test(s.naam));
+  const opties = [...new Set([...(S.rassen || []).filter(r => !aardbei || r.soort_id === aardbei.id).map(r => r.naam), ...Object.keys(bmKen().ras)])].filter(n => !al.has(bmSl(n))).sort((a, b) => a.localeCompare(b, 'nl'));
+  const w = await formulier('＋ Ras in de planning', [{k: 'ras', label: 'Ras', lijst: opties, placeholder: 'bijv. Falco'}], 'Toevoegen', r => r.ras.trim() ? '' : ['Kies een ras', 'ras']);
+  if (!w) return; BMP.data.rassen.push({ras: w.ras.trim(), verkoop: {}}); BMP.open = BMP.data.rassen.length - 1; bmBewaarLater(); render(true);
+}
+async function bmRasWeg(i) { if (!await bevestigJa(`${esc(BMP.data.rassen[i].ras)} uit de planning halen?`, '', 'Weghalen')) return; BMP.data.rassen.splice(i, 1); BMP.open = null; bmBewaarLater(); render(true); }
+async function bmVoorbeeld() {
+  let vb = {}; try { vb = JSON.parse(S.inst?.bm_voorbeeld_gloria || '{}'); } catch {}
+  if (!Object.keys(vb).length) { toast('Draai eerst fust_basismateriaal.sql in Supabase', 1); return; }
+  if (BMP.data.rassen.length && !await bevestigJa('Voorbeeld laden?', 'De rassen van Gloria (2021) komen erbij of worden overschreven. Zo kun je zien dat de app op hetzelfde uitkomt als haar Excel.', '📥 Laden')) return;
+  Object.entries(vb).forEach(([ras, v]) => { const i = BMP.data.rassen.findIndex(r => bmSl(r.ras) === bmSl(ras)), rij = {ras, verkoop: {...v.verkoop}, bm3: v.bm3 || 0, bm1: v.bm1 || 0, _excel: v._excel};
+    if (i >= 0) BMP.data.rassen[i] = rij; else BMP.data.rassen.push(rij); });
+  bmBewaarLater(); render(true); toast(`📥 ${Object.keys(vb).length} rassen uit Gloria's planning 2021 geladen`);
+}
+async function bmKengetallen(ras) {
+  const k = bmKen(), eigen = ras ? JSON.parse(JSON.stringify(bmKenRas(ras))) : JSON.parse(JSON.stringify(k.std)), basis = ras ? k.std : BM_STD;
+  const pct = x => x ? String(Math.round(x * 1000) / 10).replace('.', ',') : '';
+  const velden = [{k: '_u', type: 'uitleg', waarde: ras ? `Leeg laten = de standaard gebruiken (tussen haakjes).` : 'Deze waarden gelden voor elk ras zonder eigen kengetallen.'},
+    ...BM_AFZET.flatMap(([a, l, een]) => [{k: `${a}_A`, label: `${l}: % A-planten ${ras ? `(${pct(basis.afzet[a].A)}%)` : ''}`, waarde: pct(eigen.afzet?.[a]?.A), type: 'text'},
+      {k: `${a}_opbr`, label: `${l}: opbrengst per ${een} ${ras ? `(${getal(basis.afzet[a].opbr)})` : ''}`, waarde: eigen.afzet?.[a]?.opbr ?? '', type: 'number'},
+      {k: `${a}_mp`, label: `${l}: moederplanten per ${een} ${ras ? `(${getal(basis.afzet[a].mp)})` : ''}`, waarde: eigen.afzet?.[a]?.mp ?? '', type: 'number'}]),
+    {k: 'bm_m2', label: `BM-planten per m² kas ${ras ? `(${basis.bm_m2})` : ''}`, waarde: eigen.bm_m2 ?? '', type: 'number'},
+    {k: 'mp_m2', label: `Moederplanten per m² kas ${ras ? `(${basis.mp_m2})` : ''}`, waarde: eigen.mp_m2 ?? '', type: 'number'},
+    {k: 'pl_pb', label: `Planten per PB-jongeplant ${ras ? `(${basis.pl_pb})` : ''}`, waarde: eigen.pl_pb ?? '', type: 'number'},
+    {k: 'corr', label: `Correctie opkweek (uitval), bijv. 1,1 ${ras ? `(${basis.corr})` : ''}`, waarde: eigen.corr ?? '', type: 'text'}];
+  const w = await formulier(ras ? `⚙️ Kengetallen ${ras}` : '⚙️ Standaard kengetallen', velden, 'Opslaan');
+  if (!w) return;
+  const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; }, uit = {afzet: {}};
+  BM_AFZET.forEach(([a]) => { const o = {A: num(w[a + '_A']) != null ? num(w[a + '_A']) / 100 : null, opbr: num(w[a + '_opbr']), mp: num(w[a + '_mp'])};
+    Object.keys(o).forEach(x => o[x] == null && delete o[x]); if (Object.keys(o).length) uit.afzet[a] = o; });
+  ['bm_m2', 'mp_m2', 'pl_pb', 'corr'].forEach(x => { if (num(w[x]) != null) uit[x] = num(w[x]); });
+  const nieuw = {std: k.std, ras: {...k.ras}};
+  if (ras) { const naam = Object.keys(nieuw.ras).find(n => bmSl(n) === bmSl(ras)) || ras; nieuw.ras[naam] = uit; } else nieuw.std = {...BM_STD, ...uit, afzet: {...BM_STD.afzet, ...uit.afzet}};
+  const {error} = await sb.rpc('zet_bm_kengetallen', {p_waarde: JSON.stringify(nieuw)});
+  if (error) { toast(/zet_bm_kengetallen|schema cache/i.test(error.message) ? 'Draai eerst fust_basismateriaal.sql in Supabase' : foutTekst(error), 1); return; }
+  S.inst = {...(S.inst || {}), bm_kengetallen: JSON.stringify(nieuw)}; toast('⚙️ Kengetallen opgeslagen'); render(true);
+}
+
+/* ---------- basisregister: rassen-kleuren, palletkaarten, scankaartjes (uit de Excel-basisregistratie) ---------- */
+const rasRegister = () => { try { return JSON.parse(S.inst?.ras_register || 'null') || {}; } catch { return {}; } };
+const ssorLocaties = () => { try { return JSON.parse(S.inst?.ssor_locaties || '[]') || []; } catch { return []; } };
+const KLEURNAAM = {wit: '#ffffff', lichtblauw: '#9fd3f5', mint: '#b9f6ca', lichtgroen: '#ccff90', groen: '#00b050', roze: '#ff99cc', rood: '#ff0000', felrood: '#ff1a1a', blauw: '#0070c0', geel: '#ffff00', oranje: '#ff9900', lila: '#c9a0dc', grijs: '#c0c0c0', beige: '#e8d8b0', zwart: '#222222', helgroen: '#66ff33', grasgroen: '#33cc33', appelgroen: '#99dd55', azuurblauw: '#00b0f0', ivoor: '#fdf4d9', 'crème': '#fff5d6', roomwit: '#fffbf0', paars: '#7030a0', bruin: '#8b5a2b', zalm: '#ff9e80'};
+// "Geel" → kleur: eerst uit het register (papier/scankaartjes), anders een vaste lijst
+function kleurVanNaam(n) {
+  const k = String(n || '').trim().toLowerCase(); if (!k) return null; const reg = rasRegister();
+  const x = [...(reg.scan || []), ...(reg.papier || [])].find(p => p.naam.trim().toLowerCase() === k); if (x?.kleur) return x.kleur;
+  return KLEURNAAM[k] || KLEURNAAM[k.split(/[\s/]+/)[0]] || null;
+}
+const kleurChip = (naam, label) => { const c = kleurVanNaam(naam); return `<span class="kChip" title="${esc(label ? label + ': ' + naam : naam)}"><i style="background:${esc(c || 'transparent')}"></i>${label ? `<small>${esc(label)}</small> ` : ''}${esc(naam)}</span>`; };
+function rasInfoHtml(r) {
+  const d = [r.kweker, r.selectie, r.merknaam, r.draagtype].filter(Boolean).map(esc).join(' · ');
+  const k = r.kaartjes && typeof r.kaartjes === 'object' ? Object.entries(r.kaartjes) : [];
+  return (d ? `<br><small>${d}</small>` : '') + (r.palletkaart || r.zakkleur ? `<div class="kChips">${r.palletkaart ? kleurChip(r.palletkaart, 'Palletkaart') : ''}${r.zakkleur ? kleurChip(r.zakkleur, 'Zak') : ''}</div>` : '')
+    + (k.length ? `<details class="kKaartjes"><summary>🏷️ Scankaartjes per sortering (${k.length})</summary><div class="kChips">${k.map(([s, c]) => kleurChip(c, s)).join('')}</div></details>` : '');
+}
+// ontbrekende rassen van deze plant uit het basisregister erbij zetten (met de juiste kleur)
+async function rassenUitRegister(soortId) {
+  const {data, error} = await sb.rpc('rassen_uit_register', {p_soort: soortId});
+  if (error) { toast(/rassen_uit_register|schema cache/i.test(error.message) ? 'Draai eerst basisregister.sql in Supabase' : foutTekst(error), 1); return; }
+  const {data: rs} = await sb.from('rassen').select('*'); if (rs) S.rassen = rs;
+  toast(data ? `⭐ ${data} rassen toegevoegd uit het basisregister` : 'Alle rassen uit het basisregister staan er al'); render(true);
+}
+// kleuren uit het register opnieuw op alle bestaande rassen zetten
+async function rasKleurenHerstellen() {
+  const reg = rasRegister().rassen || [], sl = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const l = (S.rassen || []).map(r => ({r, x: reg.find(x => sl(x.naam) === sl(r.naam) && x.kleur)})).filter(o => o.x && o.x.kleur !== o.r.kleur);
+  if (!l.length) { toast('Alle kleuren kloppen al met het basisregister'); return; }
+  if (!await bevestigJa(`${l.length} kleuren terugzetten?`, l.slice(0, 12).map(o => `<i class="kleurstip klein" style="background:${esc(o.x.kleur)}"></i> ${esc(o.r.naam)}`).join('<br>') + (l.length > 12 ? '<br>…' : ''), '🎨 Terugzetten')) return;
+  for (const o of l) { o.r.kleur = o.x.kleur; await sb.from('rassen').update({kleur: o.x.kleur}).eq('id', o.r.id); }
+  toast(`🎨 ${l.length} kleuren teruggezet`); render(true);
+}
+function kleurenRegisterHtml() {
+  const reg = rasRegister(); if (!reg.papier && !reg.scan) return '';
+  return `<section class="kaartje"><h4>🎨 Kleuren uit het basisregister</h4>
+    ${reg.scan?.length ? `<label>Scankaartjes</label><div class="kChips">${reg.scan.map(x => `<span class="kChip ${x.beschikbaar === 'Ja' ? '' : 'beperkt'}" title="${esc(x.opmerking || '')}"><i style="background:${esc(x.kleur || '#fff')}"></i>${esc(x.naam)}${x.beschikbaar !== 'Ja' ? ' <small>(' + esc(String(x.beschikbaar || '').toLowerCase()) + ')</small>' : ''}</span>`).join('')}</div>` : ''}
+    ${reg.papier?.length ? `<label>Papierkleuren (palletkaarten)</label><div class="kChips">${reg.papier.filter(x => x.beschikbaar || x.in_gebruik).map(x => `<span class="kChip ${x.in_gebruik ? '' : 'beperkt'}" title="${esc([x.groep, x.opmerking].filter(Boolean).join(' · '))}"><i style="background:${esc(x.kleur || '#fff')}"></i>${esc(x.naam)}${x.in_gebruik ? '' : ' <small>(niet in gebruik)</small>'}</span>`).join('')}</div>` : ''}
+    ${mag('soorten_beheren') ? '<button class="knop licht klein" onclick="rasKleurenHerstellen()">🎨 Raskleuren terugzetten naar het basisregister</button>' : ''}</section>`;
+}
+async function perceelSsor(id) {
+  const p = S.percelen.find(x => x.id === id); if (!p) return;
+  const l = ssorLocaties().filter(x => x.actief !== false).sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+  const w = await formulier('🔢 SSOR-nummer en adres', [
+    ...(l.length ? [{k: 'kies', label: 'Kies uit de SSOR-locaties (of vul hieronder zelf in)', type: 'select', waarde: '', opties: [['', '–'], ...l.map(x => [x.nummer, `${x.nummer} · ${x.naam}`])]}] : []),
+    {k: 'nummer', label: 'SSOR-nummer', waarde: p.nummer || ''}, {k: 'kostenplaats', label: 'Kostenplaats', waarde: p.kostenplaats || ''}, {k: 'adres', label: 'Adres', waarde: p.adres || ''}], 'Opslaan');
+  if (!w) return;
+  const x = w.kies ? l.find(y => y.nummer === w.kies) : null;
+  const patch = x ? {nummer: x.nummer, kostenplaats: x.kostenplaats || w.kostenplaats || null, adres: [x.straat, x.dorp].filter(Boolean).join(', ') || w.adres || null}
+    : {nummer: w.nummer.trim() || null, kostenplaats: w.kostenplaats.trim() || null, adres: w.adres.trim() || null};
+  await wijzig(id, patch);
 }
 async function rasKleur(id, kleur) {
   ras(id).kleur = kleur; render(true);
@@ -5414,7 +5679,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v299';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v302';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5428,7 +5693,7 @@ function render(forceer) {
 document.addEventListener('focusout', () => { if (wachtRender) { wachtRender = false; setTimeout(renderPaneel, 250); } });
 
 // schermen waar je de kaart niet nodig hebt: dan krijgt het paneel het hele scherm
-const VOL_TABS = new Set(['rooihist', 'exact', 'hftotaal', 'resmensen', 'hfscan', 'hforders', 'trekkeruren', 'busuren', 'water', 'pno', 'bestellingen', 'etiketten', 'teeltplan', 'wijzigingen', 'plantzaai', 'watstaatwaar', '_blok', 'spuiten', 'bemesten', 'plantplan', 'vandaag', 'reskiep', 'reskisten', 'resinvoer', 'resrapport', 'ressorteren', 'resprognose', 'resjaren', 'respoten', 'resinstel', 'gebeurtenissen', 'rooiplanning', 'spuittaken', 'mesttaken', 'taken', 'uren', 'logboek', 'soorten', 'partijen', 'seizoenen', 'bedrijf', 'team', 'mij', 'spuitregister', 'mestregister', 'middelen', 'voorraad', 'monsters', 'vruchtwisseling', 'prognose', 'weekplanning', 'dossier']);
+const VOL_TABS = new Set(['bmplan', 'fust', 'rooihist', 'exact', 'hftotaal', 'resmensen', 'hfscan', 'hforders', 'trekkeruren', 'busuren', 'water', 'pno', 'bestellingen', 'etiketten', 'teeltplan', 'wijzigingen', 'plantzaai', 'watstaatwaar', '_blok', 'spuiten', 'bemesten', 'plantplan', 'vandaag', 'reskiep', 'reskisten', 'resinvoer', 'resrapport', 'ressorteren', 'resprognose', 'resjaren', 'respoten', 'resinstel', 'gebeurtenissen', 'rooiplanning', 'spuittaken', 'mesttaken', 'taken', 'uren', 'logboek', 'soorten', 'partijen', 'seizoenen', 'bedrijf', 'team', 'mij', 'spuitregister', 'mestregister', 'middelen', 'voorraad', 'monsters', 'vruchtwisseling', 'prognose', 'weekplanning', 'dossier']);
 let kaartErbij = false;   // even de kaart erbij (bijv. als je een taak op de kaart bekijkt)
 let kaartWeg = false;     // op schermen met de kaart: toch het hele scherm voor het paneel
 function volScherm() {
@@ -5530,6 +5795,8 @@ function renderPaneel() {
   else if (tab === 'weekplanning') h = htmlWeekplanning();
   else if (tab === 'rooiplanning') h = htmlRooiplanning();
   else if (tab === 'plantzaai') h = seizoenKnop() + htmlPlantZaai();
+  else if (tab === 'bmplan') h = seizoenKnop() + htmlBmPlan();
+  else if (tab === 'fust') h = htmlFust();
   else if (tab === 'teeltplan') { if (!TP.geladen) laadTeeltplan(); h = seizoenKnop() + htmlTeeltplan(); }
   else if (tab === 'wijzigingen') { if (!wz.geladen) laadWijzigingen(true); h = htmlWijzigingen(); }
   else if (tab === 'resinvoer') h = seizoenKnop() + htmlResInvoer();
@@ -5575,7 +5842,7 @@ function htmlLijst() {
       const n = banenVan(p).length;
       const kop = p.uitgeschakeld && !alle[i - 1]?.uitgeschakeld ? `<div class="groepkop" style="cursor:default">⏸️ Niet in gebruik dit seizoen (${uitLijst.length})</div>` : '';
       return kop + `<button class="item ${p.uitgeschakeld ? 'uit' : ''}" onclick="kies('${p.id}')"><span class="typeicoon" style="background:${typeVan(p).kleur}33">${typeVan(p).icoon}</span>
-        <span class="t"><b>${esc(p.naam)} ${isBioPerceel(p) ? '<span class="badge bio">BIO</span>' : ''}<span class="gewasjes">${gewasIcoontjes(p)}</span></b><small>${typeVan(p).naam} · ${oppTekst(p)}${n ? ` · ${n} sporen` : ''}</small></span>
+        <span class="t"><b>${esc(p.naam)} ${isBioPerceel(p) ? '<span class="badge bio">BIO</span>' : ''}<span class="gewasjes">${gewasIcoontjes(p)}</span></b><small>${p.nummer ? `<span class="pNr">${esc(p.nummer)}</span> ` : ''}${typeVan(p).naam} · ${oppTekst(p)}${n ? ` · ${n} sporen` : ''}</small></span>
         ${vgtVan(p.id) ? `<span class="badge vgtbadge" title="${vgtTekst(vgtVan(p.id))}">⛔ ${datumKort(new Date(vgtVan(p.id).tot.getTime() - 864e5))}</span>` : ''}${bezig ? '<span class="badge bezigbadge">🟡 bezig</span>' : ''}${open ? `<span class="badge">${open} open</span>` : ''}<span class="pijl">›</span></button>`;
     }).join('');
 }
@@ -5891,7 +6158,9 @@ function htmlDetail(p) {
   else inhoud = `
   ${bew ? `<section class="kaartje"><h4>Algemeen</h4><div class="lagen" style="margin:0"><span>Soort</span>${Object.entries(TYPES).map(([k, T]) =>
       `<button class="chip ${(p.type || 'veld') === k ? 'aan' : ''}" onclick="wijzig(actief,{type:'${k}'})">${T.icoon} ${T.naam}</button>`).join('')}</div>
-      <div class="rij acties" style="margin-top:8px"><button class="knop licht" onclick="hernoem()">✏️ Naam</button><button class="knop licht" onclick="vormAanpassen()">⬡ Vorm</button></div></section>` : ''}
+      <div class="rij acties" style="margin-top:8px"><button class="knop licht" onclick="hernoem()">✏️ Naam</button><button class="knop licht" onclick="vormAanpassen()">⬡ Vorm</button></div>
+      <div class="inforij" style="margin-top:8px"><span>SSOR-nummer</span><b>${p.nummer ? esc(p.nummer) : '–'}</b></div>${p.kostenplaats ? `<div class="inforij"><span>Kostenplaats</span><b>${esc(p.kostenplaats)}</b></div>` : ''}${p.adres ? `<div class="inforij"><span>Adres</span><b>${esc(p.adres)}</b></div>` : ''}
+      <button class="knop licht klein" onclick="perceelSsor('${p.id}')">🔢 SSOR-nummer en adres aanpassen</button></section>` : ''}
   ${p.type !== 'pand' ? `<section class="kaartje"><h4>🌿 Biologisch</h4><label class="vinkje"><input type="checkbox" ${p.bio ? 'checked' : ''} ${mag('percelen_bewerken') ? '' : 'disabled'} onchange="zetBio('${p.id}',this.checked)"> Dit is een biologisch perceel (Skal)</label>
     <p class="hint">Bio-percelen krijgen een waarschuwing bij middelen die niet bio-toegestaan zijn, komen in het bio-dossier en krijgen in het plantplan alleen bio-rassen.</p></section>` : ''}
   ${mag('percelen_bewerken') && p.type !== 'pand' ? `<section class="kaartje"><h4>🧹 Leegmaken</h4><p class="hint" style="margin-top:0">Planten, partijen van de sporen, deelvelden, spuitsporen en kopeindes weghalen. De omtrek, rijrichting en spoorbreedte blijven staan.</p><button class="knop licht rood" onclick="perceelLeegmaken('${p.id}')">🧹 Perceel leegmaken</button></section>` : ''}
@@ -6232,12 +6501,13 @@ function htmlSoorten() {
             return `<div class="soort">${beh ? `<input type="color" value="${esc(r.kleur || s.kleur)}" onchange="rasKleur('${r.id}',this.value)">` : `<i class="kleurstip klein" style="background:${esc(r.kleur || s.kleur)}"></i>`}
             <div class="t" style="cursor:pointer" onclick="${pr.length ? `openRas=${rOpen ? 'null' : `'${r.id}'`};render(true)` : beh ? `bewerkRas('${r.id}')` : ''}">${esc(r.naam)}${pr.some(x => x.bio) ? ' <span class="badge bio">BIO</span>' : ''}
               ${pr.length ? `<br><small>🏷️ ${pr.length} ${pr.length === 1 ? 'partij' : 'partijen'} · ${new Set(pr.map(x => x.perceel_id || x.perceel_tekst)).size} percelen · klasse ${[...new Set(pr.map(x => x.klasse).filter(Boolean))].join(', ') || '–'}</small>` : ''}
-              ${r.notitie ? `<div class="notitie">📝 ${esc(r.notitie).replace(/\n/g, '<br>')}</div>` : ''}</div>
+              ${rasInfoHtml(r)}${r.notitie ? `<div class="notitie">📝 ${esc(r.notitie).replace(/\n/g, '<br>')}</div>` : ''}</div>
             ${pr.length ? `<button class="icoon" title="Partijen tonen" onclick="openRas=${rOpen ? 'null' : `'${r.id}'`};render(true)">${rOpen ? '▴' : '🏷️'}</button>` : ''}
             ${beh ? `<button class="icoon" title="Naam en aantekeningen" onclick="bewerkRas('${r.id}')">✏️</button>
               <button class="weg" title="Soort verwijderen" onclick="verwijderRas('${r.id}')">×</button>` : ''}</div>
             ${rOpen ? `<div class="raspartijen">${partijLijstPerPerceel(pr)}${mag('partijen_beheren') ? `<button class="knop licht klein" onclick="partijenToevoegen('', {soort_id: '${s.id}', ras: ${esc(JSON.stringify(r.naam))}})">➕ Partij van ${esc(r.naam)}</button>` : ''}</div>` : ''}`; }).join('')
             || '<p class="hint" style="margin:6px 0">Nog geen soorten.</p>'}
+          ${beh && (rasRegister().rassen || []).length ? `<button class="knop licht klein" style="margin-top:6px" onclick="rassenUitRegister('${s.id}')">⭐ Ontbrekende rassen uit het basisregister toevoegen</button>` : ''}
           ${beh ? `<div class="rij" style="margin:8px 0 4px"><input id="ras_${s.id}" class="veld" placeholder="Nieuwe soort, bijv. ${esc(s.naam === 'Aardappel' ? 'Bintje' : 'naam')}" onkeydown="if(event.key==='Enter')rasErbij('${s.id}','ras_${s.id}')">
             <button class="knop klein" onclick="rasErbij('${s.id}','ras_${s.id}')">＋</button></div>` : ''}
         </div>` : ''}`;
@@ -6247,7 +6517,7 @@ function htmlSoorten() {
       <input id="soortKleur" type="color" value="#8bc34a" style="width:46px;height:44px;border:0;background:none">
       <button class="knop klein" onclick="soortErbij()">Toevoegen</button></div>
     <p class="hint">Tik op een plant om de soorten ervan te zien en toe te voegen.</p>` : ''}
-  </section>`;
+  </section>${kleurenRegisterHtml()}`;
 }
 
 /* ============ team (alleen beheerder) ============ */
@@ -8043,7 +8313,7 @@ function sectieTabsBasis(s) {
     vandaag: [['vandaag', '☀️', 'Vandaag'], ...(ziet('historie_bekijken') ? [['gebeurtenissen', '🔔', 'Gebeurtenissen']] : []), ...(ziet('historie_bekijken') || isBeheerder() ? [['wijzigingen', '↶', 'Wijzigingen']] : [])],
     velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(ziet('weer_bekijken') ? [['water', '💧', 'Beregening']] : [])],
     werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning']],
-    poten: [['plantzaai', '🌱', 'Planten en zaaien'], ...(resIn ? [['respoten', '🌱', 'Gepoot']] : [])],
+    poten: [['plantzaai', '🌱', 'Planten en zaaien'], ...(resIn ? [['respoten', '🌱', 'Gepoot']] : []), ...(resBek || mag('partijen_beheren') ? [['bmplan', '🧮', 'Basismateriaal']] : [])],
     sorteren: resBek && sorMagOogst() ? [['ressorteren', '🗂️', 'Sorteren']] : [],
     kiepen: resIn || mag('voorraad_beheren') ? [['reskiep', '🧺', 'Kieplijst']] : [],
     verkoop: ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['hforders', '🧾', 'Orders']] : [],
@@ -8052,7 +8322,7 @@ function sectieTabsBasis(s) {
     bestellen: magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : [],
     oogst: resIn ? [['resinvoer', '✍️', 'Invoer'], ...(resBek ? [['resrapport', '📊', 'Rapport'], ['resmensen', '👥', 'Wie deed wat'], ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []),
       ['reskisten', '📦', 'Kistjes'], ...(magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(mag('resultaten_beheren') ? [['resinstel', '⚙️', 'Instellingen']] : [])] : [],
-    voorraad: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['voorraad', '❄️', 'Koelcel']] : []), ...(ziet('voorraad_bekijken') || magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ['middelen', '🧪', 'Middelen']],
+    voorraad: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['voorraad', '❄️', 'Koelcel']] : []), ...(ziet('voorraad_bekijken') || magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['fust', '📦', 'Fust']] : []), ['middelen', '🧪', 'Middelen']],
     mensen: isApparaat() ? [] : [['mij', '👤', 'Mijn gegevens'], ['uren', '⏱️', 'Uren'], ...(ziet('pno_bekijken') ? [['pno', '📊', 'P&O-dashboard']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : [])],
     instellingen: !magBeheer() ? [] : [['bedrijf', '📦', 'Bedrijf'], ['soorten', '🌱', 'Planten'], ['seizoenen', '📅', 'Seizoen'], ['dossier', '📁', 'Bio-dossier'], ...(trek || mag('tractoren_beheren') ? [['tractoren', '🚜', 'Trekkers']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : []), ...(isBeheerder() || ziet('exact_bekijken') ? [['exact', '🔗', 'Exact Online']] : [])],
     trekkers: ziet('tractoren_volgen') || mag('tractoren_beheren') ? [['trekkeruren', '📊', 'Uren en diesel'], ['tractoren', '🗺️', 'Live en beheer']] : [],
@@ -8095,7 +8365,7 @@ const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = T
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
 const sectieTabsGefilterd = s => isKoelcelPlek() ? (s === 'voorraad' ? [['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0])), ['reskiep', '🧺 Kieplijst']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
 // deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
-const VASTE_PLEK = {bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
+const VASTE_PLEK = {bmplan: 'poten', fust: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
 const logMag = () => !isApparaat() && (ziet('historie_bekijken') || isBeheerder());
 function sectieTabs(s) {
   const l = sectieTabsRuw(s).filter(t => t[0] !== 'logboek' && (isKoelcelPlek() || !VASTE_PLEK[t[0]] || VASTE_PLEK[t[0]] === s || !BLOKKEN.some(b => b[0] === s)));
@@ -11798,6 +12068,7 @@ async function aiAllesUitvoeren(mi) { const l = AI.berichten[mi]?.acties || []; 
 
 /* ---------- binnen een blok: eerst blokjes, daarna elk onderdeel een eigen pagina ---------- */
 const TAB_INFO = {
+  bmplan: ['🧮', 'Basismateriaal', 'Hoeveel PB, moederplanten en kas je nodig hebt voor de verwachte verkoop'], fust: ['📦', 'Fust', 'Trays, mini trays en misted tip: voorraad en indeling per kas'],
   vandaag: ['☀️', 'Vandaag', 'Wat er nu gebeurt'], wijzigingen: ['↶', 'Wijzigingen', 'Alles wat er is aangepast, met ongedaan maken'], gebeurtenissen: ['🔔', 'Gebeurtenissen', 'Wie deed wat en wanneer'],
   percelen: ['🗺️', 'Kaart', 'Alle percelen, sporen en wat er staat'], watstaatwaar: ['🌱', 'Wat staat waar', 'Waar we echt planten hebben staan'], partijen: ['🏷️', 'Partijen', 'NAK-nummers en batches per perceel'],
   prognose: ['📈', 'Prognose', 'Hoeveel planten per partij'], plantplan: ['🧮', 'Plantplan', 'Voorstel hoe te planten'],
@@ -17625,12 +17896,23 @@ function planttypeVoluit(sortering, perKist) {
 // planttype van een partij (veld "Doel / planttype"), voluit: FR → Frigo, WB → Wachtbed, frigo → Frigo
 const planttypeNaam = doel => { const t = planttypeVoluit(doel, true); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; };
 const etPlanttype = v => v.planttype || planttypeNaam((S.partijen || []).find(y => y.id === v.partij_id)?.doel);
+// kleur van het scankaartje bij deze sortering (uit het basisregister van het ras), bijv. Wachtbed H → geel, Frigo A2+ (14+) → groen
+function etSorteerKleur(v) {
+  const sl = t => String(t || '').toLowerCase().replace(/[^a-z0-9+-]+/g, ''), rn = sl(v.ras);
+  const r = (S.rassen || []).find(x => sl(x.naam) === rn && x.kaartjes) || (rasRegister().rassen || []).find(x => sl(x.naam) === rn && x.kaartjes)
+    || (rasRegister().rassen || []).find(x => x.soort === 'Aardbei' && x.kaartjes);   // ras zonder eigen kaartjes: de standaard van de aardbeien
+  const k = r?.kaartjes && typeof r.kaartjes === 'object' ? Object.entries(r.kaartjes) : []; if (!k.length) return null;
+  const vol = t => sl(planttypeVoluit(t, true) || t), srt = String(v.sortering || '').replace(/\s*\/\s*\d+.*$/, ''), lang = vol([srt, v.maat].filter(Boolean).join(' ')), kort = vol(srt);
+  const lengste = l => l.sort((a, b) => vol(b[0]).length - vol(a[0]).length)[0];
+  const hit = k.find(([s]) => vol(s) === lang) || k.find(([s]) => vol(s) === kort) || k.find(([s]) => vol(s).startsWith(lang)) || lengste(k.filter(([s]) => lang.startsWith(vol(s)) && vol(s).length > 3));
+  return hit ? kleurVanNaam(hit[1]) : null;
+}
 function etPalletHtml(v, code, nr) {
-  const sort = [planttypeVoluit(v.sortering, v.per_kist), v.maat].filter(Boolean).join(' ');
+  const sort = [planttypeVoluit(v.sortering, v.per_kist), v.maat].filter(Boolean).join(' '), sk = etSorteerKleur(v);
   const qr = code ? bcBlok(code, 105, 24, 14) : '<div class="etQrLeeg" style="width:105mm;height:24mm">Streepjescode</div>';
   return `<div class="etBlad ${v.bio ? 'bio' : ''}">${etKopHtml(v, 'pallet')}${etBandHtml(v)}
     <table class="etT"><colgroup><col style="width:23%"><col style="width:17%"><col style="width:40%"><col style="width:20%"></colgroup>
-      <tr><td class="l">Planttype &amp; Sortering</td><td class="l2">Maat</td><td class="w groen" colspan="2" style="font-size:${etPt(sort, 50, 10)}pt">${esc(sort)}</td></tr>
+      <tr><td class="l">Planttype &amp; Sortering</td><td class="l2">Maat</td><td class="w groen" colspan="2" style="font-size:${etPt(sort, 50, 10)}pt${sk ? `;background:${sk};color:${etTekstKleur(sk)};-webkit-print-color-adjust:exact;print-color-adjust:exact` : ''}">${esc(sort)}</td></tr>
       <tr><td class="l">Type fust</td><td class="l2">per kist/<br>ilosc sztuk</td><td class="w" style="font-size:${etPt(v.fust, 44, 7)}pt">${esc(v.fust || '')}</td><td class="w" style="font-size:${etPt(v.per_kist, 44, 4)}pt">${esc(v.per_kist ?? '')}</td></tr>
       <tr><td class="l" colspan="2">Batchnummer</td><td class="w" colspan="2" style="font-size:${etPt(v.batch, 40, 12)}pt">${esc(v.batch || '')}</td></tr>
       <tr><td class="l" colspan="2">Klasse / Klasa</td><td class="w" colspan="2" style="font-size:${etPt(v.klasse, 40, 12)}pt">${esc(v.klasse || '')}</td></tr>
