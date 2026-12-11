@@ -1912,7 +1912,7 @@ async function opstarten() {
   if (veilig) { TM.aan = false; toonMenu(); window.opstartWeg?.(); laadDoekUit(); toast('🛟 Veilige start: de kaart wordt pas getekend als je een perceel kiest'); stap('veilige start klaar'); opstartGelukt(); toonVorigeVastloper(); return; }
   stap('menu of trekker'); if (isPrikklok()) { TM.aan = false; await toonKlok(); } else if (isKiep()) { TM.aan = false; await toonKiep(); } else if (isKoelcelPlek()) { TM.aan = false; document.body.classList.add('koelcelPlek'); vrWeergave = 'voorraad'; kiesSectie('voorraad');
     let w = null; try { w = JSON.parse(sessionStorage.getItem('plek') || 'null'); } catch {}
-    tab = w && Date.now() - w.t < 12 * 36e5 && KOELCEL_TABS.includes(w.tab) ? w.tab : 'hfscan'; render(true); } else if (isApparaat() || (isBeheerder() && (tmLink || tmAltijd()))) await trekkerModus(true); else if ((TM.aan = false, mwStandaard())) mwStart();   // geen trekker-tablet: nooit in de trekker-modus else if (!plekTerug()) toonMenu();
+    tab = w && Date.now() - w.t < 12 * 36e5 && KOELCEL_TABS.includes(w.tab) ? w.tab : 'hfscan'; render(true); } else if (isApparaat() || (isBeheerder() && (tmLink || tmAltijd()))) await trekkerModus(true); else if ((TM.aan = false, mwStandaard())) mwStart(); else if (!plekTerug()) toonMenu();   // geen trekker-tablet: nooit in de trekker-modus
   try { etUitLink(); } catch {}
   stap('gps'); apparaatGPS(); stap('klaar'); requestAnimationFrame(() => setTimeout(() => { window.opstartWeg?.(); laadDoekUit(); }, 150)); opstartGelukt(); toonVorigeVastloper();   // trekker-tablet: locatie van de gekoppelde trekker delen zolang hij aan staat      // beginnen bij het hoofdmenu (of in de trekker-modus)   // bussen en auto's: elke 20 seconden de nieuwste positie bij FleetGO
   setInterval(() => { if (tab === 'uren' || (tab === 'taken' && S.taken.some(t => t.bezig_door && !t.klaar))) urenVerversen(); }, 30000);   // lopende klokken
@@ -5402,7 +5402,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v295';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v296';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
