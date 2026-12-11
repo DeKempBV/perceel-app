@@ -5720,7 +5720,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v356';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v357';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -17533,6 +17533,20 @@ async function kcPalletWeg(nr, cel) {
   try { const r = await sb.from('partij_mutaties').select('*').eq('pallet', String(nr)); if (r.data) { const ids = new Set(r.data.map(m => m.id)); S.partij_mutaties = [...(S.partij_mutaties || []).filter(m => !ids.has(m.id)), ...r.data]; } } catch {}
   toast(data || `🗑️ Pallet ${nr} verwijderd`); render(true); kcOpen(cel);
 }
+// hele koelcel in één keer leeg (alles uit de voorraad): 3 keer bevestigen
+async function kcCelLeeg(cel) {
+  if (!mag('voorraad_beheren') || isKoelcelPlek()) return;
+  const pals = kcPallets().filter(p => p.cel === cel), inh = kcInhoud(cel);
+  const nLos = (S.partijen || []).filter(y => { try { const l = kcLos(y.id, cel); return l.planten > .5 || (l.eenheid !== 'planten' && l.eenheden > .01); } catch { return false; } }).length;
+  const wat = `${pals.length} ${pals.length === 1 ? 'pallet' : 'pallets'}${nLos ? ` en ${nLos} losse partij${nLos === 1 ? '' : 'en'}` : ''} · ${getal(Math.round(inh.planten || 0))} planten`;
+  if (!await bevestigJa(`Hele ${esc(cel)} leegmaken? (1/3)`, `${wat}<br><br>Alles wat in ${esc(cel)} staat gaat <b>uit de voorraad</b>.`, 'Ja, verder')) return;
+  if (!await bevestigJa(`Weet je het zeker? (2/3)`, `Gaat het naar een andere koelcel, gebruik dan 🚚 Interfiliaal. Gaat het naar een klant of het veld, gebruik dan Orders. Dit is om de cel echt leeg te maken.`, 'Ja, zeker')) return;
+  if (!await bevestigJa(`Laatste keer: ${esc(cel)} leegmaken? (3/3)`, `${wat} verdwijnen uit de voorraad. Dit kun je niet terugdraaien.`, '🗑️ Alles verwijderen')) return;
+  const {data, error} = await sb.rpc('koelcel_leegmaken', {p_cel: cel});
+  if (error) { toast(/koelcel_leegmaken|schema cache/i.test(error.message || '') ? 'Draai eerst koelcel_leegmaken.sql in Supabase' : foutTekst(error), 1); return; }
+  try { const r = await sb.from('partij_mutaties').select('*').eq('koelcel', cel); if (r.data) { const ids = new Set(r.data.map(m => m.id)); S.partij_mutaties = [...(S.partij_mutaties || []).filter(m => !ids.has(m.id)), ...r.data]; } } catch {}
+  toast(data || `🗑️ ${cel} is leeg`); render(true); kcOpen(cel);
+}
 // BON voor een extern koelbedrijf: wat er heen gaat (vandaag) of wat er staat. Opmaak voorlopig; de echte bon volgt nog.
 // ids = de boekingen van wat je nu in je hand had → de bon bevat alleen dat
 async function kcBonVraag(naar, ids) { if (!kcIsExtern(naar)) return; if (await bevestigJa(`📄 Bon voor ${esc(naar)}?`, 'Dit gaat naar een extern koelbedrijf. Wil je een bon printen met wat je nu hebt weggezet?', '📄 Bon maken')) kcBon(naar, ids?.length ? 'nu' : 'vandaag', ids); }
@@ -17630,6 +17644,7 @@ function kcOpen(naam) {
     ${beh ? `<div class="kcInslaan"><b>⬇️ Inslaan</b><div class="rij" style="gap:6px;flex-wrap:wrap">
       ${knop('🧱 Pallet (kistjes)', `kcPalletInslag(${esc(JSON.stringify(naam))})`)}${knop('📦 Kuubskist', `mutatieFormulier('','in',null,{eenheid:'kuubskisten',koelcel:${esc(JSON.stringify(naam))}})`)}
       ${knop('🥡 Trays', `mutatieFormulier('','in',null,{eenheid:'trays',koelcel:${esc(JSON.stringify(naam))}})`)}${knop('🌱 Losse planten', `mutatieFormulier('','in',null,{eenheid:'planten',koelcel:${esc(JSON.stringify(naam))}})`)}</div></div>` : ''}
+    ${beh && inh.planten && !isKoelcelPlek() ? `<div class="rij" style="margin:0 0 10px"><button class="knop licht klein" style="width:auto;color:#c62828;border-color:#ef9a9a" onclick="kcCelLeeg(${esc(JSON.stringify(naam))})">🗑️ Hele ${esc(naam)} leegmaken</button></div>` : ''}
     <div class="kcKaarten">${kcPalletGroepen(inh.pallets).map(g => `<details class="kcGroep" data-ras="${esc(kcRasVan(g.regels[0]?.partij_id))}" data-n="${g.l.length}" style="--kc:${kcPartijKleur(g.regels[0]?.partij_id)}"><summary class="kcItem pallet"><div><b>🧱 ${g.naam}</b><div class="kcGroot">${g.l.length}<span>${g.l.length === 1 ? 'pallet' : 'pallets'} × ${getal(g.l[0].kistjes)} kistjes</span></div>${(() => {
           const pl = g.l[0].regels.reduce((a, r) => a + (+r.per > 0 ? r.kistjes * r.per : 0), 0), perKist = g.l[0].regels.length === 1 && +g.l[0].regels[0].per > 0 ? +g.l[0].regels[0].per : 0;
           return pl ? `<small class="kcPerPallet">${perKist ? `${getal(g.l[0].kistjes)} × ${getal(perKist)} = ` : ''}<b>${getal(Math.round(pl))}</b> planten per pallet${g.l.length > 1 ? ` · samen ${getal(Math.round(pl * g.l.length))}` : ''}</small>` : ''; })()}
