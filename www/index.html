@@ -1292,6 +1292,11 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 #appAftel{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}.aaDoos{background:#1f4d2b;color:#fff;border-radius:18px;padding:22px 26px;display:flex;flex-direction:column;gap:10px;align-items:center;font-size:20px;text-align:center;max-width:90vw}.aaDoos big{font-size:34px;font-weight:800}.aaDoos small{font-size:14px;opacity:.85}.aaDoos{cursor:pointer}.aaDoos div{display:flex;gap:10px}.aaDoos button{font:700 18px system-ui,sans-serif;border:0;border-radius:12px;padding:12px 18px;cursor:pointer;background:#fff;color:#1f4d2b}.aaDoos button[data-later]{background:transparent;color:#fff;border:2px solid #fff}
 .kpRij{font-size:14px;color:#ffd54f;font-weight:700;min-height:0}.kpRij:empty{display:none}
 .kcFilter{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;position:sticky;top:-24px;background:#fff;padding:6px 0;z-index:2}.kcFilter button{border:1px solid #cfdccf;background:#f3f7f1;border-radius:20px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}.kcFilter button.aan{background:#2e7d32;color:#fff;border-color:#2e7d32}.kcFilter small{opacity:.75;margin-left:2px}
+.ppTegels{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.ppTegel{background:#f5f8f3;border-radius:12px;padding:12px;display:grid;gap:2px}.ppTegel span{font-size:22px}.ppTegel b{font-size:24px}.ppTegel small{color:#455a64;font-size:13px}.ppTegel em{font-style:normal;font-size:12px;color:#78909c}
+.ppGetal{font-weight:700;white-space:nowrap}.ppLijn{border-left:4px solid #90a4ae;padding-left:10px;margin:10px 0}
+.vpCellen{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0}.vpCel{font:inherit;border:1px solid #cfdccf;background:#f3f7f1;border-radius:12px;padding:14px 10px;min-height:64px;cursor:pointer;display:grid;gap:2px;text-align:center}.vpCel b{font-size:17px}.vpCel small{color:#607d8b}
+.vpRegel{padding:8px 4px;border-bottom:1px solid #eee}.vpRegel small{color:#607d8b}.vpRoute{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:800;margin:6px 0 12px;flex-wrap:wrap}.vpRoute b{color:#2e7d32}
+.vpTaak{display:flex;gap:10px;align-items:center;font-size:18px;padding:12px 6px;border-bottom:1px solid #eee}.vpTaak input{width:26px;height:26px}
 .kcRassen{display:grid;gap:8px}.kcRasKop{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;background:#fff;border:1px solid #dfe6dc;border-left:8px solid var(--kc,#90a4ae);border-radius:12px;padding:14px 16px;cursor:pointer;min-height:56px}
 .kcRasKop.open{background:#f3f7f1;border-color:#b9cdb3}.kcRasNaam{font-weight:800;font-size:19px;flex:1}.kcRasTel{color:#455a64;font-size:15px}.kcRasPijl{font-size:20px;color:#607d8b}
 .kcRassen>.kcKaarten{margin:2px 0 8px 10px}
@@ -5695,7 +5700,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v343';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v344';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5764,7 +5769,7 @@ function renderPaneel() {
   if (isKoelcelPlek()) {   // koelcel-tablet: vast scherm zoals de trekkertablet, geen menu
     if (!KOELCEL_TABS.includes(tab)) tab = 'hfscan';
     $('#tabs').innerHTML = `<div class="paginaKop kcPlekKop"><div class="pkTitel">🚜 ${esc(mijnProfiel()?.naam || 'Heftruck')}</div>
-      ${[['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['voorraad', '🧊 Koelcellen'], ['hftotaal', '📦 Totaal'], ['reskiep', '🧺 Kieplijst'], ['etiketten', '🏷️ Etiketten']].map(([k, l]) => `<button class="pkKnop ${tab === k ? '' : 'licht'}" onclick="zetTab('${k}')">${l}</button>`).join('')}
+      ${[['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['voorraad', '🧊 Koelcellen'], ['hftotaal', '📦 Totaal'], ['reskiep', '🧺 Kieplijst'], ['etiketten', '🏷️ Etiketten'], ['verplaats', '🚚 Interfiliaal']].map(([k, l]) => `<button class="pkKnop ${tab === k ? '' : 'licht'}" onclick="zetTab('${k}')">${l}</button>`).join('')}
       <button class="pkKnop licht" onclick="tmUitloggen()" title="Uitloggen (wachtwoord nodig)">🔒</button></div>`;
   } else
   { const bl = {i: blokIcoon(sectie), naam: blokNaam(sectie)}, inf = tegelInfo(tab, (TAB_INFO[tab] || [])[0], (TAB_INFO[tab] || [])[1] || tab), n = (tellers[tab] || [])[0], toggle = tab !== '_blok' && !isMobiel() && !isKoelcelPlek() ? (!isVol() ? `<button class="pkKnop licht" onclick="kaartTonen(false)" title="Kaart weg, hele scherm">⛶ Volledig</button>` : `<button class="pkKnop licht" onclick="kaartTonen(true)" title="De kaart erbij">🗺️ Kaart erbij</button>`) : '';
@@ -5794,6 +5799,8 @@ function renderPaneel() {
   else if (tab === 'middelen') h = bedrijfGeladen ? htmlMiddelen() : '<p class="hint">Laden…</p>';
   else if (tab === 'voorraad') h = bedrijfGeladen ? (isKoelcelPlek() ? '' : seizoenKnop()) + htmlVoorraad() : '<p class="hint">Laden…</p>';
   else if (tab === 'etiketten') h = bedrijfGeladen ? htmlEtPagina() : '<p class="hint">Laden…</p>';
+  else if (tab === 'pijplijn') h = bedrijfGeladen ? seizoenKnop() + htmlPijplijn() : '<p class="hint">Laden…</p>';
+  else if (tab === 'verplaats') h = bedrijfGeladen ? htmlVerplaats() : '<p class="hint">Laden…</p>';
   else if (tab === 'hftotaal') h = bedrijfGeladen ? htmlHfTotaal() : '<p class="hint">Laden…</p>';
   else if (tab === 'hfscan') h = bedrijfGeladen ? htmlHeftruck() : '<p class="hint">Laden…</p>';
   else if (tab === 'hforders') h = bedrijfGeladen ? htmlHfOrders() : '<p class="hint">Laden…</p>';
@@ -8370,7 +8377,7 @@ function sectieTabsBasis(s) {
     bestellen: magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : [],
     oogst: resIn ? [['resinvoer', '✍️', 'Invoer'], ...(resBek ? [['resrapport', '📊', 'Rapport'], ['resmensen', '👥', 'Wie deed wat'], ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []),
       ['reskisten', '📦', 'Kistjes'], ...(magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(mag('resultaten_beheren') ? [['resinstel', '⚙️', 'Instellingen']] : [])] : [],
-    voorraad: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['voorraad', '❄️', 'Koelcel']] : []), ...(ziet('voorraad_bekijken') || magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['fust', '📦', 'Fust']] : []), ['middelen', '🧪', 'Middelen']],
+    voorraad: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['voorraad', '❄️', 'Koelcel'], ['pijplijn', '🔄', 'Van veld tot koelcel'], ['verplaats', '🚚', 'Interfiliaal']] : []), ...(ziet('voorraad_bekijken') || magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['fust', '📦', 'Fust']] : []), ['middelen', '🧪', 'Middelen']],
     mensen: isApparaat() ? [] : [['mij', '👤', 'Mijn gegevens'], ['uren', '⏱️', 'Uren'], ...(ziet('pno_bekijken') ? [['pno', '📊', 'P&O-dashboard']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : [])],
     instellingen: !magBeheer() ? [] : [['bedrijf', '📦', 'Bedrijf'], ['soorten', '🌱', 'Planten'], ['seizoenen', '📅', 'Seizoen'], ['dossier', '📁', 'Bio-dossier'], ...(trek || mag('tractoren_beheren') ? [['tractoren', '🚜', 'Trekkers']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : []), ...(isBeheerder() || ziet('exact_bekijken') ? [['exact', '🔗', 'Exact Online']] : [])],
     trekkers: ziet('tractoren_volgen') || mag('tractoren_beheren') ? [['trekkeruren', '📊', 'Uren en diesel'], ['tractoren', '🗺️', 'Live en beheer']] : [],
@@ -8411,9 +8418,9 @@ const blokkenVolgorde = () => { const v = mijnMenu().volgorde || [], alle = BLOK
   return uit; };
 const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = TAB_INFO[k] || [i, l, '']; return [t.i || inf[0] || i, t.naam || inf[1] || l, t.uitleg ?? inf[2] ?? '']; };
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
-const sectieTabsGefilterd = s => isKoelcelPlek() ? (s === 'voorraad' ? [['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0])), ['reskiep', '🧺 Kieplijst']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
+const sectieTabsGefilterd = s => isKoelcelPlek() ? (s === 'voorraad' ? [['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
 // deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
-const VASTE_PLEK = {bmplan: 'poten', fust: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
+const VASTE_PLEK = {bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
 const logMag = () => !isApparaat() && (ziet('historie_bekijken') || isBeheerder());
 function sectieTabs(s) {
   const l = sectieTabsRuw(s).filter(t => t[0] !== 'logboek' && (isKoelcelPlek() || !VASTE_PLEK[t[0]] || VASTE_PLEK[t[0]] === s || !BLOKKEN.some(b => b[0] === s)));
@@ -11265,7 +11272,7 @@ async function kistNaamZet(sid, naam) {
 const isKiep = () => mijnProfiel()?.werkplek === 'kiep';
 // koelcel-account: ziet alleen de koelcellen, de orders en de bakken onderweg (geen percelen, taken, mensen …)
 const isKoelcelPlek = () => mijnProfiel()?.werkplek === 'koelcel' && !isBeheerder();
-const KOELCEL_TABS = ['hfscan', 'hforders', 'voorraad', 'hftotaal', 'reskiep', 'etiketten'];
+const KOELCEL_TABS = ['hfscan', 'hforders', 'voorraad', 'hftotaal', 'reskiep', 'etiketten', 'verplaats'];
 // bakken die uit een koelcel zijn weggehaald zonder te kiepen (levering, uitval, naar het veld): die hoeven niet meer gekiept te worden
 function kuubWegAnders() {
   const gekiepteBox = new Set((S.etiketten || []).filter(e => e.soort === 'box' && e.gekiept_op).map(e => 'Box ' + e.nr)), weg = new Map();
@@ -12129,7 +12136,7 @@ const TAB_INFO = {
   resinvoer: ['✍️', 'Invoer', 'Rooien, kiepen, telling en scans'], reskiep: ['🧺', 'Kieplijst', 'Wat er nog gekiept moet worden'],
   resrapport: ['📊', 'Rapport', 'Resultaat ten opzichte van de prognose'], exact: ['🔗', 'Exact Online', 'Alles uit Exact: relaties, orders, facturen, voorraad'], resmensen: ['👥', 'Wie deed wat', 'Per medewerker: wagens, rooien, kiepen en koelcel'], ressorteren: ['🗂️', 'Gesorteerd', 'Planten per dag uit SSOR, per partij, lijn en sortering'], resprognose: ['📈', 'Prognose', 'Verwachting per partij'], resjaren: ['📅', 'Over de jaren', 'Rassen en percelen door de seizoenen heen'],
   respoten: ['🌱', 'Poten', 'Het basisbestand per partij'], reskisten: ['📦', 'Kistjes', 'Planten per kistje per kwaliteit'],
-  resinstel: ['⚙️', 'Instellingen', 'Kwaliteiten, wagens en grenzen'], voorraad: ['❄️', 'Koelcel', 'Wat er ligt, leveringen en terugzoeken'], etiketten: ['🏷️', 'Etiketten', 'Pallet- en boxkaarten afdrukken en scannen'], bestellingen: ['🛒', 'Bestellen', 'Iets aanvragen; goedkeuren en bijhouden'], pno: ['📊', 'P&O-dashboard', 'Uren, productiviteit en budget uit SSOR'],
+  resinstel: ['⚙️', 'Instellingen', 'Kwaliteiten, wagens en grenzen'], voorraad: ['❄️', 'Koelcel', 'Wat er ligt, leveringen en terugzoeken'], pijplijn: ['🔄', 'Van veld tot koelcel', 'Op het veld, ongesorteerd, gesorteerd per lijn en ingeslagen'], verplaats: ['🚚', 'Interfiliaal', 'Verplaatsen naar een andere locatie, met bon en streepjescode'], etiketten: ['🏷️', 'Etiketten', 'Pallet- en boxkaarten afdrukken en scannen'], bestellingen: ['🛒', 'Bestellen', 'Iets aanvragen; goedkeuren en bijhouden'], pno: ['📊', 'P&O-dashboard', 'Uren, productiviteit en budget uit SSOR'],
   middelen: ['🧪', 'Middelen', 'Gewasbescherming en meststoffen op voorraad'], mij: ['👤', 'Mijn gegevens', 'Gegevens, wachtwoord en ziek melden'],
   uren: ['⏱️', 'Uren', 'Klok, uren en correctieverzoeken'], team: ['👥', 'Team', 'Accounts en rechten'],
   bedrijf: ['📦', 'Bedrijf', 'Middelen, machines, oogst en kosten'], soorten: ['🌱', 'Planten', 'Gewassen en rassen'],
@@ -18554,6 +18561,232 @@ async function etVerplaats(code) {
   const w = await formulier(`↔ Pallet ${p.nr} verplaatsen`, [{type: 'uitleg', waarde: `Staat nu in <b>${esc(p.cel)}</b>.`}, {k: 'naar', label: 'Naar', type: 'select', waarde: naar[0], opties: naar.map(c => [c, c])}], 'Verder');
   if (w?.naar) kcVerplaats(null, p.cel, w.naar, p.nr);
 }
+/* ============ VAN VELD TOT KOELCEL: wat staat waar in de keten ============
+   1. 🌱 Op het veld (nog niet gerooid) · 2. 📦 Ongesorteerd (gerooid in bakken, en gekiept = op de tafel) ·
+   3. 🗂️ Gesorteerd per lijn (in SSOR gesorteerd, nog niet op een gescande pallet) · 4. ❄️ Ingeslagen (pallet gescand in een koelcel).
+   Een plant telt pas als ingeslagen als zijn pallet gescand is; dan verdwijnt hij bij "gesorteerd". */
+let ppDag = 'vandaag';
+function htmlPijplijn() {
+  const dag = ppDag === 'gisteren' ? dKey(new Date(Date.now() - 864e5)) : vandaag();
+  const ps = (S.partijen || []).filter(y => !bekeken || y.seizoen_id === bekeken), naamY = y => `${esc(partijRas(y) || soort(y.soort_id)?.naam || '?')} ${esc(y.batch || y.nak || '')}`;
+  const pl = n => getal(Math.round(n));
+  // 1 en 2: uit de resultaten per partij
+  const veld = [], ongesort = [], tafel = [];
+  for (const y of ps) { let c; try { c = resCijfers(y); } catch { continue; }
+    const restM = Math.max(0, n0(c.totM) - n0(c.gerM)); if (restM > 1) veld.push({y, m: restM, p: c.plm ? restM * c.plm : null});
+    const bak = Math.max(0, n0(c.gerB) - n0(c.kiepB)); if (bak > .4) ongesort.push({y, bak, p: c.plPerBak ? bak * c.plPerBak : null});
+    const opTafel = c.plPerBak ? n0(c.kiepB) * c.plPerBak - n0(c.gesorteerd) : 0; if (opTafel > 50) tafel.push({y, p: opTafel}); }
+  // 3: gesorteerd vandaag per lijn (SSOR) min wat er vandaag op pallets is ingeslagen
+  const c = sorCache[dag + '|' + dag]; if (sorMag() && (!c || (!c.laden && Date.now() - c.t > 120000))) sorLaad(dag, dag).then(() => { if (tab === 'pijplijn') render(true); });
+  const inDag = new Map(), inCel = new Map();
+  (S.partij_mutaties || []).filter(m => m.soort === 'in' && m.pallet && String(m.datum || '').slice(0, 10) === dag).forEach(m => {
+    const p = (+m.aantal || 0) * (+m.per_eenheid || 0); inDag.set(m.partij_id, (inDag.get(m.partij_id) || 0) + p);
+    const k = (m.koelcel || '—') + '|' + m.partij_id, o = inCel.get(k) || {cel: m.koelcel || '—', pid: m.partij_id, p: 0, kist: 0, pal: new Set()}; o.p += p; o.kist += +m.aantal || 0; o.pal.add(m.pallet); inCel.set(k, o); });
+  const rest = new Map(inDag), perLijn = new Map();
+  ((c?.data?.regels) || []).filter(r => r.partij_id && n0(r.planten) > 0).sort((a, b) => String(a.lijn || '').localeCompare(String(b.lijn || ''), 'nl', {numeric: true})).forEach(r => {
+    const al = rest.get(r.partij_id) || 0, af = Math.min(al, n0(r.planten)); rest.set(r.partij_id, al - af);
+    const over = n0(r.planten) - af; if (over < 1) return;
+    const lijn = r.lijn || 'Onbekende lijn', l = perLijn.get(lijn) || new Map(), k = r.partij_id + '|' + (r.sortering || ''), o = l.get(k) || {pid: r.partij_id, sort: r.sortering || '', p: 0};
+    o.p += over; l.set(k, o); perLijn.set(lijn, l); });
+  // 4: nu in de koelcellen op pallets
+  const nuOp = new Map(); kcPallets().forEach(p => p.regels.forEach(r => { const k = p.cel || '—'; nuOp.set(k, (nuOp.get(k) || 0) + r.kistjes * (+r.per || 0)); }));
+  const som = l => l.reduce((a, o) => a + (o.p || 0), 0), sorSom = [...perLijn.values()].reduce((a, l) => a + [...l.values()].reduce((b, o) => b + o.p, 0), 0);
+  const tegel = (ic, t, n, sub) => `<div class="ppTegel"><span>${ic}</span><b>${n}</b><small>${t}</small>${sub ? `<em>${sub}</em>` : ''}</div>`;
+  const rij = (y, rechts, sub) => `<div class="resRij"><div><b>${naamY(y)}</b>${sub ? `<small>${sub}</small>` : ''}</div><span class="ppGetal">${rechts}</span></div>`;
+  const yv = id => (S.partijen || []).find(z => z.id === id) || {};
+  return `<section class="kaartje"><div class="rij" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:0"><h4 style="margin:0">🔄 Van veld tot koelcel</h4>
+      <div class="pnoSeg">${[['vandaag', 'Vandaag'], ['gisteren', 'Gisteren']].map(([k, t]) => `<button class="${ppDag === k ? 'aan' : ''}" onclick="ppDag='${k}';render(true)">${t}</button>`).join('')}</div></div>
+      <p class="hint" style="margin:6px 0 0">Een plant is pas ingeslagen als zijn pallet in een koelcel gescand is; dan verdwijnt hij bij gesorteerd.${sorMag() ? '' : ' (Gesorteerd zie je met het recht resultaten bekijken.)'}</p>
+      <div class="ppTegels">${tegel('🌱', 'op het veld', pl(som(veld)) || '–', `${veld.length} partijen`)}${tegel('📦', 'ongesorteerd', pl(som(ongesort) + som(tafel)) || '–', `${getal(Math.round(ongesort.reduce((a, o) => a + o.bak, 0)))} bakken + op de tafel`)}${tegel('🗂️', 'gesorteerd, niet ingeslagen', pl(sorSom) || '–', `${perLijn.size} lijnen`)}${tegel('❄️', 'vandaag ingeslagen', pl(som([...inCel.values()])) || '–', `${new Set([...inCel.values()].flatMap(o => [...o.pal])).size} pallets`)}</div></section>
+    <section class="kaartje"><h4>🌱 Op het veld <small>nog niet gerooid</small></h4>${veld.sort((a, b) => (b.p || 0) - (a.p || 0)).map(o => rij(o.y, o.p ? pl(o.p) : '?', `${getal(Math.round(o.m))} m nog te rooien`)).join('') || '<p class="hint">Niets meer op het veld.</p>'}</section>
+    <section class="kaartje"><h4>📦 Ongesorteerd <small>gerooid in bakken · gekiept en op de tafel</small></h4>
+      ${ongesort.sort((a, b) => b.bak - a.bak).map(o => rij(o.y, o.p ? pl(o.p) : '?', `${getal(Math.round(o.bak * 10) / 10)} bakken gerooid, nog niet gekiept`)).join('')}
+      ${tafel.sort((a, b) => b.p - a.p).map(o => rij(o.y, pl(o.p), '🧺 gekiept, nog niet gesorteerd (op de tafel)')).join('')}
+      ${!ongesort.length && !tafel.length ? '<p class="hint">Niets ongesorteerd.</p>' : ''}</section>
+    <section class="kaartje"><h4>🗂️ Gesorteerd per lijn <small>${ppDag === 'gisteren' ? 'gisteren' : 'vandaag'} in SSOR, nog niet op een gescande pallet</small></h4>
+      ${!sorMag() ? '<p class="hint">Geen recht op de sorteercijfers.</p>' : !c?.data ? `<p class="hint">${c?.fout ? esc(c.fout) : 'SSOR laden…'}</p>` : [...perLijn].sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'nl', {numeric: true})).map(([lijn, l]) => `<div class="ppLijn"><b>🏭 ${esc(lijn)}</b> <small>${pl([...l.values()].reduce((a, o) => a + o.p, 0))} planten</small>${[...l.values()].sort((a, b) => b.p - a.p).map(o => rij(yv(o.pid), pl(o.p), o.sort ? esc(o.sort) : '')).join('')}</div>`).join('') || '<p class="hint">Alles wat gesorteerd is, staat al op een gescande pallet. 👍</p>'}</section>
+    <section class="kaartje"><h4>❄️ Ingeslagen <small>${ppDag === 'gisteren' ? 'gisteren' : 'vandaag'} op pallets gescand</small></h4>
+      ${[...inCel.values()].sort((a, b) => a.cel.localeCompare(b.cel, 'nl', {numeric: true}) || b.p - a.p).map(o => rij(yv(o.pid), pl(o.p), `${esc(o.cel)} · ${getal(o.kist)} kistjes op ${o.pal.size} pallet${o.pal.size === 1 ? '' : 's'}`)).join('') || '<p class="hint">Nog niets ingeslagen.</p>'}
+      ${nuOp.size ? `<p class="hint" style="margin-top:10px">Nu op pallets in totaal: ${[...nuOp].sort((a, b) => a[0].localeCompare(b[0], 'nl', {numeric: true})).map(([cel, p]) => `${esc(cel)} <b>${pl(p)}</b>`).join(' · ')}</p>` : ''}</section>`;
+}
+
+/* ============ INTERFILIALE VERPLAATSINGEN ============
+   Nieuwe opdracht: koelcel kiezen → wat en hoeveel → naar welke locatie → bon met streepjescode VP<nr>.
+   Scannen van de bon (of tikken in de lijst) opent de opdracht; voltooien boekt alles van de ene naar de andere plek. */
+const VP = {geladen: false, bezig: false};
+async function vpLaad() {
+  VP.geladen = true;
+  const {data, error} = await sb.from('verplaatsingen').select('*').order('created_at', {ascending: false}).limit(150);
+  if (error) { S.verplaatsingen = []; VP.fout = /does not exist|schema cache/i.test(error.message || '') ? 'Draai eerst verplaatsingen.sql in Supabase' : foutTekst(error); }
+  else { S.verplaatsingen = data || []; VP.fout = null; }
+  if (['verplaats', 'voorraad', 'hfscan'].includes(tab)) render(true);
+}
+const vpCode = v => 'VP' + v.nr;
+const vpCodeUit = raw => { const m = String(raw || '').trim().toUpperCase().match(/^(?:VP[:\-]?)(\d+)$/); return m ? +m[1] : null; };
+const vpYnaam = id => { const y = (S.partijen || []).find(z => z.id === id); return `${partijRas(y) || soort(y?.soort_id)?.naam || '?'} ${y?.batch || y?.nak || ''}`.trim(); };
+function vpRegelTekst(r) {
+  if (r.type === 'pallet') { const p = kcPallets().find(x => String(x.nr) === String(r.nr)); return `🧱 Pallet ${r.nr}${p ? ' · ' + p.regels.map(q => `${getal(q.kistjes)}× ${vpYnaam(q.partij_id)}`).join(' + ') : r.info ? ' · ' + r.info : ''}`; }
+  return `${eenheidIcoon(r.eenheid)} ${getal(r.aantal)} ${esc(eenheidNaam(r.eenheid || 'planten', r.aantal))} ${esc(vpYnaam(r.partij_id))}`;
+}
+function htmlVerplaats() {
+  if (!VP.geladen) vpLaad();
+  const l = S.verplaatsingen || [], open = l.filter(v => v.status === 'open'), klaar = l.filter(v => v.status !== 'open').slice(0, 20), beh = mag('voorraad_beheren');
+  const kaart = v => `<div class="resRij" style="align-items:center"><div style="flex:1;min-width:0"><b>${vpCode(v)} · ${esc(v.van || '?')} → ${esc(v.naar)}</b>
+      <small>${(v.regels || []).map(vpRegelTekst).join(' · ')}</small><small>${datumKort(v.created_at)}${v.gemaakt_door ? ' · ' + esc(v.gemaakt_door) : ''}${v.status === 'klaar' ? ` · ✅ ${datumKort(v.voltooid_op)} ${esc(v.voltooid_door || '')}` : v.status === 'geannuleerd' ? ' · ✕ geannuleerd' : ''}</small></div>
+    <span class="logknoppen"><button class="weg" title="Bon afdrukken" onclick="vpBon('${v.id}')">🖨️</button>${v.status === 'open' && beh ? `<button class="knop klein" style="width:auto" onclick="vpOpen(${v.nr})">▶ Uitvoeren</button>` : ''}</span></div>`;
+  return `<section class="kaartje"><h4>🚚 Interfiliale verplaatsingen</h4>
+      <p class="hint" style="margin-top:0">Van een koelcel (of cuppen, hal …) naar een andere locatie. Je krijgt een bon met een streepjescode: scan die op de heftruck, dan zie je wat er moet gebeuren en vink je hem af.</p>
+      ${VP.fout ? `<p class="hint" style="color:#c62828">${esc(VP.fout)}</p>` : ''}
+      ${beh ? '<button class="knop" onclick="vpNieuw()">＋ Nieuwe verplaatsing</button>' : ''}</section>
+    <section class="kaartje"><h4>⏳ Open <small>${open.length}</small></h4>${open.map(kaart).join('') || '<p class="hint">Geen open opdrachten.</p>'}</section>
+    ${klaar.length ? `<section class="kaartje"><h4>✅ Klaar</h4>${klaar.map(kaart).join('')}</section>` : ''}`;
+}
+// stap 1: welke koelcel of plek
+function vpNieuw() {
+  if (!mag('voorraad_beheren')) return;
+  const m = $('#modal'), cellen = kcLijst().map(c => c.naam);
+  const inhoud = n => { const p = kcPallets().filter(x => x.cel === n).length, los = (S.partijen || []).filter(y => { try { return kcLos(y.id, n).planten > .5; } catch { return false; } }).length; return p || los ? `${p ? p + ' pallets' : ''}${p && los ? ' · ' : ''}${los ? los + ' los' : ''}` : 'leeg'; };
+  m.innerHTML = `<div class="dialoog"><h3>🚚 Verplaatsing · 1. Van waar?</h3><p class="hint" style="margin-top:0">Tik de koelcel of plek aan waar het nu staat.</p>
+    <div class="vpCellen">${cellen.map(n => `<button class="vpCel" onclick='vpKiesInhoud(${esc(JSON.stringify(n))})'><b>${esc(n)}</b><small>${inhoud(n)}</small></button>`).join('')}</div>
+    <div class="rij"><button class="knop licht" onclick="$('#modal').classList.remove('open')">Annuleren</button></div></div>`;
+  m.classList.add('open');
+}
+// stap 2: wat en hoeveel
+function vpKiesInhoud(van) {
+  const m = $('#modal'), pal = kcPallets().filter(x => x.cel === van), los = (S.partijen || []).map(y => { let x = null; try { x = kcLos(y.id, van); } catch {} return {y, x}; }).filter(o => o.x && o.x.planten > .5);
+  m.innerHTML = `<div class="dialoog groot"><h3>🚚 Uit ${esc(van)} · 2. Wat en hoeveel?</h3>
+    ${pal.length ? `<h4 style="margin:8px 0 4px">🧱 Pallets <button class="link klein" onclick="document.querySelectorAll('.vpPal').forEach(c=>c.checked=true)">alles</button></h4>${pal.map(p => `<label class="vinkje vpRegel"><input type="checkbox" class="vpPal" value="${esc(String(p.nr))}"> <b>Pallet ${esc(p.nr)}</b> <small>${p.regels.map(q => `${getal(q.kistjes)}× ${esc(vpYnaam(q.partij_id))}`).join(' + ')}</small></label>`).join('')}` : ''}
+    ${los.length ? `<h4 style="margin:12px 0 4px">📦 Los <small>vul in hoeveel (leeg = niet)</small></h4>${los.map(({y, x}) => { const per = x.eenheid && x.eenheid !== 'planten' ? +x.per_eenheid || 0 : 0, max = per ? Math.round(x.planten / per * 10) / 10 : Math.round(x.planten);
+      return `<div class="vpRegel rij" style="align-items:center;gap:8px;margin:4px 0"><div style="flex:1"><b>${esc(vpYnaam(y.id))}</b><small style="display:block">${eenhedenTekst(x.planten, x.eenheid, x.per_eenheid)} in ${esc(van)}</small></div>
+        <input class="veld vpLos" style="width:110px;margin:0" type="number" inputmode="decimal" min="0" max="${max}" placeholder="0" data-pid="${y.id}" data-eenheid="${esc(per ? x.eenheid : 'planten')}" data-per="${per || ''}" data-max="${max}"><button class="knop licht klein" style="width:auto" onclick="this.previousElementSibling.value='${max}'">alles</button></div>`; }).join('')}` : ''}
+    ${!pal.length && !los.length ? '<p class="hint">Hier staat niets.</p>' : ''}
+    <div class="rij"><button class="knop licht" onclick="vpNieuw()">◀ Terug</button><button class="knop" id="vpVerder">Verder ▶</button></div></div>`;
+  $('#vpVerder').onclick = () => {
+    const regels = [...document.querySelectorAll('.vpPal:checked')].map(c => { const p = kcPallets().find(x => String(x.nr) === c.value), et = vpEtiket(c.value);
+      return {type: 'pallet', nr: c.value, info: p?.regels.map(q => `${getal(q.kistjes)}× ${vpYnaam(q.partij_id)}`).join(' + ') || '',
+        inhoud: (p?.regels || []).map(q => ({partij_id: q.partij_id, kistjes: q.kistjes, per: +q.per || +et?.data?.per_kist || null, sortering: et?.data?.sortering || ''}))}; });
+    for (const i of document.querySelectorAll('.vpLos')) { const n = leesGetal(i.value, 0); if (!(n > 0)) continue; if (n > +i.dataset.max + .001) { toast(`Meer dan er staat (${i.dataset.max})`, 1); i.focus(); return; }
+      regels.push({type: 'los', partij_id: i.dataset.pid, eenheid: i.dataset.eenheid, aantal: n, per: +i.dataset.per || null}); }
+    if (!regels.length) { toast('Kies een pallet of vul een aantal in', 1); return; }
+    vpKiesNaar(van, regels);
+  };
+}
+// stap 3: naar welke locatie
+function vpKiesNaar(van, regels) {
+  const m = $('#modal'), cellen = kcLijst().map(c => c.naam).filter(n => n !== van);
+  m.innerHTML = `<div class="dialoog"><h3>🚚 3. Naar welke locatie?</h3><p class="hint" style="margin-top:0">${regels.map(vpRegelTekst).join('<br>')}</p>
+    <div class="vpCellen">${cellen.map(n => `<button class="vpCel" onclick='vpOpslaan(${esc(JSON.stringify(van))},${esc(JSON.stringify(n))})'><b>${esc(n)}</b>${kcPlek(n)?.soort === 'extern' ? '<small>🏢 extern</small>' : ''}</button>`).join('')}</div>
+    <label>Of een andere locatie</label><div class="rij" style="margin-top:0"><input class="veld" id="vpAnder" placeholder="bijv. vestiging Sevenum, koelcel 2" style="flex:1"><button class="knop" style="width:auto" onclick="const v=$('#vpAnder').value.trim();if(v)vpOpslaan(${esc(JSON.stringify(van))},v);else toast('Vul een locatie in',1)">OK</button></div>
+    <label>Opmerking (mag leeg)</label><input class="veld" id="vpNotitie" placeholder="bijv. met de vrachtwagen van 14:00">
+    <div class="rij"><button class="knop licht" onclick='vpKiesInhoud(${esc(JSON.stringify(van))})'>◀ Terug</button></div></div>`;
+  VP.concept = {van, regels};
+}
+async function vpOpslaan(van, naar) {
+  if (VP.bezig) return; const c = VP.concept; if (!c || c.van !== van) return;
+  VP.bezig = true;
+  const {data, error} = await sb.from('verplaatsingen').insert({van, naar, regels: c.regels, notitie: $('#vpNotitie')?.value.trim() || null, gemaakt_door: naamMe()}).select().single();
+  VP.bezig = false;
+  if (error) { toast(/does not exist|schema cache/i.test(error.message || '') ? 'Draai eerst verplaatsingen.sql in Supabase' : foutTekst(error), 1); return; }
+  S.verplaatsingen = [data, ...(S.verplaatsingen || []).filter(v => v.id !== data.id)]; VP.concept = null;
+  $('#modal').classList.remove('open'); toast(`🚚 Opdracht ${vpCode(data)} gemaakt`); render(true);
+  vpBon(data.id);
+}
+// de bon: zoals de interfiliale overboeking die jullie al gebruiken (uitgifte- en ontvangstmagazijn, per regel stuks, fusteenheden
+// en fustdragers), maar met een streepjescode om op de heftruck te scannen en een vakje om af te vinken
+const vpEtiket = nr => (S.etiketten || []).find(e => e.soort === 'pallet' && String(e.nr) === String(nr)) || null;
+const vpMag = cel => { const m = String(cel || '').match(/koelcel\s*(\d+)/i); return m ? 'K' + m[1] : String(cel || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase(); };
+function vpBonRegels(v) {   // per partij + sortering: stuks, fusteenheden (kistjes), planten per kistje, fustdragers (pallets)
+  const per = new Map(), voeg = (pid, sort, fe, plFe, fd, feFd, stuks) => { const k = pid + '|' + (sort || '') + '|' + (plFe || ''), o = per.get(k) || {pid, sort, fe: 0, plFe, fd: 0, feFd, stuks: 0}; o.fe += fe; o.fd += fd; o.stuks += stuks; if (feFd) o.feFd = feFd; per.set(k, o); };
+  (v.regels || []).forEach(r => {
+    if (r.type === 'pallet') { const inh = r.inhoud?.length ? r.inhoud : (kcPallets().find(p => String(p.nr) === String(r.nr))?.regels || []).map(q => ({partij_id: q.partij_id, kistjes: q.kistjes, per: q.per, sortering: vpEtiket(r.nr)?.data?.sortering || ''}));
+      const tot = inh.reduce((a, q) => a + n0(q.kistjes), 0) || 1;
+      inh.forEach(q => voeg(q.partij_id, q.sortering, n0(q.kistjes), +q.per || null, n0(q.kistjes) / tot, tot, n0(q.kistjes) * (+q.per || 0))); }
+    else { const fe = r.eenheid && r.eenheid !== 'planten' ? n0(r.aantal) : 0; voeg(r.partij_id, '', fe, r.per || null, 0, null, fe ? fe * (+r.per || 0) : n0(r.aantal)); }
+  });
+  return [...per.values()];
+}
+function vpBon(id) {
+  const v = (S.verplaatsingen || []).find(x => x.id === id); if (!v) return;
+  const rg = vpBonRegels(v), g = (n, d = 0) => (+n || 0).toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d});
+  const art = o => { const y = (S.partijen || []).find(z => z.id === o.pid) || {}, bio = !!(y.bio || (typeof isBioPerceel === 'function' && isBioPerceel(perceel(y.perceel_id))));
+    return {code: [String(partijRas(y) || '?').slice(0, 3).toUpperCase(), o.sort].filter(Boolean).join('-') + (bio ? '(BIO)' : ''), oms: `${partijRas(y) || soort(y.soort_id)?.naam || '?'}${o.sort ? ' ' + o.sort : ''}${bio ? ' (BIO)' : ''}`, batch: y.batch || y.nak || ''}; };
+  const regel = (o, teken, mag) => { const a = art(o); return `<tr><td>${esc(mag)}</td><td>${esc(a.code)}</td><td>${esc(a.oms)}</td><td>${esc(a.batch)}</td><td class="r">${g(teken * o.stuks)}</td><td class="r">${o.fe ? g(teken * o.fe, 1) : ''}</td><td class="r">${o.plFe ? g(o.plFe) : ''}</td><td class="r">${o.fd ? g(teken * o.fd, 2) : ''}</td><td class="r">${o.feFd ? g(o.feFd) : ''}</td><td class="r">${o.fd ? g(teken * Math.round(o.fd)) : ''}</td><td class="vk"><span></span></td></tr>`; };
+  const stuks = rg.reduce((a, o) => a + o.stuks, 0), fe = rg.reduce((a, o) => a + o.fe, 0), fd = rg.reduce((a, o) => a + o.fd, 0);
+  const mu = vpMag(v.van), mo = vpMag(v.naar), d = new Date(v.created_at);
+  const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Interfiliale overboeking ${vpCode(v)}</title><style>
+    @page{size:A4 portrait;margin:12mm 12mm 14mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;font-size:12px}
+    .kop{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}h1{font-size:20px;margin:0 0 8px;text-decoration:underline;letter-spacing:.3px}
+    .meta{display:grid;grid-template-columns:auto auto 1fr;gap:2px 8px;font-size:13px}.meta b{font-size:15px}.bc{text-align:center}.bc svg{width:70mm;height:18mm;display:block}.bc div{font-size:16px;font-weight:700;letter-spacing:2px;margin-top:2px}
+    .mag{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:16px 0 6px;padding-bottom:6px;border-bottom:1.5px solid #000}.mag h3{font-size:13px;margin:0 0 3px;text-decoration:underline}.mag p{margin:0;font-size:15px}.mag p span{display:inline-block;min-width:44px;font-weight:700}
+    table{width:100%;border-collapse:collapse;margin-top:4px}th{font-size:10.5px;text-align:left;vertical-align:bottom;border-bottom:1px solid #000;padding:4px 4px;line-height:1.15}th.r,td.r{text-align:right}
+    td{padding:4px 4px;font-size:12px;border-bottom:1px solid #e3e3e3}tr.tus td{border:0;height:14px}td.vk span{display:inline-block;width:15px;height:15px;border:1.5px solid #000;border-radius:2px}
+    .uit td:first-child,.in td:first-child{font-weight:700}.sub{font-size:11px;font-weight:700;color:#333;padding-top:8px;border:0}
+    .tot{margin-top:18px;border:1.5px solid #000;background:#e9e9e9;padding:10px 14px;display:grid;grid-template-columns:auto auto 1fr auto auto;gap:4px 14px;font-weight:700;font-size:12.5px}.tot .r{text-align:right}
+    .noot{margin-top:10px;font-size:12px}.teken{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:26px;font-size:12px}.teken div{border-top:1px solid #000;padding-top:4px}
+    .knoppen{text-align:center;padding:8px;border-bottom:1px solid #ddd;margin-bottom:10px}@media print{.knoppen{display:none}}</style></head><body>
+    <div class="knoppen"><button onclick="print()" style="font-size:16px;padding:8px 16px">🖨️ Afdrukken</button></div>
+    <div class="kop"><div><h1>INTERFILIALE OVERBOEKING</h1>
+      <div class="meta"><span>Omschrijving</span><span>:</span><b>${esc(v.notitie || `${v.van || '?'} → ${v.naar}`)}</b><span>Onze ref.</span><span>:</span><span>${vpCode(v)}</span><span>Aanmaker</span><span>:</span><span>${esc(String(v.gemaakt_door || '').toUpperCase())}</span><span>Datum</span><span>:</span><span>${d.toLocaleDateString('nl-NL', {day: '2-digit', month: '2-digit', year: '2-digit'})} ${d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}</span></div></div>
+      <div class="bc">${code128Svg(vpCode(v), 70, 18)}<div>${vpCode(v)}</div><small>scan op de heftruck</small></div></div>
+    <div class="mag"><div><h3>Uitgiftemagazijn</h3><p><span>${esc(mu)}</span>${esc(v.van || '?')}</p></div><div><h3>Ontvangstmagazijn</h3><p><span>${esc(mo)}</span>${esc(v.naar)}</p></div></div>
+    <table><tr><th>mag.</th><th>artikelcode</th><th>artikelomschrijving</th><th>batch&shy;nummer</th><th class="r">stuks</th><th class="r">aantal<br>FE</th><th class="r">pl. per<br>FE</th><th class="r">aantal<br>FD</th><th class="r">FE per<br>FD</th><th class="r">FD<br>afger.</th><th>✓</th></tr>
+      ${rg.map(o => regel(o, -1, mu).replace('<tr>', '<tr class="uit">')).join('')}<tr class="tus"><td colspan="11"></td></tr>
+      ${rg.map(o => regel(o, 1, mo).replace('<tr>', '<tr class="in">')).join('')}</table>
+    ${(v.regels || []).some(r => r.type === 'pallet') ? `<p class="noot"><b>Pallets:</b> ${(v.regels || []).filter(r => r.type === 'pallet').map(r => esc(r.nr)).join(', ')}</p>` : ''}
+    <div class="tot"><span>Aantal uitgiftemag.</span><span class="r">${g(-stuks)}</span><span></span><span>Aantal stuks:</span><span class="r">${g(stuks)}</span>
+      <span>Aantal ontvangstmag.</span><span class="r">${g(stuks)}</span><span></span><span>Aantal fusteenheden:</span><span class="r">${g(fe, 1)}</span>
+      <span></span><span></span><span></span><span>Aantal fustdragers:</span><span class="r">${g(fd, 1)} &nbsp; afgerond: ${g(Math.round(fd))}</span></div>
+    <div class="teken"><div>Uitgegeven door / datum</div><div>Ontvangen door / datum</div></div></body></html>`;
+  const win = window.open('', '_blank');
+  if (win) { win.document.write(html); win.document.close(); setTimeout(() => { try { win.focus(); win.print(); } catch {} }, 600); return; }
+  const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
+  fr.contentDocument.write(html); fr.contentDocument.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch {} setTimeout(() => fr.remove(), 3000); }, 600);
+}
+// de opdracht openen (na scannen van de bon): afvinken en voltooien
+async function vpOpen(nr) {
+  if (!S.verplaatsingen || !S.verplaatsingen.some(v => v.nr === nr)) await vpLaad();
+  const v = (S.verplaatsingen || []).find(x => x.nr === nr);
+  if (!v) { toast(`Opdracht VP${nr} niet gevonden`, 1); return; }
+  const m = $('#modal'), klaar = v.status !== 'open', beh = mag('voorraad_beheren');
+  m.innerHTML = `<div class="dialoog groot vpOpdracht"><h3>🚚 Opdracht ${vpCode(v)}${klaar ? ` <span class="badge">${v.status === 'klaar' ? '✅ klaar' : '✕ geannuleerd'}</span>` : ''}</h3>
+    <div class="vpRoute"><span>${esc(v.van || '?')}</span><b>→</b><span>${esc(v.naar)}</span></div>
+    ${v.notitie ? `<p class="hint">📝 ${esc(v.notitie)}</p>` : ''}
+    ${(v.regels || []).map((r, i) => `<label class="vinkje vpTaak"><input type="checkbox" class="vpGedaan" data-i="${i}" ${klaar ? 'checked disabled' : ''}> <span>${vpRegelTekst(r)}</span></label>`).join('')}
+    ${klaar ? `<p class="hint">${v.status === 'klaar' ? `Voltooid ${datumKort(v.voltooid_op)} door ${esc(v.voltooid_door || '?')}` : ''}</p>` : `<p class="hint">Vink af wat je verplaatst hebt. Wat niet is afgevinkt, blijft staan waar het stond.</p>`}
+    <div class="rij" style="flex-wrap:wrap">${!klaar && beh ? '<button class="knop" id="vpKlaar" style="min-height:60px;font-size:19px">✅ Voltooien</button>' : ''}<button class="knop licht" onclick="vpBon('${v.id}')">🖨️ Bon</button>
+      ${!klaar && beh ? '<button class="knop licht" id="vpWeg">✕ Annuleren</button>' : ''}<button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button></div></div>`;
+  m.classList.add('open');
+  if ($('#vpKlaar')) $('#vpKlaar').onclick = () => vpVoltooien(v, [...document.querySelectorAll('.vpGedaan:checked')].map(c => +c.dataset.i));
+  if ($('#vpWeg')) $('#vpWeg').onclick = async () => { if (!await bevestig(`${vpCode(v)} annuleren?`, 'Er wordt niets verplaatst.')) return;
+    const {error} = await sb.from('verplaatsingen').update({status: 'geannuleerd'}).eq('id', v.id); if (error) { toast(foutTekst(error), 1); return; } v.status = 'geannuleerd'; $('#modal').classList.remove('open'); render(true); };
+}
+async function vpVoltooien(v, gedaan) {
+  if (VP.bezig) return; if (!gedaan.length) { toast('Vink eerst af wat je verplaatst hebt', 1); return; }
+  VP.bezig = true; const knop = $('#vpKlaar'); if (knop) { knop.disabled = true; knop.textContent = '⏳ Boeken…'; }
+  const regels = gedaan.map(i => v.regels[i]), fouten = [];
+  try {
+    // pallets: zoals scannen in een koelcel (ook de boxen erop gaan mee)
+    const pal = regels.filter(r => r.type === 'pallet').map(r => 'P' + r.nr);
+    if (pal.length) { const {data, error} = await sb.rpc('scan_boek', {p_actie: 'koelcel', p_codes: pal, p_doel: v.naar});
+      if (error) fouten.push(foutTekst(error)); else (data || []).filter(r => !r.ok).forEach(r => fouten.push(r.melding)); }
+    // los: van de ene plek af, op de andere erbij
+    const nu = dKey(new Date()), notitie = `🚚 ${vpCode(v)}: van ${v.van} naar ${v.naar}`, rijen = [];
+    regels.filter(r => r.type === 'los').forEach(r => { const y = (S.partijen || []).find(z => z.id === r.partij_id);
+      const b = {partij_id: r.partij_id, seizoen_id: y?.seizoen_id || bekeken, soort: 'correctie', datum: nu, eenheid: r.eenheid || 'planten', per_eenheid: r.per || null, notitie, door: naamMe()};
+      rijen.push({...b, aantal: -r.aantal, koelcel: v.van === '—' ? null : v.van}, {...b, aantal: r.aantal, koelcel: v.naar}); });
+    if (rijen.length) { const {data, error} = await sb.from('partij_mutaties').insert(rijen).select(); if (error) fouten.push(foutTekst(error)); else S.partij_mutaties = [...(S.partij_mutaties || []), ...(data || [])]; }
+    if (fouten.length && fouten.length >= regels.length) { toast('⚠️ Niet gelukt: ' + fouten[0], 1); return; }
+    const {error} = await sb.from('verplaatsingen').update({status: 'klaar', voltooid_door: naamMe(), voltooid_op: new Date().toISOString(),
+      notitie: [v.notitie, gedaan.length < v.regels.length ? `${v.regels.length - gedaan.length} regel(s) niet afgevinkt` : '', fouten.length ? '⚠️ ' + fouten.join('; ') : ''].filter(Boolean).join(' · ') || null}).eq('id', v.id);
+    if (error) { toast(foutTekst(error), 1); return; }
+    Object.assign(v, {status: 'klaar', voltooid_door: naamMe(), voltooid_op: new Date().toISOString()});
+    try { await hfVervers?.(pal, new Date(Date.now() - 15000).toISOString()); } catch {}
+    $('#modal').classList.remove('open');
+    toast(fouten.length ? `⚠️ ${vpCode(v)} voltooid, maar: ${fouten[0]}` : `✅ ${vpCode(v)} voltooid: ${regels.length} ${regels.length === 1 ? 'regel' : 'regels'} naar ${v.naar}`, !!fouten.length);
+    render(true);
+  } finally { VP.bezig = false; if (knop) knop.disabled = false; }
+}
+
 /* ---------- koelcel scannen: eerst de QR-code van de koelcel, dan de pallets en boxen die erin gaan ---------- */
 const kcQrTekst = naam => { const a = etAdres(); return a ? `${a}?koelcel=${encodeURIComponent(naam)}` : 'KC:' + naam; };
 const kcCodeUit = t => { const s = String(t || '').trim(), m = s.match(/[?&]koelcel=([^&#]+)/); if (m) return decodeURIComponent(m[1]); const k = s.match(/^KC:(.+)$/i); return k ? k[1].trim() : null; };
@@ -19028,6 +19261,7 @@ async function hfKistInslaan(cel) {
 }
 async function hfScan(raw, cam) {
   const s = String(raw || '').trim(); if (!s) return;
+  { const vn = vpCodeUit(s); if (vn) { if (s === HF.laatst && Date.now() - HF.laatstT < 2500) return; HF.laatst = s; HF.laatstT = Date.now(); vpOpen(vn); return; } }
   { const lj = lijnCodeUit(s); if (lj) { if (s === HF.laatst && Date.now() - HF.laatstT < 1500) return; HF.laatst = s; HF.laatstT = Date.now(); await lijnCodeGescand(lj); return; } }
   if (lijnScanWil()) { if (s === LS.laatst && Date.now() - LS.t < 2000) return; LS.laatst = s; LS.t = Date.now(); await lijnScan(s); return; }
   const isKist = /^K\d/i.test(s);
@@ -20043,6 +20277,7 @@ document.addEventListener('keydown', e => {
 }, true);
 function handscan(raw) {
   try {
+    { const vn = vpCodeUit(raw); if (vn) { try { navigator.vibrate?.(60); } catch {} vpOpen(vn); return; } }
     { const lj = lijnCodeUit(raw); if (lj) { lijnCodeGescand(lj); return; } }
     if (lijnScanWil()) { hfScan(raw); return; }
     if (kiepScanActief()) { try { navigator.vibrate?.(60); } catch {} hfScan(raw); return; }
