@@ -5692,7 +5692,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v335';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v336';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18199,6 +18199,38 @@ function htmlEtPagina() {
   return knoppen + htmlEtActueel();
 }
 let etActDag = 'vandaag';
+// meerdere soorten palletkaarten in één keer: aanvinken en samen afdrukken (bijv. van elke soort 1 om te testen)
+var ET_SOR = [], ET_KIES = false, ET_SEL = new Set(), ET_MEER = {hoeveel: 'een', kopie: 4};
+function etKiesRij(key) { if (ET_SEL.has(key)) ET_SEL.delete(key); else ET_SEL.add(key); render(true); }
+function etKiesBalk() {
+  const n = ET_SEL.size, sel = ET_SOR.filter(o => ET_SEL.has(o.key)), totaal = ET_MEER.hoeveel === 'een' ? sel.length : sel.reduce((s, o) => s + Math.max(1, o.n || 1), 0);
+  return `<div style="background:#f1f8e9;border-radius:10px;padding:10px;margin:8px 0">
+    <div class="rij" style="gap:6px;flex-wrap:wrap;margin:0"><button class="knop licht klein" style="width:auto" onclick="ET_SOR.forEach(o=>ET_SEL.add(o.key));render(true)">Alles</button><button class="knop licht klein" style="width:auto" onclick="ET_SEL.clear();render(true)">Niets</button>
+      <span class="hint" style="align-self:center">${n} van ${ET_SOR.length} gekozen</span></div>
+    <label style="margin-top:8px">Hoeveel per soort?</label><div class="chips">${[['een', '1 per soort (test)'], ['alles', 'Het aantal kisten']].map(([k, t]) => `<button type="button" class="chip ${ET_MEER.hoeveel === k ? 'aan' : ''}" onclick="ET_MEER.hoeveel='${k}';render(true)">${t}</button>`).join('')}</div>
+    <label>Hoeveel per pallet?</label><div class="chips">${[1, 2, 4].map(k => `<button type="button" class="chip ${ET_MEER.kopie === k ? 'aan' : ''}" onclick="ET_MEER.kopie=${k};render(true)">${k} per pallet</button>`).join('')}</div>
+    <button class="knop" style="margin-top:8px" ${n ? '' : 'disabled'} onclick="etMeerAfdrukken()">🖨️ ${n ? `${totaal} palletkaart${totaal === 1 ? '' : 'en'} afdrukken (${n} soort${n === 1 ? '' : 'en'})` : 'Kies eerst één of meer regels'}</button></div>`;
+}
+async function etMeerAfdrukken() {
+  if (!magEtiket()) return;
+  const sel = ET_SOR.filter(o => ET_SEL.has(o.key)); if (!sel.length) return;
+  const per = o => ET_MEER.hoeveel === 'een' ? 1 : Math.max(1, o.n || 1), totaal = sel.reduce((s, o) => s + per(o), 0);
+  if (totaal > 200) { toast(`Te veel in één keer (${totaal}); maximaal 200 palletkaarten`, 1); return; }
+  if (totaal > 30 && !await bevestigJa(`${totaal} palletkaarten afdrukken?`, `Van ${sel.length} soorten. Elke kaart krijgt een eigen nummer.`, 'Ja, afdrukken')) return;
+  toast(`🖨️ ${totaal} palletkaarten klaarmaken…`);
+  const alle = [];
+  for (const o of sel) {
+    const y = (S.partijen || []).find(z => z.id === o.pid) || {}, v = etNieuweVorm(), sp = kkSortSplits(o.sort), pk = o.per || sp.per || sp.slash;
+    const data = {datum: dKey(new Date()), ras: partijRas(y) || soort(y.soort_id)?.naam || '', batch: y.batch || '', klasse: y.klasse || v.klasse || '', perceel: partijPerceelNaam(y) || y.perceel_tekst || '',
+      bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || o.sort || '', maat: '', fust: v.fust || '', per_kist: pk || '', kistjes: null};
+    const {rijen, fout} = await etNummersMaken('pallet', per(o), o.pid, data);
+    if (fout || !rijen) { toast(`${data.ras} ${data.batch}: ${foutTekst(fout)}`, 1); continue; }
+    alle.push(...rijen);
+  }
+  if (!alle.length) return;
+  const oud = etPalKopie; etPalKopie = ET_MEER.kopie; const bladen = etBladen(alle); etPalKopie = oud;
+  etPrintVenster(bladen); ET_KIES = false; ET_SEL.clear(); render(true);
+}
 function htmlEtActueel() {
   if (!etGeladen) etLaad();
   const dag = etActDag === 'gisteren' ? dKey(new Date(Date.now() - 864e5)) : vandaag(), regels = [];
@@ -18215,7 +18247,10 @@ function htmlEtActueel() {
         if (k) { if (k.heel) l.push({...o, sort: k.sort, per: k.per, n: k.heel, planten: k.heel * k.per}); if (k.los) l.push({...o, sort: k.sort, per: k.half, n: k.los, planten: o.planten - k.heel * k.per, half: true}); }
         else { const per = sp.per || sp.slash; l.push({...o, sort: sp.sort || o.naam, per, n: per ? Math.floor(o.planten / per) : null}); } });
       l.sort((a, b) => (partijRas((S.partijen || []).find(y => y.id === a.pid)) || '').localeCompare(partijRas((S.partijen || []).find(y => y.id === b.pid)) || '', 'nl'));
-      sorHtml = l.length ? l.map(o => { const y = (S.partijen || []).find(z => z.id === o.pid) || {};
+      ET_SOR = l.map(o => ({...o, key: o.pid + '|' + o.sort + '|' + (o.half ? 'h' : '')}));
+      sorHtml = l.length ? (ET_KIES ? etKiesBalk() : '') + ET_SOR.map(o => { const y = (S.partijen || []).find(z => z.id === o.pid) || {}, aan = ET_SEL.has(o.key);
+        if (ET_KIES) return `<button class="etActRij" onclick='etKiesRij(${esc(JSON.stringify(o.key))})' style="${aan ? 'outline:2px solid var(--groen,#2e7d32);background:#e8f5e9' : ''}"><span class="pr" style="font-size:20px">${aan ? '☑️' : '⬜'}</span><span class="kl" style="background:${etKleur(partijRas(y))}"></span>
+          <span class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b> · ${esc(o.sort)}${o.half ? ` <small style="display:inline">(&gt;${getal(o.per * 2)})</small>` : ''}<small>${getal(Math.round(o.planten))} planten${o.n != null ? ` = <b>${getal(o.n)} ${o.n === 1 ? 'kist' : 'kisten'}</b> van ${getal(o.per)}` : ''}</small></span></button>`;
         return `<button class="etActRij" onclick='sorAfdrukken(${JSON.stringify(o.pid)},${esc(JSON.stringify(o.sort))},${o.n || 0},${o.per || 0})'><span class="kl" style="background:${etKleur(partijRas(y))}"></span>
           <span class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b> · ${esc(o.sort)}${o.half ? ` <small style="display:inline">(&gt;${getal(o.per * 2)})</small>` : ''}<small>${getal(Math.round(o.planten))} planten${o.n != null ? ` = <b>${getal(o.n)} ${o.n === 1 ? 'kist' : 'kisten'}</b> van ${getal(o.per)}` : ''}</small></span><span class="pr">🖨️</span></button>`; }).join('')
         : `<p class="hint">${etActDag === 'gisteren' ? 'Gisteren' : 'Vandaag'} is er (nog) niets gesorteerd in SSOR.</p>`;
@@ -18232,7 +18267,8 @@ function htmlEtActueel() {
   return `${psHtml()}${etGescandHtml()}<section class="kaartje"><div class="rij" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h4 style="margin:0">📋 Klaar om te printen</h4>
       <div class="pnoSeg">${[['vandaag', 'Vandaag'], ['gisteren', 'Gisteren']].map(([k, t]) => `<button class="${etActDag === k ? 'aan' : ''}" onclick="etActDag='${k}';render(true)">${t}</button>`).join('')}</div></div>
       <p class="hint" style="margin-top:6px">Tik op een regel en kies wat je wilt printen. Het aantal staat al ingevuld.</p></section>
-    <section class="kaartje"><h4>🗂️ Gesorteerd <small>${PASPOORT_AAN ? 'paspoortkaartjes of palletkaarten' : 'palletkaarten'}</small></h4>${sorHtml}</section>
+    <section class="kaartje"><div class="rij" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h4 style="margin:0">🗂️ Gesorteerd <small>${PASPOORT_AAN ? 'paspoortkaartjes of palletkaarten' : 'palletkaarten'}</small></h4>
+      ${ET_SOR.length ? `<button class="knop ${ET_KIES ? '' : 'licht'} klein" style="width:auto" onclick="ET_KIES=!ET_KIES;ET_SEL.clear();render(true)">${ET_KIES ? '✕ Stoppen met kiezen' : '☑️ Meerdere tegelijk'}</button>` : ''}</div>${sorHtml}</section>
     <section class="kaartje"><h4>🚜 Van het veld <small>boxkaarten voor de rooiboxen</small></h4>${veldHtml}</section>`;
 }
 // wat je net gescand hebt (in je hand): tik erop en de juiste kaart staat klaar om te printen
