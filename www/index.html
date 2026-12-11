@@ -1290,6 +1290,7 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .bmDetail{background:#f7faf7;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.bmStap{display:flex;flex-direction:column;gap:2px;font-size:13px}.bmStap>b{font-size:14px;color:#1f4d2b}
 .hfVolRij{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}#kiepPop .hfVolRij .hfVol,.hfVolRij .hfVol{margin:0;width:100%;padding:12px 6px}.hfBewerk{background:#f3f7f1;border-radius:10px;padding:8px;margin-top:6px;color:#222}.hfBewerk label{font-size:13px}
 #appAftel{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}.aaDoos{background:#1f4d2b;color:#fff;border-radius:18px;padding:22px 26px;display:flex;flex-direction:column;gap:10px;align-items:center;font-size:20px;text-align:center;max-width:90vw}.aaDoos big{font-size:34px;font-weight:800}.aaDoos small{font-size:14px;opacity:.85}.aaDoos{cursor:pointer}.aaDoos div{display:flex;gap:10px}.aaDoos button{font:700 18px system-ui,sans-serif;border:0;border-radius:12px;padding:12px 18px;cursor:pointer;background:#fff;color:#1f4d2b}.aaDoos button[data-later]{background:transparent;color:#fff;border:2px solid #fff}
+.kpRij{font-size:14px;color:#ffd54f;font-weight:700;min-height:0}.kpRij:empty{display:none}
 .kcGroep{margin:0}.kcGroep>summary{list-style:none;cursor:pointer}.kcGroep>summary::-webkit-details-marker{display:none}.kcGroep[open]>summary{background:#eef6ef}.kcGroep>.kcItem{margin-left:14px}
 #kiepPop .hfWissel{display:block;margin:14px auto 0;border:0;background:none;color:#1565c0;font:600 15px/1.2 system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 #kiepPop .hfKeuze{display:flex;flex-direction:column;gap:6px;margin-top:12px}#kiepPop .hfKeuze button{border:2px solid #d5ded8;background:#fff;border-radius:12px;padding:10px;font:15px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}#kiepPop .hfKeuze button.aan{border-color:#2e7d32;background:#e8f5e9}#kiepPop .hfKeuze small{display:block;color:#5d6b62}
@@ -5681,7 +5682,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v306';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v308';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18471,7 +18472,21 @@ function hfKistPop(o) {
   el.querySelector('[data-wissel]')?.addEventListener('click', () => { neem(); o.af = !o.af; hfTeken(); hfKistPop(o); });
   HF.kist = HF.kist.filter(k => k.n > 0 || k === o);
 }
-const hfKistPopDicht = () => { $('#kiepPop')?.remove(); HF.kist = HF.kist.filter(k => k.n > 0); };
+const hfKistPopDicht = () => { if (!HF.legePop) $('#kiepPop')?.remove(); HF.kist = HF.kist.filter(k => k.n > 0); };   // de pop-up van een lege pallet blijft staan
+// lege pallets achter elkaar gescand: ze komen in een rij en je vult ze om de beurt in
+async function hfLegePallet(e) {
+  HF.legeRij ||= [];
+  if (HF.legePop) {
+    if (HF.legePop !== e.code && !HF.legeRij.some(x => x.code === e.code)) { HF.legeRij.push(e); hfPalErbij(e); hfMeld(`🧱 Pallet ${e.nr} staat klaar · nog ${HF.legeRij.length} om in te vullen`); const t = $('#kiepPop .kpRij'); if (t) t.textContent = `nog ${HF.legeRij.length} ${HF.legeRij.length === 1 ? 'pallet' : 'pallets'} na deze`; }
+    return;
+  }
+  HF.palTel = 0; hfPalErbij(e); hfTeken();
+  for (let p = e; p; p = HF.legeRij.shift()) {
+    HF.legePop = p.code;
+    try { await hfPalletAanpassen(p); } finally { HF.legePop = null; }
+    hfTeken();
+  }
+}
 // pallet 3x gescand: kistjes van een soort die erop staat toevoegen of verwijderen (uit de voorraad), zonder kistkaarten
 async function hfPalletAanpassen(e) {
   const p = kcPallets().find(x => x.nr === String(e.nr));
@@ -18535,20 +18550,21 @@ async function hfPalletNieuweSoort(e, cel) {
     let i = opties.length ? 0 : -1, v = 1, ander = '', bewerk = false; const dicht = w => { el.remove(); klaar(w); };
     const nm = o => { const y = (S.partijen || []).find(x => x.id === o.pid) || {}; return `${esc(partijRas(y) || '?')} <b>${esc(y.batch || y.nak || '')}</b>${o.sort ? ' · ' + esc(o.sort) : ''}`; };
     const teken = () => {
-      el.innerHTML = `<div class="kpDoos"><div class="kpTitel">🧱 Pallet ${esc(e.nr)}</div><div class="kpSub">${cel ? '❄️ ' + esc(cel) + ' · ' : 'Lege pallet · '}wat zet je erop?</div>
-        <div class="hfKeuze" style="max-height:34vh;overflow:auto">${opties.map((o, k) => `<button class="${k === i ? 'aan' : ''}" data-i="${k}">${nm(o)}<small>${esc(o.bron)}${o.per ? ' · ' + getal(o.per) + ' per kist' : ''}${k === i && !bewerk ? ' · ✏️ tik om aan te passen' : ''}</small></button>`).join('')}</div>
+      el.innerHTML = `<div class="kpDoos"><div class="kpTitel">🧱 Pallet ${esc(e.nr)}</div><div class="kpSub">${cel ? '❄️ ' + esc(cel) + ' · ' : 'Lege pallet · '}wat zet je erop?</div><div class="kpRij">${HF.legeRij?.length ? `nog ${HF.legeRij.length} ${HF.legeRij.length === 1 ? 'pallet' : 'pallets'} na deze` : ''}</div>
+        <div class="hfKeuze" style="max-height:34vh;overflow:auto">${opties.map((o, k) => !bewerk && i >= 0 && k !== i ? '' : `<button class="${k === i ? 'aan' : ''}" data-i="${k}">${nm(o)}<small>${esc(o.bron)}${o.per ? ' · ' + getal(o.per) + ' per kist' : ''}${k === i && !bewerk ? ' · ✏️ tik om te wijzigen' : ''}</small></button>`).join('')}</div>
         ${bewerk && i >= 0 ? `<div class="hfBewerk"><label>Partij</label><select class="veld" data-bp>${alle.map(y => `<option value="${y.id}" ${opties[i].pid === y.id ? 'selected' : ''}>${esc(partijRas(y) || '?')} ${esc(y.batch || y.nak || '')}${y.klasse ? ' · ' + esc(y.klasse) : ''}</option>`).join('')}</select>
           <div class="rij" style="gap:6px"><div class="flex1"><label>Sortering</label><input class="veld" data-bs value="${esc(opties[i].sort || '')}" placeholder="bijv. FR-A2+"></div><div style="width:110px"><label>Per kist</label><input class="veld" data-bk inputmode="numeric" value="${opties[i].per || ''}"></div></div></div>` : ''}
-        <select class="veld" data-ander style="margin-top:8px"><option value="">${opties.length ? 'Of kies een andere partij…' : 'Kies de partij…'}</option>${alle.map(y => `<option value="${y.id}" ${ander === y.id ? 'selected' : ''}>${esc(partijRas(y) || '?')} · ${esc(y.batch || y.nak || '')}${y.klasse ? ' · ' + esc(y.klasse) : ''}</option>`).join('')}</select>
+        ${bewerk || i < 0 ? `<select class="veld" data-ander style="margin-top:8px"><option value="">${opties.length ? 'Of kies een andere partij…' : 'Kies de partij…'}</option>${alle.map(y => `<option value="${y.id}" ${ander === y.id ? 'selected' : ''}>${esc(partijRas(y) || '?')} · ${esc(y.batch || y.nak || '')}${y.klasse ? ' · ' + esc(y.klasse) : ''}</option>`).join('')}</select>` : ''}
         <input class="veld" data-sort placeholder="Sortering (mag leeg)" style="margin-top:6px;display:${ander ? '' : 'none'}">
         ${hfTellerHtml(v)}${hfVolKnoppen()}
         <div class="kpKnoppen"><button class="kpNee" data-x="1">Annuleren</button><button class="kpJa" data-ok="1">➕ Erop zetten</button></div></div>`;
       const inp = el.querySelector('#hfKaIn'), neem = () => { const w = parseInt(inp.value, 10); if (/^\d{1,3}$/.test(String(inp.value).trim()) && w >= 1) v = w; return v; };
       const leesBewerk = () => { if (!bewerk || i < 0) return; const o = opties[i], bp = el.querySelector('[data-bp]'), bs = el.querySelector('[data-bs]'), bk = el.querySelector('[data-bk]');
         if (bp) o.pid = bp.value; if (bs) o.sort = bs.value.trim(); if (bk) o.per = parseInt(bk.value, 10) || null; };
+      // dicht: alleen de gekozen soort; tik erop = uitklappen (alle soorten, aanpassen, andere partij); een andere soort kiezen klapt weer dicht
       el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { neem(); leesBewerk(); const k = +b.dataset.i; bewerk = k === i ? !bewerk : false; i = k; ander = ''; teken(); });
       el.querySelector('[data-bp]')?.addEventListener('change', () => { leesBewerk(); teken(); });
-      el.querySelector('[data-ander]').onchange = ev => { neem(); ander = ev.target.value; if (ander) i = -1; teken(); };
+      el.querySelector('[data-ander]')?.addEventListener('change', ev => { neem(); ander = ev.target.value; if (ander) i = -1; teken(); });
       el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { v = Math.max(1, neem() + +b.dataset.d); inp.value = v; });
       el.querySelectorAll('[data-zet]').forEach(b => b.onclick = () => { v = +b.dataset.zet; inp.value = v; });
       el.querySelector('[data-x]').onclick = () => dicht(null);
@@ -18772,7 +18788,7 @@ async function hfScan(raw, cam) {
       HF.hand = []; HF.paletten = []; hfPalErbij(e); await hfKistOpPallet(e); hfTeken(); return; }
     // lege pallet gescand (er staat niets op): meteen de pop-up om te kiezen wat erop gaat
     if (mag('voorraad_beheren') && !kcPallets().some(x => x.nr === String(e.nr)) && !hfOpPallet(e.code).length) {
-      HF.palTel = 0; hfPalErbij(e); hfTeken(); await hfPalletAanpassen(e); hfTeken(); return; }
+      await hfLegePallet(e); return; }
     // bakken (kuubskisten) gaan niet op een pallet: die blijven gewoon los in je hand
     hfPalErbij(e); if (HF.paletten.length > 1) HF.log.unshift({t: `🧱 ${HF.paletten.length} pallets in je hand`, tijd: new Date()});
     hfTeken(); return;
