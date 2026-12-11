@@ -5688,7 +5688,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v320';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v322';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -19206,7 +19206,7 @@ function htmlKiepPlanning() {
       <input class="veld" type="date" value="${d}" style="max-width:170px" onchange="kpDatum=this.value||null;render(true)"></div>
     ${l.length ? l.map((k, i) => { const y = (S.partijen || []).find(p => p.id === k.partij_id) || {}, g = kpGekiept(k.partij_id, d);
       return `<div class="srRij"><div class="srDatum"><b>${i + 1}</b></div><div class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')} ${esc(y.klasse || '')}${k.aantal ? ' · ' + getal(+k.aantal) + ' bakken' : ''}</b>
-        <small>${[k.koelcel ? '❄️ ' + esc(k.koelcel) : '🚜 van het veld', g ? `${getal(g)} gekiept` : '', k.notitie ? esc(k.notitie) : ''].filter(Boolean).join(' · ')}</small></div>
+        <small>${[kpPlekken(k.partij_id).map(o => o.waarde ? `${kcIcoon(kcPlek(o.waarde))} ${esc(o.waarde)}: ${getal(o.n)}` : `🚜 veld: ${getal(o.n)}`).join(' · ') || 'staat nergens meer', g ? `${getal(g)} gekiept` : '', k.notitie ? esc(k.notitie) : ''].filter(Boolean).join(' · ')}</small></div>
         <span class="logknoppen"><button class="weg" title="Hoger" onclick="kpSchuif('${k.id}',-1)">▲</button><button class="weg" title="Lager" onclick="kpSchuif('${k.id}',1)">▼</button><button class="weg" title="Aanpassen" onclick="kpForm('${k.id}')">✏️</button><button class="weg" title="Weghalen" onclick="kpWeg('${k.id}')">✖</button></span></div>`; }).join('') : '<p class="hint">Nog niets ingepland voor deze dag.</p>'}
     <div class="rij"><button class="knop" onclick="kpForm()">＋ Partij inplannen</button>${l.length ? '' : `<button class="knop licht" onclick="kpKopieer()">↻ Lijst van de vorige dag overnemen</button>`}</div></section>`;
 }
@@ -19444,7 +19444,13 @@ async function vtStuur() {
   VTQ.bezig = true; const deel = [...VTQ.rij].slice(0, 60); deel.forEach(t => VTQ.rij.delete(t)); VTQ.n += deel.length;
   try {
     const {data, error} = await sb.functions.invoke('ai-vertaal', {body: {taal, teksten: deel}});
-    if (error) { if (/not found|404|Failed to send/i.test(error.message || '')) VTQ.uit = true; else deel.forEach(t => VTQ.gevraagd.delete(t)); }
+    if (error) {
+      // wat zegt de functie zelf? (voor de beheerder één keer in beeld, zodat je weet wat er mis is)
+      let st = error.context?.status, tekst = ''; try { tekst = await error.context?.text?.(); } catch {}
+      let msg = tekst; try { msg = JSON.parse(tekst).fout || tekst; } catch {}
+      console.warn('ai-vertaal', st, msg || error.message);
+      if (!VTQ.gemeld && (isBeheerder() || mag('instellingen_beheren'))) { VTQ.gemeld = true; toast(`🌐 Vertalen lukt niet (${st || '?'}): ${String(msg || error.message).slice(0, 160)}`, 1); }
+      if (st === 404 || /not found|Failed to send/i.test(error.message || '')) VTQ.uit = true; else { VTQ.fouten = (VTQ.fouten || 0) + 1; if (VTQ.fouten > 5) VTQ.uit = true; deel.forEach(t => VTQ.gevraagd.delete(t)); } }
     else if (data?.vertalingen) { Object.assign(VT_AI, data.vertalingen); vtBewaar(); vtHerVertaal(); }
   } catch {} finally { VTQ.bezig = false; if (VTQ.rij.size) VTQ.t = setTimeout(vtStuur, 300); }
 }
