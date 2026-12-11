@@ -5690,7 +5690,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v330';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v332';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -13508,21 +13508,26 @@ async function werkstukRijen(w, vasteTaak) {
   if (!taak) return {rijen: [], reden: 'geen taak op ' + (perceel(pid)?.naam || 'dit perceel') + ' (en geen te maken: ' + (mm?.naam || 'onbekende machine') + ')'};
   const groepen = new Map();
   for (const x of pts) { const sp = spoorOpPunt(pid, puntGeo([x[1], x[0]])); if (!sp) continue; const key = `${sp.zone}:${sp.spoor}`; (groepen.get(key) || groepen.set(key, []).get(key)).push(x); }
-  const rijen = [], rassen = new Map(), pw = perceel(pid);
+  const rijen = [], rassen = new Map(), pw = perceel(pid); let buiten = null;
   for (const [key, l] of groepen) {
     if (l.length < 3) continue;
     // welke partij(en) stonden er op dit spoor op het moment van rooien (straks wordt het braak)
     try { let m = 0; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], dy = (b[0] - a[0]) * 111320, dx = (b[1] - a[1]) * 111320 * Math.cos(a[0] * Math.PI / 180), d = Math.hypot(dx, dy); if (d < 60) m += d; }
       const pp = pw ? partijenOpRij(pw, key.slice(0, key.lastIndexOf(':')), +key.slice(key.lastIndexOf(':') + 1)) : [];
       pp.forEach(x => rassen.set(x.id, (rassen.get(x.id) || 0) + m / pp.length)); } catch {}
-    const k = taakSporen(taak).find(x => x.key === key); if (!k || (taak.voortgang?.sporen || []).includes(key)) continue;
-    const ri = rijMeta(taak, key); let bereik = null;
+    let tk = taak, k = taakSporen(taak).find(x => x.key === key);
+    if (!k && !vasteTaak) { const rooi = /rooier/.test(machineSoort(mm));
+      tk = S.taken.find(t => t.perceel_id === pid && !t.klaar && !isRolTaak(t) && t.id !== taak.id && (rooi ? (isRooiTaak(t) || haaltPlantenWeg(t)) : werktuigSoort(t) === machineSoort(mm)) && taakSporen(t).some(x => x.key === key)) || taak;
+      k = taakSporen(tk).find(x => x.key === key); }
+    if (!k) { (buiten || (buiten = [])).push(key); continue; }
+    if ((tk.voortgang?.sporen || []).includes(key)) continue;
+    const ri = rijMeta(tk, key); let bereik = null;
     if (ri?.langs) { const ls = l.map(x => ri.langs([x[1], x[0]])); let van = Math.max(0, Math.min(...ls)), tot = Math.min(ri.L, Math.max(...ls));
       if (van < RIJ_RAND) van = 0; if (ri.L - tot < RIJ_RAND) tot = ri.L; if (tot - van > 1) bereik = [Math.round(van * 10) / 10, Math.round(tot * 10) / 10]; }
     if (!bereik) continue;
-    rijen.push({taak, key, nr: k.nr, bereik, m: Math.round(bereik[1] - bereik[0]), heel: bereik[0] < 1 && bereik[1] >= ri.L - .5});
+    rijen.push({taak: tk, key, nr: k.nr, bereik, m: Math.round(bereik[1] - bereik[0]), heel: bereik[0] < 1 && bereik[1] >= ri.L - .5});
   }
-  return {rijen, taak, nieuw, rassen: [...rassen].map(([partij, m]) => ({partij, m: Math.round(m)}))};
+  return {rijen, taak, nieuw, buiten, reden: !rijen.length && buiten?.length ? `${buiten.length} rij(en) horen bij geen open taak op ${perceel(pid)?.naam || 'dit perceel'}` : undefined, rassen: [...rassen].map(([partij, m]) => ({partij, m: Math.round(m)}))};
 }
 async function werkstukkenVerwerken() {
   if (WSV.bezig || !me || typeof sb === 'undefined') return;
@@ -13559,6 +13564,48 @@ async function werkstukkenVerwerken() {
   } catch (e) { console.warn('werkstukken', e); } finally { WSV.bezig = false; }
 }
 setInterval(werkstukkenVerwerken, 5000);
+// ---- AUTOMATISCH: elke minuut de route van de trekkers die (net) werken doorlopen en klaar gereden rijen boeken ----
+// Werkt op de pc van een beheerder (of iemand die taken mag beheren) en op de tablet van die trekker; ook als niemand de
+// rooitaak gestart heeft en zonder de werkstukken in de database. Een rij is klaar zodra de machine eruit is (de rij waar hij
+// nu nog in zit, wacht tot hij eruit is). Elk geboekt stuk wordt onthouden, zodat het niet dubbel gaat.
+const RA = {bezig: false, gedaan: new Set(), gemeld: new Set()};
+try { JSON.parse(localStorage.getItem('ra_gedaan') || '[]').forEach(x => RA.gedaan.add(x)); } catch {}
+async function routeAutomatisch() {
+  if (RA.bezig || !me || typeof sb === 'undefined' || document.hidden) return;
+  const mijnTr = isApparaat() ? mijnProfiel()?.trekker_id : null, magAlles = !isApparaat() && (isBeheerder() || mag('tractoren_beheren') || mag('taken_beheren'));
+  if (!mijnTr && !magAlles) return;
+  if (HR.vraag || $('#modal.open')) return;
+  RA.bezig = true;
+  try {
+    const nu = Date.now(), trs = (S.tractoren || []).filter(t => (mijnTr ? t.id === mijnTr : true) && t.kastje_gezien && nu - new Date(t.kastje_gezien).getTime() < 40 * 60e3 && (isWerk(t) || (t.werk_laatst && nu - new Date(t.werk_laatst).getTime() < 40 * 60e3) || t.hef != null));
+    for (const tr of trs) {
+      let pts = []; try { pts = await routeLaden(tr.id, new Date(nu - 35 * 60e3), new Date(nu + 60e3)); } catch {}
+      if (!pts.length) continue;
+      const stukken = []; let stuk = [];
+      for (const p of pts) { const werk = +p[2] === 1, tijd = +p[3] || 0;
+        if (werk && stuk.length && tijd - (+stuk[stuk.length - 1][3] || 0) > 60) { stukken.push(stuk); stuk = []; }
+        if (werk) stuk.push(p); else if (stuk.length) { stukken.push(stuk); stuk = []; } }
+      if (stuk.length) stukken.push(stuk);
+      const laatste = pts[pts.length - 1], nogBezig = +laatste[2] === 1 && nu / 1000 - (+laatste[3] || 0) < 90;
+      const huidigeRij = nogBezig ? (() => { const pc = perceelOpPunt(puntGeo([+laatste[1], +laatste[0]])); const sp = pc && spoorOpPunt(pc.id, puntGeo([+laatste[1], +laatste[0]])); return sp ? `${sp.zone}:${sp.spoor}` : null; })() : null;
+      for (const sk of stukken) {
+        if (sk.length < 3) continue;
+        const id = tr.id + '@' + (+sk[0][3] || 0);
+        const res = await werkstukRijen({tractor_id: tr.id, machine_id: tr.werktuig_id || tr.werktuig_voor_id || null, punten: sk.map(p => [+p[0], +p[1]]), van: new Date((+sk[0][3] || 0) * 1000).toISOString()});
+        const geboekt = [];
+        for (const r of res.rijen || []) {
+          if (r.key === huidigeRij && sk === stukken[stukken.length - 1] && nogBezig) continue;   // zit er nog in
+          const rid = `${id}|${r.key}|${Math.round(r.bereik[0])}-${Math.round(r.bereik[1])}`; if (RA.gedaan.has(rid)) continue;
+          try { await tmRijDeel(r.taak.id, r.key, null, null, r.bereik); RA.gedaan.add(rid); geboekt.push(r); } catch (e) { console.warn('rij boeken', e); }
+        }
+        if (geboekt.length) { toast(`🤖 ${tr.naam}: ${geboekt.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} uitgerooid (${geboekt[0].taak.tekst})`); render(true); }
+        else if (!(res.rijen || []).length && res.reden && magAlles && !RA.gemeld.has(id)) { RA.gemeld.add(id); toast(`🤖 ${tr.naam}: niets geboekt: ${res.reden}`, 1); }
+      }
+    }
+    try { localStorage.setItem('ra_gedaan', JSON.stringify([...RA.gedaan].slice(-400))); } catch {}
+  } catch (e) { console.warn('route automatisch', e); } finally { RA.bezig = false; }
+}
+setInterval(routeAutomatisch, 60e3); setTimeout(routeAutomatisch, 15e3);
 // ---- rijen alsnog uit de gereden route halen (als het automatisch registreren iets gemist heeft) ----
 // Alle trekkers met een kastje: de stukken waar de machine in de grond zat (dik oranje op de kaart) sinds de taak er is
 // (hooguit 3 dagen terug). Per rij het gereden stuk; eerst laten zien, dan pas boeken.
@@ -25043,7 +25090,7 @@ function startVloot2d() {
   let hasp3d = null; map.on('zoomend', () => { const nu3 = haspel3dOpKaart(); if (hasp3d !== null && nu3 !== hasp3d && (S.haspels || []).length) render(true); hasp3d = nu3; });
   map.on('zoomstart', () => { if (V2.cv) V2.cv.style.opacity = 0; });
   map.on('zoomend', () => { if (V2.cv) V2.cv.style.opacity = 1; });
-  if ('WebGLRenderingContext' in window && !lichtModus) laadM3D().then(M => { V2.M = M; }).catch(() => { V2.fout = true; }); else V2.fout = true;
+  if ('WebGLRenderingContext' in window && !lichtModus) laadM3D().then(M => { V2.M = M; if ((S.haspels || []).length) render(true); }).catch(() => { V2.fout = true; }); else V2.fout = true;
   const lus = nu => { V2.raf = requestAnimationFrame(lus); if (nu - V2.laatst < (V2.M ? (V2.rustig ? 250 : 40) : 66)) return; V2.laatst = nu; try { tekenVloot2d(nu); } catch (e) { console.warn(e); V2.fout = true; V2.M = null; } };
   V2.raf = requestAnimationFrame(lus);
 }
@@ -25318,7 +25365,8 @@ function appAutoBijwerken() {
   d.t = setInterval(() => { n--; if (n <= 0) { clearInterval(d.t); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } else teken(); }, 1000);
 }
 function appNieuwBalk() {
-  if (isTabletPlek()) { appAutoBijwerken(); return; }
+  appAutoBijwerken(); return;   // overal vanzelf (tablet én pc): melding "over 5 s ververst de app", weg te klikken; nooit midden in invullen
+  // eslint-disable-next-line no-unreachable
   if (!appNieuw || document.getElementById('appNieuw')) return;
   const d = document.createElement('div'); d.id = 'appNieuw';
   d.innerHTML = `🔄 Er is een nieuwe versie van de app (${esc(appNieuw)}) <button onclick="appBijwerken(true)">Bijwerken</button><button class="x" onclick="this.parentNode.remove()">✕</button>`;
