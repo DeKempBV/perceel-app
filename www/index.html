@@ -5756,7 +5756,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v372';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v373';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -10601,17 +10601,21 @@ function htmlResRas() {
   if (!ps.length) return h + '<section class="kaartje"><p class="hint">Geen partijen in dit teeltjaar.</p></section>';
   const regels = RR.view === 'totaal' ? null : rrSorBereik();
   if (RR.view === 'totaal') {
-    const sum = l => { const t = {ha: 0, gerB: 0, kiepB: 0, p: 0, g: 0, v: 0, per: {}}; l.forEach(d => { t.ha += n0(d.x.ha); t.gerB += d.c.gerB; t.kiepB += d.c.kiepB; t.p += d.prog; t.g += d.c.gesorteerd; t.v += d.res;
+    const sum = l => { const t = {ha: 0, totM: 0, gerM: 0, gerB: 0, kiepB: 0, p: 0, g: 0, v: 0, per: {}}; l.forEach(d => { t.ha += n0(d.x.ha); t.totM += n0(d.c.totM); t.gerM += n0(d.c.gerM); t.gerB += d.c.gerB; t.kiepB += d.c.kiepB; t.p += d.prog; t.g += d.c.gesorteerd; t.v += d.res;
       Object.entries(d.per).forEach(([k, o]) => { const q = t.per[k] ||= {k, p: 0, g: 0, v: 0}; q.p += o.p; q.g += o.g; q.v += o.v; }); }); return t; };
-    const T = sum(data);
+    const T = sum(data), metHa = T.ha > 0;
+    const mCel = t => `<td>${fmt(t.totM)}</td><td>${fmt(t.gerM)}</td><td>${t.totM ? pct(t.gerM / t.totM) : ''}</td>`;
+    // per partij (zoals "Totaal tijdens sorteren"): perceel, NAK, meters, gerooid, bakken, gesorteerd, planten per meter
+    const partijTabel = l => `<div class="rrScroll"><table class="rrTab"><thead><tr><th>Perceel</th><th>NAK / batch</th><th>Meters</th><th>Gerooid m</th><th>% gerooid</th><th>Bakken ger.</th><th>Bakken gek.</th><th>Gesorteerd</th><th>Pl./m</th><th>Pl./bak</th><th>Resultaat</th></tr></thead><tbody>
+      ${l.map(d => `<tr><td>${esc(perceel(d.x.perceel_id)?.naam || '–')}</td><td>${esc(d.x.nak || d.x.batch || '')}</td><td>${fmt(d.c.totM)}</td><td>${fmt(d.c.gerM)}</td><td>${d.c.totM ? pct(d.c.gerM / d.c.totM) : ''}</td><td>${fmt(d.c.gerB, 1)}</td><td>${fmt(d.c.kiepB, 1)}</td><td>${fmt(d.c.gesorteerd)}</td><td>${d.c.plm ? fmt(d.c.plm, 1) : ''}</td><td>${d.c.plPerBak ? fmt(d.c.plPerBak) : ''}</td><td>${fmt(d.res)}</td></tr>`).join('')}</tbody></table></div>`;
     const rij = r => { const t = sum(perRas.get(r)), open = RR.open.has(r);
       return `<tr class="rrKlik ${open ? 'open' : ''}" onclick='RR.open.has(${esc(JSON.stringify(r))})?RR.open.delete(${esc(JSON.stringify(r))}):RR.open.add(${esc(JSON.stringify(r))});render(true)'>
-        <td><b>${open ? '▾' : '▸'} ${esc(r)}</b> <small>${perRas.get(r).length}</small></td><td>${fmt(t.ha, 2)}</td><td>${fmt(t.p)}</td><td>${fmt(t.g)}</td><td>${fmt(Math.max(0, t.v - t.g))}</td><td><b>${fmt(t.v)}</b></td>
+        <td><b>${open ? '▾' : '▸'} ${esc(r)}</b> <small>${perRas.get(r).length}</small></td>${metHa ? `<td>${fmt(t.ha, 2)}</td>` : ''}${mCel(t)}<td>${fmt(t.p)}</td><td>${fmt(t.g)}</td><td>${fmt(Math.max(0, t.v - t.g))}</td><td><b>${fmt(t.v)}</b></td>
         <td class="${t.v - t.p < 0 ? 'neg' : 'pos'}">${t.p ? (t.v - t.p > 0 ? '+' : '') + fmt(t.v - t.p) : ''}</td><td>${t.p ? pct((t.v - t.p) / t.p) : ''}</td><td>${fmt(t.gerB, 1)} / ${fmt(t.kiepB, 1)}</td></tr>
-        ${open ? `<tr class="rrSub"><td colspan="9">${rrSortTabel(rrSorteer(Object.keys(t.per)).map(k => t.per[k]))}<button class="knop licht klein" style="width:auto" onclick='event.stopPropagation();RR.view="ras";RR.ras=${esc(JSON.stringify(r))};render(true)'>🌱 Partijen van ${esc(r)} ›</button></td></tr>` : ''}`; };
-    h += `<section class="kaartje"><div class="resTegels"><div class="resTegel"><small>Prognose</small><b>${fmt(T.p)}</b></div><div class="resTegel"><small>Gesorteerd</small><b>${fmt(T.g)}</b><small>${T.v ? pct(T.g / T.v) + ' van het resultaat' : ''}</small></div><div class="resTegel"><small>Nog te sorteren</small><b>${fmt(Math.max(0, T.v - T.g))}</b></div><div class="resTegel"><small>Resultaat (verwacht)</small><b>${fmt(T.v)}</b><small>${T.p ? (T.v - T.p > 0 ? '+' : '') + fmt(T.v - T.p) + ' t.o.v. prognose' : ''}</small></div></div>
-      <div class="rrScroll"><table class="rrTab"><thead><tr><th>Ras</th><th>Ha</th><th>Prognose</th><th>Gesorteerd</th><th>Nog te sorteren</th><th>Resultaat</th><th>Verschil</th><th>%</th><th>Bakken ger. / gek.</th></tr></thead>
-      <tbody>${rassen.map(rij).join('')}</tbody><tfoot><tr><td>Totaal ${esc(RR.type)}</td><td>${fmt(T.ha, 2)}</td><td>${fmt(T.p)}</td><td>${fmt(T.g)}</td><td>${fmt(Math.max(0, T.v - T.g))}</td><td>${fmt(T.v)}</td><td>${T.p ? (T.v - T.p > 0 ? '+' : '') + fmt(T.v - T.p) : ''}</td><td>${T.p ? pct((T.v - T.p) / T.p) : ''}</td><td>${fmt(T.gerB, 1)} / ${fmt(T.kiepB, 1)}</td></tr></tfoot></table></div>
+        ${open ? `<tr class="rrSub"><td colspan="${metHa ? 12 : 11}"><b>Per partij</b>${partijTabel(perRas.get(r))}<b>Per sortering</b>${rrSortTabel(rrSorteer(Object.keys(t.per)).map(k => t.per[k]))}<button class="knop licht klein" style="width:auto" onclick='event.stopPropagation();RR.view="ras";RR.ras=${esc(JSON.stringify(r))};render(true)'>🌱 Partijen van ${esc(r)} ›</button></td></tr>` : ''}`; };
+    h += `<section class="kaartje"><div class="resTegels"><div class="resTegel"><small>Gerooid</small><b>${fmt(T.gerM)} m</b><small>${T.totM ? pct(T.gerM / T.totM) + ' van ' + fmt(T.totM) + ' m' : 'geen meters bekend'}</small></div><div class="resTegel"><small>Bakken</small><b>${fmt(T.gerB, 1)}</b><small>gerooid · ${fmt(T.kiepB, 1)} gekiept</small></div><div class="resTegel"><small>Prognose</small><b>${fmt(T.p)}</b></div><div class="resTegel"><small>Gesorteerd</small><b>${fmt(T.g)}</b><small>${T.v ? pct(T.g / T.v) + ' van het resultaat' : ''}</small></div><div class="resTegel"><small>Nog te sorteren</small><b>${fmt(Math.max(0, T.v - T.g))}</b></div><div class="resTegel"><small>Resultaat (verwacht)</small><b>${fmt(T.v)}</b><small>${T.p ? (T.v - T.p > 0 ? '+' : '') + fmt(T.v - T.p) + ' t.o.v. prognose' : ''}</small></div></div>
+      <div class="rrScroll"><table class="rrTab"><thead><tr><th>Ras</th>${metHa ? '<th>Ha</th>' : ''}<th>Meters</th><th>Gerooid m</th><th>% gerooid</th><th>Prognose</th><th>Gesorteerd</th><th>Nog te sorteren</th><th>Resultaat</th><th>Verschil</th><th>%</th><th>Bakken ger. / gek.</th></tr></thead>
+      <tbody>${rassen.map(rij).join('')}</tbody><tfoot><tr><td>Totaal ${esc(RR.type)}</td>${metHa ? `<td>${fmt(T.ha, 2)}</td>` : ''}${mCel(T)}<td>${fmt(T.p)}</td><td>${fmt(T.g)}</td><td>${fmt(Math.max(0, T.v - T.g))}</td><td>${fmt(T.v)}</td><td>${T.p ? (T.v - T.p > 0 ? '+' : '') + fmt(T.v - T.p) : ''}</td><td>${T.p ? pct((T.v - T.p) / T.p) : ''}</td><td>${fmt(T.gerB, 1)} / ${fmt(T.kiepB, 1)}</td></tr></tfoot></table></div>
       <p class="hint">Tik op een ras voor de sorteringen. <b>Resultaat</b> = wat er volgens de planten per meter tot nu toe uit de hele partij komt; zolang er nog niets gesorteerd is, is dat de prognose. <b>Nog te sorteren</b> = resultaat − gesorteerd (in het veld en ongesorteerd samen).</p></section>`;
     return h;
   }
