@@ -5689,7 +5689,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v323';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v324';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -8183,56 +8183,71 @@ async function tractorSleutel(id) {
 // Per trekker kun je een andere versie kiezen: zo test je eerst op één trekker voordat je hem voor alle kastjes actief maakt.
 const FW = {lijst: [], bezig: ''}, FW_STUK = 16384, FW_MAX = 0x1C0000;
 async function fwBeheer() {
+  if (!S.haspels) { try { const {data: hs} = await sb.from('haspels').select('*').order('naam'); if (hs) S.haspels = hs; } catch {} }
   const {data, error} = await sb.rpc('fw_lijst');
   if (error) { toast(foutTekst(error) + (/fw_lijst|function/i.test(error.message || '') ? ' · draai eerst kastje_firmware.sql in Supabase' : ''), 1); return; }
   FW.lijst = data || []; fwTeken();
 }
+const FW_SOORT = {trekker: ['🚜', 'trekkerkastjes'], haspel: ['💧', 'haspelkastjes']};
+const fwSoort = f => f?.soort === 'haspel' ? 'haspel' : 'trekker';
 function fwTeken() {
-  const L = FW.lijst, act = L.find(f => f.actief), goed = L.filter(f => f.compleet), m = $('#modal');
+  const L = FW.lijst, actS = s => L.find(f => f.actief && fwSoort(f) === s), goedS = s => L.filter(f => f.compleet && fwSoort(f) === s), m = $('#modal');
+  const act = actS('trekker'), goed = goedS('trekker'), hAct = actS('haspel'), hGoed = goedS('haspel');
   const kastjes = S.tractoren.filter(t => t.kastje_gezien || t.kastje_info).sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+  const hKastjes = (S.haspels || []).filter(h => h.kastje_info || h.bakens_gezien);
   const kb = n => Math.round(n / 1024) + ' kB';
-  m.innerHTML = `<div class="dialoog breed"><h3>⬆️ Firmware trekkerkastjes</h3>
-    <p>Bouw in PlatformIO met het vinkje (<b>Build</b>) en kies het bestand <code>.pio/build/trekkerkastje/firmware.bin</code>. De kastjes kijken elke 30 minuten (als de trekker stilstaat) of er een nieuwe versie voor ze klaarstaat, halen die via 4G op (± 2-5 min) en starten opnieuw op. Werkt de nieuwe niet, dan zetten ze zelf de oude terug.</p>
+  m.innerHTML = `<div class="dialoog breed"><h3>⬆️ Firmware kastjes</h3>
+    <p>Bouw in PlatformIO met het vinkje (<b>Build</b>) en kies het bestand <code>.pio/build/trekkerkastje/firmware.bin</code> of <code>.pio/build/haspelkastje/firmware.bin</code> (de app ziet zelf welke het is). De kastjes kijken elke 30 minuten (een trekker als hij stilstaat) of er een nieuwe versie voor ze klaarstaat, halen die via 4G op (± 2-8 min) en starten opnieuw op. Werkt de nieuwe niet, dan zetten ze zelf de oude terug.</p>
     ${FW.bezig ? `<p style="background:#fff8e1;padding:8px 10px;border-radius:8px;color:#5d4037"><b>${esc(FW.bezig)}</b></p>` : ''}
     <h4 style="margin:12px 0 6px">Nieuwe versie</h4>
     <input type="file" id="fwBestand" accept=".bin,application/octet-stream" class="veld" ${FW.bezig ? 'disabled' : ''}>
     <div class="rij" style="gap:8px"><input id="fwVersie" class="veld" placeholder="Versie (wordt uit het bestand gelezen)" style="flex:1"><input id="fwNotitie" class="veld" placeholder="Wat is er anders (mag leeg)" style="flex:2"></div>
     <button class="knop" id="fwUpload" ${FW.bezig ? 'disabled' : ''}>⬆️ Uploaden</button>
     <h4 style="margin:14px 0 6px">Versies</h4>
-    ${L.length ? L.map(f => `<div class="soort"><div class="t"><b>${esc(f.versie)}</b> ${f.actief ? '<span class="badge">✅ voor alle kastjes</span>' : ''}${f.compleet ? '' : ' <span class="badge" style="background:#ffcdd2">onvolledig</span>'}<br>
-        <small>${kb(f.grootte)} · ${datumLang(f.created_at)}${f.door ? ' · ' + esc(f.door) : ''}${f.notitie ? ' · ' + esc(f.notitie) : ''}</small></div>
-        ${f.compleet && !f.actief ? `<button class="knop klein" onclick="fwActief('${esc(f.versie)}')">Voor alle kastjes</button>` : ''}
-        ${f.actief ? `<button class="knop klein licht" onclick="fwActief(null)">⏸ Pauzeren</button>` : `<button class="weg" title="Verwijderen" onclick="fwWeg('${esc(f.versie)}')">×</button>`}</div>`).join('')
+    ${L.length ? L.map(f => { const [ic, wie] = FW_SOORT[fwSoort(f)]; return `<div class="soort"><div class="t"><b>${ic} ${esc(f.versie)}</b> ${f.actief ? `<span class="badge">✅ voor alle ${wie}</span>` : ''}${f.compleet ? '' : ' <span class="badge" style="background:#ffcdd2">onvolledig</span>'}<br>
+        <small>${wie} · ${kb(f.grootte)} · ${datumLang(f.created_at)}${f.door ? ' · ' + esc(f.door) : ''}${f.notitie ? ' · ' + esc(f.notitie) : ''}</small></div>
+        ${f.compleet && !f.actief ? `<button class="knop klein" onclick="fwActief('${esc(f.versie)}')">Voor alle ${wie}</button>` : ''}
+        ${f.actief ? `<button class="knop klein licht" onclick="fwActief(null,'${fwSoort(f)}')">⏸ Pauzeren</button>` : `<button class="weg" title="Verwijderen" onclick="fwWeg('${esc(f.versie)}')">×</button>`}</div>`; }).join('')
       : '<p class="hint">Nog geen firmware geüpload.</p>'}
-    ${L.length && !act ? '<p class="hint">Geen versie staat aan voor alle kastjes: ze blijven zoals ze zijn (behalve trekkers waarvoor je hieronder een versie kiest).</p>' : ''}
-    <h4 style="margin:14px 0 6px">Kastjes</h4>
+    ${L.length && !act && !hAct ? '<p class="hint">Geen versie staat aan voor alle kastjes: ze blijven zoals ze zijn (behalve kastjes waarvoor je hieronder een versie kiest).</p>' : ''}
+    <h4 style="margin:14px 0 6px">🚜 Trekkerkastjes</h4>
     ${kastjes.map(t => { const ki = t.kastje_info || {}, doel = t.fw_doel || act?.versie || null, klaar = doel && ki.fw === doel;
       return `<div class="soort"><div class="t"><b>${esc(t.naam)}</b><br><small>nu ${esc(ki.fw || '?')}${doel ? (klaar ? ' · ✅ bijgewerkt' : ` · ⏳ wordt ${esc(doel)}`) : ''}${ki.upd ? ' · ' + esc(ki.upd) : ''} · ${geleden(t.kastje_gezien)}</small></div>
         <select class="veld" style="width:auto;margin:0" onchange="fwTrekker('${t.id}',this.value)"><option value="">Volgt alle kastjes${act ? ' (' + esc(act.versie) + ')' : ''}</option>${goed.map(f => `<option value="${esc(f.versie)}" ${t.fw_doel === f.versie ? 'selected' : ''}>Alleen deze: ${esc(f.versie)}</option>`).join('')}</select></div>`; }).join('') || '<p class="hint">Nog geen trekkers met een kastje.</p>'}
-    <p class="hint">Tip: kies eerst bij één trekker "Alleen deze" om de nieuwe versie te testen. Werkt hij, zet hem dan "Voor alle kastjes". Op de instelpagina van een kastje (192.168.4.1) kun je ook meteen laten kijken.</p>
+    <h4 style="margin:14px 0 6px">💧 Haspelkastjes</h4>
+    ${hKastjes.map(h => { const ki = h.kastje_info || {}, doel = h.fw_doel || hAct?.versie || null, klaar = doel && ki.fw === doel;
+      return `<div class="soort"><div class="t"><b>${esc(h.naam)}</b><br><small>nu ${esc(ki.fw || '?')}${doel ? (klaar ? ' · ✅ bijgewerkt' : ` · ⏳ wordt ${esc(doel)}`) : ''}${ki.upd ? ' · ' + esc(ki.upd) : ''}${h.bakens_gezien ? ' · ' + geleden(h.bakens_gezien) : ''}</small></div>
+        <select class="veld" style="width:auto;margin:0" onchange="fwHaspel('${h.id}',this.value)"><option value="">Volgt alle haspelkastjes${hAct ? ' (' + esc(hAct.versie) + ')' : ''}</option>${hGoed.map(f => `<option value="${esc(f.versie)}" ${h.fw_doel === f.versie ? 'selected' : ''}>Alleen deze: ${esc(f.versie)}</option>`).join('')}</select></div>`; }).join('') || '<p class="hint">Nog geen haspelkastje gezien (vanaf firmware 0.3, met de kabel erop gezet).</p>'}
+    <p class="hint">Tip: kies eerst bij één trekker of haspel "Alleen deze" om de nieuwe versie te testen. Werkt hij, zet hem dan "Voor alle kastjes". Op de instelpagina van een kastje (192.168.4.1) kun je ook meteen laten kijken.</p>
     <button class="knop licht" id="mJa" style="width:100%;margin-top:8px">Sluiten</button></div>`;
   m.classList.add('open');
   $('#mJa').onclick = () => { if (FW.bezig) { toast('Even wachten tot het uploaden klaar is', 1); return; } m.classList.remove('open'); };
   const bestand = $('#fwBestand');
   bestand.onchange = async () => { const b = bestand.files[0]; if (!b) return;
-    const u = new Uint8Array(await b.arrayBuffer()), tekst = new TextDecoder('latin1').decode(u), v = (tekst.match(/Trekkerkastje\/([0-9A-Za-z._-]{1,20})\r\n/) || [])[1];
-    if (v && !$('#fwVersie').value) $('#fwVersie').value = v; };
+    const u = new Uint8Array(await b.arrayBuffer()), tekst = new TextDecoder('latin1').decode(u), mt = tekst.match(/(Trekkerkastje|Haspelkastje)\/([0-9A-Za-z._-]{1,20})\r\n/);
+    FW.soort = mt?.[1] === 'Haspelkastje' ? 'haspel' : mt ? 'trekker' : null;
+    if (mt && !$('#fwVersie').value) $('#fwVersie').value = mt[2];
+    if (FW.soort) toast(`${FW_SOORT[FW.soort][0]} Firmware voor ${FW_SOORT[FW.soort][1]} (${mt[2]})`); };
   $('#fwUpload').onclick = fwUploaden;
 }
 async function fwUploaden() {
   const b = $('#fwBestand').files[0], versie = $('#fwVersie').value.trim(), notitie = $('#fwNotitie').value.trim();
   if (!b) { toast('Kies eerst firmware.bin', 1); return; }
   const u = new Uint8Array(await b.arrayBuffer());
-  if (u[0] !== 0xE9 || u.length < 100000) { toast('Dit is geen firmware van het kastje (kies firmware.bin uit .pio/build/trekkerkastje)', 1); return; }
+  if (u[0] !== 0xE9 || u.length < 100000) { toast('Dit is geen firmware van een kastje (kies firmware.bin uit .pio/build/trekkerkastje of .pio/build/haspelkastje)', 1); return; }
+  const tekst = new TextDecoder('latin1').decode(u), soort = /Haspelkastje\/[0-9A-Za-z._-]{1,20}\r\n/.test(tekst) ? 'haspel' : /Trekkerkastje\/[0-9A-Za-z._-]{1,20}\r\n/.test(tekst) ? 'trekker' : null;
+  if (!soort) { toast('Ik zie niet of dit firmware voor een trekker- of een haspelkastje is', 1); return; }
   if (u.length > FW_MAX) { toast(`Te groot (${Math.round(u.length / 1024)} kB, er past ${Math.round(FW_MAX / 1024)} kB in een programmavak)`, 1); return; }
   if (!/^[0-9A-Za-z._-]{1,20}$/.test(versie)) { toast('Vul een versienummer in (bijv. 2.3.1)', 1); return; }
-  if (S.tractoren.some(t => t.kastje_info?.fw === versie) && !await bevestigJa('Deze versie draait al', `Er draait al een kastje met ${esc(versie)}. Kastjes halen alleen een versie op die anders heet dan wat ze nu hebben. Toch uploaden?`)) return;
+  if (FW.lijst.some(f => f.versie === versie && fwSoort(f) !== soort)) { toast(`Versie ${versie} bestaat al voor de ${FW_SOORT[soort === 'haspel' ? 'trekker' : 'haspel'][1]}: kies een ander versienummer`, 1); return; }
+  if ([...S.tractoren, ...(S.haspels || [])].some(t => t.kastje_info?.fw === versie) && !await bevestigJa('Deze versie draait al', `Er draait al een kastje met ${esc(versie)}. Kastjes halen alleen een versie op die anders heet dan wat ze nu hebben. Toch uploaden?`)) return;
   const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', u))].map(x => x.toString(16).padStart(2, '0')).join('');
   const stukken = Math.ceil(u.length / FW_STUK);
   const b64 = a => { let t = ''; for (let i = 0; i < a.length; i += 8192) t += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(t); };
   const fout = e => { FW.bezig = ''; toast(foutTekst(e), 1); fwBeheer(); };
   FW.bezig = `Uploaden van ${versie}: voorbereiden…`; fwTeken();
-  let r = await sb.rpc('fw_nieuw', {p_versie: versie, p_grootte: u.length, p_sha256: sha, p_stukken: stukken, p_notitie: notitie || null}); if (r.error) return fout(r.error);
+  let r = await sb.rpc('fw_nieuw', soort === 'haspel' ? {p_versie: versie, p_grootte: u.length, p_sha256: sha, p_stukken: stukken, p_notitie: notitie || null, p_soort: 'haspel'} : {p_versie: versie, p_grootte: u.length, p_sha256: sha, p_stukken: stukken, p_notitie: notitie || null});
+  if (r.error) return fout(soort === 'haspel' && /p_soort|function/i.test(r.error.message || '') ? {message: 'Draai eerst haspel_kastje.sql in Supabase'} : r.error);
   let klaar = 0, mis = null; const rij = [...Array(stukken).keys()];
   const werker = async () => { while (rij.length && !mis) { const nr = rij.shift();
     for (let p = 0; p < 3; p++) { const x = await sb.rpc('fw_stuk', {p_versie: versie, p_nr: nr, p_data: b64(u.subarray(nr * FW_STUK, (nr + 1) * FW_STUK))}); if (!x.error) { klaar++; break; } if (p === 2) mis = x.error; }
@@ -8241,13 +8256,19 @@ async function fwUploaden() {
   if (mis) return fout(mis);
   FW.bezig = `Uploaden van ${versie}: controleren…`; fwTeken();
   r = await sb.rpc('fw_klaar', {p_versie: versie}); if (r.error) return fout(r.error);
-  FW.bezig = ''; toast(`✅ ${versie} staat klaar. Kies hem bij één trekker om te testen, of zet hem voor alle kastjes.`);
+  FW.bezig = ''; toast(`✅ ${versie} staat klaar. Kies hem bij één ${soort === 'haspel' ? 'haspel' : 'trekker'} om te testen, of zet hem voor alle ${FW_SOORT[soort][1]}.`);
   await fwBeheer();
 }
-async function fwActief(v) {
-  if (v && !await bevestigJa('Voor alle kastjes?', `Alle trekkerkastjes (behalve die waarvoor je een eigen versie hebt gekozen) halen <b>${esc(v)}</b> op zodra ze stilstaan.`, 'Ja, bijwerken')) return;
-  const {error} = await sb.rpc('fw_activeer', {p_versie: v}); if (error) { toast(foutTekst(error), 1); return; }
-  toast(v ? `${v} gaat naar alle kastjes` : 'Gepauzeerd: de kastjes blijven zoals ze zijn'); fwBeheer();
+async function fwActief(v, soort) {
+  const s = v ? fwSoort(FW.lijst.find(f => f.versie === v)) : (soort || 'trekker'), wie = FW_SOORT[s][1];
+  if (v && !await bevestigJa(`Voor alle ${wie}?`, `Alle ${wie} (behalve die waarvoor je een eigen versie hebt gekozen) halen <b>${esc(v)}</b> op${s === 'trekker' ? ' zodra ze stilstaan' : ''}.`, 'Ja, bijwerken')) return;
+  const {error} = await sb.rpc('fw_activeer', s === 'haspel' ? {p_versie: v, p_soort: 'haspel'} : {p_versie: v}); if (error) { toast(foutTekst(error), 1); return; }
+  toast(v ? `${v} gaat naar alle ${wie}` : `Gepauzeerd: de ${wie} blijven zoals ze zijn`); fwBeheer();
+}
+async function fwHaspel(id, v) {
+  const {error} = await sb.rpc('fw_haspel', {p_haspel: id, p_versie: v || null}); if (error) { toast(foutTekst(error), 1); return fwBeheer(); }
+  const h = (S.haspels || []).find(x => x.id === id); if (h) h.fw_doel = v || null;
+  toast(v ? `${h?.naam || 'Dit haspelkastje'} haalt ${v} op` : `${h?.naam || 'Dit haspelkastje'} volgt weer alle haspelkastjes`); fwTeken();
 }
 async function fwTrekker(id, v) {
   const {error} = await sb.rpc('fw_trekker', {p_tractor: id, p_versie: v || null}); if (error) { toast(foutTekst(error), 1); return fwBeheer(); }
@@ -8257,7 +8278,7 @@ async function fwTrekker(id, v) {
 async function fwWeg(v) {
   if (!await bevestig(`Firmware ${v} verwijderen?`, 'Kastjes die hem al hebben houden hem gewoon.')) return;
   const {error} = await sb.rpc('fw_verwijder', {p_versie: v}); if (error) { toast(foutTekst(error), 1); return; }
-  S.tractoren.forEach(t => { if (t.fw_doel === v) t.fw_doel = null; }); fwBeheer();
+  [...S.tractoren, ...(S.haspels || [])].forEach(t => { if (t.fw_doel === v) t.fw_doel = null; }); fwBeheer();
 }
 function htmlTractoren() {
   const beh = mag('tractoren_beheren');
@@ -21184,9 +21205,9 @@ function htmlBerInstallatie() {
   if (S.berPlanOntbreekt) return htmlBerPlanning();
   const ps = S.percelen.filter(p => p.type !== 'pand' && !p.uitgeschakeld).sort((a, c) => a.naam.localeCompare(c.naam, 'nl')), inst = S.beregening_installatie || [];
   return `<section class="kaartje"><h4>🌀 Haspels</h4>
-      ${(S.haspels || []).map(h => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${[h.slang_m && getal(h.slang_m) + ' m slang', h.breedte_m && getal(h.breedte_m) + ' m breed', h.m3_uur && getal(h.m3_uur) + ' m³/u', h.tracker_id && '📡 ' + esc(h.tracker_id), h.gezien ? 'kanon gezien ' + geleden(h.gezien) : 'tracker kanon nog niet gezien', h.h_gezien && 'haspel gezien ' + geleden(h.h_gezien)].filter(Boolean).join(' · ')}</small></div>
+      ${(S.haspels || []).map(h => `<div class="resRij"><div><b>${esc(h.naam)}</b><small>${[h.slang_m && getal(h.slang_m) + ' m slang', h.breedte_m && getal(h.breedte_m) + ' m breed', h.m3_uur && getal(h.m3_uur) + ' m³/u', h.tracker_id && '📡 ' + esc(h.tracker_id), h.gezien ? 'kanon gezien ' + geleden(h.gezien) : h.bakens_gezien ? 'kastje kanon ' + geleden(h.bakens_gezien) + ' (nog geen GPS)' : 'tracker kanon nog niet gezien', h.h_gezien && 'haspel gezien ' + geleden(h.h_gezien), h.baken && '🔵 baken ' + esc(h.baken.slice(-5)) + (h.bij_haspel ? ' · kanon bij de haspel ' + geleden(h.bij_haspel) : ''), h.kastje_info?.fw && 'firmware ' + esc(h.kastje_info.fw)].filter(Boolean).join(' · ')}</small></div>
         ${magBeregenen() ? `<span class="logknoppen">${isBeheerder() ? `<button class="weg" title="Sleutel voor de tracker" onclick="haspelSleutel('${h.id}')">🔐</button>` : ''}<button class="weg" onclick="haspelForm('${h.id}')">✏️</button><button class="weg" onclick="haspelWeg('${h.id}')">🗑️</button></span>` : ''}</div>`).join('') || '<p class="hint">Nog geen haspels.</p>'}
-      ${magBeregenen() ? '<button class="knop licht" style="margin-top:6px" onclick="haspelForm()">＋ Haspel</button>' : ''}</section>
+      ${magBeregenen() ? `<div class="rij" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="knop licht" onclick="haspelForm()">＋ Haspel</button>${isBeheerder() ? '<button class="knop licht" onclick="fwBeheer()">⬆️ Firmware kastjes</button>' : ''}</div>` : ''}</section>
     <section class="kaartje"><h4>🌱 Systemen per perceel</h4><p class="hint" style="margin-top:0">Welke beregening ligt er, en hoeveel mm per uur geven de sproeiers of druppelslangen (dan rekent de app uren om naar mm).</p>
       ${ps.map(p => { const bp = berPerceel(p.id); return `<div class="srRij" ${magBeregenen() ? `onclick="berPerceelForm('${p.id}')"` : ''}><div class="t"><b>${esc(p.naam)}</b><small>${(bp?.systemen || []).map(s => BER_SYS[s]?.[0] + ' ' + BER_SYS[s]?.[1]).join(' · ') || '—'}${bp?.mm_uur ? ' · ' + mm(+bp.mm_uur) + ' mm/u' : ''}</small></div>${magBeregenen() ? '<span>✏️</span>' : ''}</div>`; }).join('')}</section>
     <section class="kaartje"><h4>🗺️ Op de kaart</h4><p class="hint" style="margin-top:0">Pompen, putten, kranen en haspelplekken (een punt) en de hoofdleidingen (een lijn). Ze staan op de kaart met 🗂️ Lagen → 💧 Beregening.</p>
@@ -21201,12 +21222,31 @@ async function haspelForm(id) {
     {k: 'slang_m', label: 'Lengte van de slang (m)', type: 'number', waarde: h.slang_m ?? ''},
     {k: 'breedte_m', label: 'Werkbreedte van het kanon (m)', type: 'number', waarde: h.breedte_m ?? ''},
     {k: 'm3_uur', label: 'Hoeveel m³ per uur?', type: 'number', waarde: h.m3_uur ?? ''},
-    {k: 'tracker_id', label: 'Tracker (IMEI of nummer, mag leeg)', waarde: h.tracker_id || ''}], 'Opslaan');
+    {k: 'tracker_id', label: 'Tracker (IMEI of nummer, mag leeg)', waarde: h.tracker_id || ''},
+    {k: 'baken', label: '🔵 Bluetooth-baken op de haspel', type: 'select', waarde: h.baken || '', opties: haspelBakenOpties(h)},
+    {k: '_bakenuitleg', type: 'uitleg', waarde: 'Het kastje op de kanonwagen ziet het baken op de haspel. Staat de kanonwagen bij de haspel (baken dichtbij), dan weet de app ook waar de haspel staat. Zie je hem niet in de lijst? Zet het baken aan, leg het bij het haspelkastje (of een trekker met kastje) en open dit scherm over een paar minuten opnieuw.'}], 'Opslaan');
   if (!w) return; if (!w.naam?.trim()) { toast('Geef de haspel een naam', 1); return; }
   const rij = {naam: w.naam.trim(), slang_m: leesGetal(w.slang_m, null), breedte_m: leesGetal(w.breedte_m, null), m3_uur: leesGetal(w.m3_uur, null), tracker_id: w.tracker_id?.trim() || null};
   const res = id ? await sb.from('haspels').update(rij).eq('id', id).select().single() : await sb.from('haspels').insert(rij).select().single();
   if (res.error) { toast(/does not exist|schema cache/i.test(res.error.message) ? 'Draai eerst beregening_plan.sql in Supabase' : foutTekst(res.error), 1); return; }
+  if ((w.baken || '') !== (h.baken || '')) {   // apart opslaan: werkt ook als haspel_kastje.sql nog niet gedraaid is
+    const {error: eb} = await sb.from('haspels').update({baken: w.baken || null}).eq('id', res.data.id);
+    if (eb) toast(/baken|column|schema cache/i.test(eb.message || '') ? 'Draai eerst haspel_kastje.sql in Supabase (voor het baken)' : foutTekst(eb), 1);
+    else { res.data.baken = w.baken || null; if (w.baken) toast('🔵 Baken gekoppeld aan ' + res.data.naam); }
+  }
   S.haspels = [...(S.haspels || []).filter(x => x.id !== res.data.id), res.data].sort((a, c) => a.naam.localeCompare(c.naam, 'nl')); render(true);
+}
+// bakens voor de haspel: wat het eigen kastje op de kanonwagen ziet (laatste 10 min) + wat de trekkerkastjes zien
+function haspelBakenOpties(h) {
+  const o = [['', '— geen baken —']], al = new Set(), afst = r => r >= -60 ? 'dichtbij' : r >= -80 ? 'een paar meter' : 'ver weg';
+  const bezet = id => (S.haspels || []).find(x => x.id !== h.id && x.baken && x.baken.toUpperCase() === id.toUpperCase()) || (S.machines || []).find(x => x.baken && x.baken.toUpperCase() === id.toUpperCase());
+  if (h.baken) { o.push([h.baken, `${h.baken} (nu gekoppeld)`]); al.add(h.baken.toUpperCase()); }
+  const vers = h.bakens_gezien && Date.now() - new Date(h.bakens_gezien) < 10 * 60e3;
+  for (const b of vers ? h.bakens || [] : []) { const id = String(b.id).toUpperCase(); if (al.has(id)) continue; al.add(id); const x = bezet(id);
+    o.push([id, `🔵 ${id} · ${afst(b.rssi)} bij het haspelkastje${x ? ` · ⚠️ al aan ${x.naam}` : ''}`]); }
+  for (const b of gezieneBakens()) { const id = String(b.id).toUpperCase(); if (al.has(id)) continue; al.add(id); const x = bezet(id);
+    o.push([id, `📡 ${id} · ${afst(b.rssi)} bij ${b.trekker}${x ? ` · ⚠️ al aan ${x.naam}` : ''}`]); }
+  return o;
 }
 async function haspelWeg(id) {
   const h = haspel(id); if (!h || !await bevestig(`${h.naam} verwijderen?`, 'De geplande beurten blijven, zonder haspel.')) return;
