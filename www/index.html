@@ -3103,8 +3103,10 @@ async function verplaatsFormulier(id, voor = {}) {
 const BEWERKING = /groenbemest|inzaai|zaai|frees|frez|schoffel|tref+ler|\beg(gen)?\b|wied|spit|ploeg|maai|\brol(len)?\b|aanaard|cultivat|woel|spaden|bed(den)? maken|kopeg/i;
 const WERK_VOLTOOID = [[/groenbemest|inzaai|zaai/i, 'ingezaaid'], [/frees|frez/i, 'gefreesd'], [/schoffel|tref+ler|wied/i, 'geschoffeld'], [/\beg(gen)?\b|kopeg/i, 'geëgd'], [/spit|spaden/i, 'gespit'], [/ploeg/i, 'geploegd'],
   [/maai/i, 'gemaaid'], [/\brol(len)?\b/i, 'gerold'], [/aanaard/i, 'aangeaard'], [/cultivat/i, 'gecultivatord'], [/woel/i, 'gewoeld'], [/bed(den)? maken/i, 'bedden gemaakt']];
-const werkVoltooid = t => (WERK_VOLTOOID.find(([r]) => r.test(t.tekst || '')) || WERK_VOLTOOID.find(([r]) => r.test(t.werktuig || '')) || [null, String(t.tekst || '').toLowerCase()])[1];
-const werkMachine = t => t.voortgang?.zaai ? (teelt(t.voortgang.zaai)?.naam || '') : String(t.werktuig || '').split(' + ')[0].trim();
+// rooien gaat voor: een rooier met een frontmaaier ervoor (loof eraf) is "gerooid", niet "gemaaid"
+const werkVoltooid = t => (/rooi|oogst/i.test(t.tekst || '') || /rooier/i.test(t.werktuig || '') || (() => { try { return haaltPlantenWeg(t); } catch { return false; } })()) ? 'gerooid'
+  : (WERK_VOLTOOID.find(([r]) => r.test(t.tekst || '')) || WERK_VOLTOOID.find(([r]) => r.test(t.werktuig || '')) || [null, String(t.tekst || '').toLowerCase()])[1];
+const werkMachine = t => { if (t.voortgang?.zaai) return teelt(t.voortgang.zaai)?.naam || ''; const d = String(t.werktuig || '').split(' + ').map(x => x.trim()).filter(Boolean); return d.find(x => /rooi|plant|poot|zaai/i.test(x)) || d[0] || ''; };
 const isBewerking = t => !!t?.perceel_id && !heeftWagens(t) && (haaltPlantenWeg(t) || BEWERKING.test(`${t.tekst || ''} ${t.werktuig || ''}`));
 const werkWanneer = t => t.klaar ? (t.klaar_op || t.voortgang?.bij) : (t.voortgang?.bij || t.bezig_sinds);
 // rechtsonder bij elk perceel: knopjes om taken en historie op dat perceel aan/uit te zetten
@@ -5690,7 +5692,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v333';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v334';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
