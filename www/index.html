@@ -5500,6 +5500,7 @@ function renderKaart() {
     style: {color: '#ff00d4', weight: 3, dashArray: '8,5', fillColor: '#ff00d4', fillOpacity: .18}}).addTo(focusLaag));
   tekenTractoren(); tekenVoertuigen(); tekenWaarnemingen();
   try { tekenBeregening(laag); } catch (e) { console.warn('beregening kaart', e); }
+  try { tekenHaspels(laag); } catch (e) { console.warn('haspels kaart', e); }
   [focusLaag, tractorLaag, locatieLaag, pijlLaag].forEach(g => g.eachLayer(geenSnap));
   zetKaartSchaal();
 }
@@ -5689,7 +5690,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v328';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v329';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -21400,15 +21401,23 @@ function tekenBeregening(laag) {
     if (x.geo?.geometry?.type === 'LineString') L.geoJSON(x.geo, {style: {color: '#1565c0', weight: 5, opacity: .85}}).bindTooltip(titel, {sticky: true}).addTo(laag);
     else if (x.geo?.geometry?.type === 'Point') { const [lng, lat] = x.geo.geometry.coordinates; L.marker([lat, lng], {icon: ic(BER_INST[x.soort]?.[0] || '📍')}).bindTooltip(titel).addTo(laag); }
   } catch {} });
+}
+// haspels op de gewone kaart: ingezoomd in 3D (zelfde maat als de trekkers, zie haspelsTeken), anders het icoontje.
+// Altijd zichtbaar, ook zonder de laag Beregening; ver uitgezoomd hetzelfde icoontje (kleiner).
+const haspel3dOpKaart = () => !!V2.M && !V2.fout && !lichtModus && map.getZoom() >= 14.5 && !drieD && !(typeof TM !== 'undefined' && TM.aan);
+function tekenHaspels(laag) {
   BER_KANON.length = 0;
+  if (haspel3dOpKaart()) return;
+  const z = map.getZoom(), px = z >= 18 ? 16 : z >= 16 ? 13 : z >= 13 ? 11 : 9;
+  const ic = t => L.divIcon({className: '', html: `<div style="font-size:${px}px;line-height:1;filter:drop-shadow(0 1px 1px #000a)">${t}</div>`, iconSize: [px + 2, px + 2], iconAnchor: [(px + 2) / 2, (px + 2) / 2]});
   (S.beregening_beurten || []).filter(b => b.status === 'bezig').forEach(b => {
     const h = b.haspel_id && haspel(b.haspel_id), v = haspelVoortgang(b);
     const hp = haspelPlek(h, b), k0 = kanonSchatting(h, b), k = k0 && (BER_TOON.get(h.id) || k0);   // waar hij nu op het scherm staat (geen sprong bij opnieuw tekenen)
     if (k) BER_TOON.set(h.id, {lat: k.lat, lng: k.lng});
     if (hp) L.marker([hp.lat, hp.lng], {icon: ic('🌀')}).bindTooltip(`🌀 ${esc(h?.naam || 'Haspel')} · ${esc(b.perceel_naam || '')}`).addTo(laag);
     if (k) {
-      const lijn = hp ? L.polyline([[hp.lat, hp.lng], [k.lat, k.lng]], {color: '#1e88e5', weight: 4, dashArray: '6,6', interactive: false}).addTo(laag) : null;
-      const cirkel = h.breedte_m ? L.circle([k.lat, k.lng], {radius: h.breedte_m / 2, color: '#42a5f5', weight: 1, fillOpacity: .15, interactive: false}).addTo(laag) : null;
+      const lijn = hp && z >= 13 ? L.polyline([[hp.lat, hp.lng], [k.lat, k.lng]], {color: '#1e88e5', weight: 4, dashArray: '6,6', interactive: false}).addTo(laag) : null;
+      const cirkel = h.breedte_m && z >= 15 ? L.circle([k.lat, k.lng], {radius: h.breedte_m / 2, color: '#42a5f5', weight: 1, fillOpacity: .15, interactive: false}).addTo(laag) : null;
       const mk = L.marker([k.lat, k.lng], {icon: ic('💦')}).bindTooltip(`💦 Kanon ${esc(h.naam)}${v?.pct != null ? ` · ${Math.round(v.pct * 100)}%` : ''}${v?.eta ? ' · klaar ± ' + tijdHHMM(v.eta) : ''}${v?.oud ? ' · ⚠️ tracker al even weg' : ''}<br><small>laatste melding ${geleden(h.gezien)}${k.geschat ? ', daarna geschat' : ''}</small>`).addTo(laag);
       BER_KANON.push({hid: h.id, bid: b.id, mk, lijn, cirkel});
     }
@@ -23097,59 +23106,75 @@ function gebouwen3d(T) {
 // --- haspels in 3D: haspel op de plek van het baken, kanonwagen op de plek van het kastje, slang ertussen over de grond ---
 // De trommel rolt echt op en af: hoeveel slang er nog op zit volgt uit de afstand haspel-kanon. Tussen twee meldingen (elke 5 min)
 // schuift het kanon rustig verder met de snelheid sinds de start van de beurt, en bij een nieuwe melding glijdt hij naar de echte plek.
-const HSP3 = {items: new Map()};
-function haspels3d(T, nu) {
-  if (!M3D?.haspel3d || !V3.sc) return;
-  const K = 111320, clA = Math.cos(V3.A.lat * Math.PI / 180), xz = (lat, lng) => [(lng - V3.A.lng) * K * clA, -(lat - V3.A.lat) * K];
-  const sk = 1.6, zien = new Set(), beurten = (S.beregening_beurten || []).filter(b => b.status === 'bezig');
+const HSP3 = {items: new Map()}, HSP2 = {items: new Map()};
+// welke haspels tekenen we, en waar staan haspel en kanon (lat/lng)
+function haspelsOpKaart() {
+  const beurten = (S.beregening_beurten || []).filter(b => b.status === 'bezig'), uit = [];
   for (const h of S.haspels || []) {
     const b = beurten.find(x => x.haspel_id === h.id), hp = haspelPlek(h, b) || (h.h_lat != null ? {lat: h.h_lat, lng: h.h_lng} : null);
     if (!hp) continue;
-    let it = HSP3.items.get(h.id);
+    const vers = h.lat != null && h.gezien && Date.now() - new Date(h.gezien) < 2 * 864e5;
+    if (!b && !vers && !(h.h_gezien && Date.now() - new Date(h.h_gezien) < 7 * 864e5)) continue;   // al lang niets van gehoord
+    uit.push({h, b, hp: {lat: +hp.lat, lng: +hp.lng}, k: vers ? (kanonSchatting(h, b) || {lat: +h.lat, lng: +h.lng}) : null});
+  }
+  return uit;
+}
+// ctx: {T, M (3D-motor), sc (groep), xz(lat, lng) → [x, z] in wereldeenheden, S: wereldeenheden per model-meter, mpu: meter per wereldeenheid}
+function haspelsTeken(ctx, store, nu) {
+  const {T, M: M3, sc, xz, S, mpu} = ctx, zien = new Set();
+  sc.updateMatrixWorld(true);
+  for (const {h, b, hp, k} of haspelsOpKaart()) {
+    let it = store.items.get(h.id);
     if (!it) {
-      const hm = M3D.haspel3d(), km = M3D.kanonwagen3d();
-      hm.groep.scale.setScalar(sk); km.groep.scale.setScalar(sk);
-      const sm = new T.MeshStandardMaterial({color: '#1d1e1f', roughness: .55}), stuk = () => { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 10), sm); m.castShadow = true; m.receiveShadow = true; V3.sc.add(m); return m; };
-      it = {hm, km, slang: [stuk(), stuk(), stuk()], hoek: 0, rol: 0, vorigeUit: null, kanon: null, tijd: nu};
-      V3.sc.add(hm.groep); V3.sc.add(km.groep); HSP3.items.set(h.id, it);
+      const hm = M3.haspel3d(), km = M3.kanonwagen3d();
+      const sm = new T.MeshStandardMaterial({color: '#1d1e1f', roughness: .55}), stuk = () => { const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 10), sm); m.castShadow = true; m.receiveShadow = true; sc.add(m); return m; };
+      it = {hm, km, slang: [stuk(), stuk(), stuk()], hoek: 0, rol: 0, vorigeUit: null, kll: null, tijd: nu};
+      sc.add(hm.groep); sc.add(km.groep); store.items.set(h.id, it);
     }
     zien.add(h.id);
     const dt = Math.min(1, (nu - it.tijd) / 1000); it.tijd = nu;
+    // kanon in lat/lng rustig naar de (geschatte) plek laten glijden: geen sprongen, ook niet bij schuiven of zoomen van de kaart
+    if (k) { if (!it.kll || Math.abs(it.kll.lat - k.lat) + Math.abs(it.kll.lng - k.lng) > .01) it.kll = {...k}; else { const f = Math.min(1, dt / 1.5); it.kll.lat += (k.lat - it.kll.lat) * f; it.kll.lng += (k.lng - it.kll.lng) * f; } }
+    else it.kll = null;
     const H = xz(hp.lat, hp.lng);
-    // waar is het kanon? laatste melding, tussendoor doorgeschoven met de snelheid van deze beurt
-    const vers = h.lat != null && h.gezien && Date.now() - new Date(h.gezien) < 2 * 864e5;
-    let doel = null;
-    if (vers) { const k = kanonSchatting(h, b) || h; doel = xz(+k.lat, +k.lng); }
-    const afst = doel ? Math.hypot(doel[0] - H[0], doel[1] - H[1]) : 0, thuis = !doel || afst < 7 * sk;
-    if (!thuis) { it.hoek = Math.atan2(-(doel[1] - H[1]), doel[0] - H[0]); }
-    const fw = [Math.cos(it.hoek), -Math.sin(it.hoek)];   // wereldrichting van de haspel naar het kanon (x, z)
-    if (thuis) doel = [H[0] + fw[0] * 3.6 * sk, H[1] + fw[1] * 3.6 * sk];   // kanonwagen staat voor de haspel (slang helemaal op)
-    if (!it.kanon) it.kanon = [...doel]; else { const f = Math.min(1, dt / 1.5); it.kanon[0] += (doel[0] - it.kanon[0]) * f; it.kanon[1] += (doel[1] - it.kanon[1]) * f; }
-    // haspel neerzetten, kanonwagen met de slangkant naar de haspel
+    let doel = it.kll ? xz(it.kll.lat, it.kll.lng) : null;
+    const afst = doel ? Math.hypot(doel[0] - H[0], doel[1] - H[1]) : 0, thuis = !doel || afst < 7 * S;
+    if (!thuis) it.hoek = Math.atan2(-(doel[1] - H[1]), doel[0] - H[0]);
+    const fw = [Math.cos(it.hoek), -Math.sin(it.hoek)];
+    if (thuis) doel = [H[0] + fw[0] * 3.6 * S, H[1] + fw[1] * 3.6 * S];   // kanonwagen staat voor de haspel (slang helemaal op)
+    it.hm.groep.scale.setScalar(S); it.km.groep.scale.setScalar(S);
     it.hm.groep.position.set(H[0], 0, H[1]); it.hm.groep.rotation.y = it.hoek;
-    const kd = [H[0] - it.kanon[0], H[1] - it.kanon[1]], kh = Math.hypot(...kd) > .5 ? Math.atan2(-kd[1], kd[0]) : it.hoek + Math.PI;
-    it.km.groep.position.set(it.kanon[0], 0, it.kanon[1]); it.km.groep.rotation.y = kh;
-    // trommel: hoeveel slang ligt eruit, hoe dik is de wikkel nog, en laat hem meedraaien
-    const M = it.hm.M, L = +h.slang_m || 350, uitgelegd = Math.max(0, Math.hypot(...kd) - 3.6 * sk), op = Math.max(0, L - uitgelegd);
-    const Rw = Math.min(M.Rf - .02, Math.sqrt(M.R0 * M.R0 + 1.1 * op * M.d * M.d / (Math.PI * M.W)));
+    const kd = [H[0] - doel[0], H[1] - doel[1]], kh = Math.hypot(...kd) > .5 * S ? Math.atan2(-kd[1], kd[0]) : it.hoek + Math.PI;
+    it.km.groep.position.set(doel[0], 0, doel[1]); it.km.groep.rotation.y = kh;
+    // trommel: hoeveel slang ligt eruit (meter), hoe dik is de wikkel nog, en laat hem meedraaien
+    const Mh = it.hm.M, L = +h.slang_m || 350, uitgelegd = Math.max(0, (Math.hypot(...kd) - 3.6 * S) * mpu), op = Math.max(0, L - uitgelegd);
+    const Rw = Math.min(Mh.Rf - .02, Math.sqrt(Mh.R0 * Mh.R0 + 1.1 * op * Mh.d * Mh.d / (Math.PI * Mh.W)));
     it.hm.wikkel.scale.set(Rw, 1, Rw);
-    if (it.vorigeUit != null) it.rol += (uitgelegd - it.vorigeUit) / (Rw * sk);
+    if (it.vorigeUit != null) it.rol += (uitgelegd - it.vorigeUit) / (Rw * S * mpu);
     it.vorigeUit = uitgelegd; it.hm.trommel.rotation.z = -it.rol;
-    // slang: van de trommel naar de geleider, naar de grond, en over de grond naar het kanon
+    // slang: trommel → geleider → grond → kanon
     it.hm.groep.updateMatrixWorld(true); it.km.groep.updateMatrixWorld(true);
-    const p0 = it.hm.groep.localToWorld(new T.Vector3(Rw * .72, M.yA - Rw * .7, 0)), p1 = it.hm.groep.localToWorld(it.hm.uit.clone());
-    const p2 = it.hm.groep.localToWorld(new T.Vector3(3.2, .06, 0)), p3 = it.km.groep.localToWorld(new T.Vector3(1.35, .28, 0));
-    const r = M.d / 2 * sk, zet = (m, a, c) => { const d = new T.Vector3().subVectors(c, a), l = d.length(); m.visible = l > .05; if (!m.visible) return;
+    const inv = new T.Matrix4().copy(sc.matrixWorld).invert(), w = v => v.applyMatrix4(inv);   // naar de ruimte van de groep (2D-kaart: schuin geschaald)
+    const p0 = w(it.hm.groep.localToWorld(new T.Vector3(Rw * .72, Mh.yA - Rw * .7, 0))), p1 = w(it.hm.groep.localToWorld(it.hm.uit.clone()));
+    const p2 = w(it.hm.groep.localToWorld(new T.Vector3(3.2, .06, 0))), p3 = w(it.km.groep.localToWorld(new T.Vector3(1.35, .28, 0)));
+    const r = Mh.d / 2 * S, zet = (m, a, c) => { const d = new T.Vector3().subVectors(c, a), l = d.length(); m.visible = l > .05 * S; if (!m.visible) return;
       m.position.copy(a).addScaledVector(d, .5); m.scale.set(r, l, r); m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); };
     zet(it.slang[0], p0, p1);
     if (thuis) { zet(it.slang[1], p1, p3); it.slang[2].visible = false; } else { zet(it.slang[1], p1, p2); zet(it.slang[2], p2, p3); }
-    // water: alleen tijdens een lopende beurt met het kanon uitgereden; het kanon zwaait heen en weer (sector achter de wagen)
+    // water tijdens een lopende beurt met het kanon uitgereden; het kanon zwaait heen en weer
     const spuit = !!b && !thuis;
     it.km.straal.visible = spuit;
-    if (spuit) { it.km.zetWorp((+h.breedte_m || 60) / 2 / sk); it.km.kop.rotation.y = Math.sin(nu / 1000 * .35) * 1.2; it.km.water(nu / 1000); }
+    if (spuit) { it.km.zetWorp((+h.breedte_m || 60) / 2 / (S * mpu)); it.km.kop.rotation.y = Math.sin(nu / 1000 * .35) * 1.2; it.km.water(nu / 1000); }
     else it.km.kop.rotation.y = 0;
   }
-  HSP3.items.forEach((it, id) => { if (zien.has(id)) return; M3D.opruimen(it.hm.groep); M3D.opruimen(it.km.groep); it.slang.forEach(m => { m.geometry.dispose(); m.parent?.remove(m); }); HSP3.items.delete(id); });
+  store.items.forEach((it, id) => { if (zien.has(id)) return; ctx.M.opruimen(it.hm.groep); ctx.M.opruimen(it.km.groep); it.slang.forEach(m => { m.geometry.dispose(); m.parent?.remove(m); }); store.items.delete(id); });
+  return store.items.size;
+}
+// 3D-weergave (MapLibre): wereld in meters rond V3.A
+function haspels3d(T, nu) {
+  if (!M3D?.haspel3d || !V3.sc) return;
+  const K = 111320, clA = Math.cos(V3.A.lat * Math.PI / 180);
+  haspelsTeken({T, M: M3D, sc: V3.sc, xz: (lat, lng) => [(lng - V3.A.lng) * K * clA, -(lat - V3.A.lat) * K], S: 1.6 * trekkerGrootte(), mpu: 1}, HSP3, nu);
 }
 
 /* ============ FILM: KEUZE WELKE PLEKKEN + FOTO'S EN VIDEO'S PER PERCEEL/PAND ============ */
@@ -25009,6 +25034,8 @@ const opstartGelukt = () => setTimeout(() => { try { localStorage.removeItem('op
 function startVloot2d() {
   if (V2.raf || !map) return;
   if (lichtModus) V2.fout = true;
+  setTimeout(() => { if (!S.haspels && typeof laadBeregeningPlan === 'function') laadBeregeningPlan().then(() => render(true)).catch(() => {}); }, 4000);   // haspels altijd op de kaart
+  let hasp3d = null; map.on('zoomend', () => { const nu3 = haspel3dOpKaart(); if (hasp3d !== null && nu3 !== hasp3d && (S.haspels || []).length) render(true); hasp3d = nu3; });
   map.on('zoomstart', () => { if (V2.cv) V2.cv.style.opacity = 0; });
   map.on('zoomend', () => { if (V2.cv) V2.cv.style.opacity = 1; });
   if ('WebGLRenderingContext' in window && !lichtModus) laadM3D().then(M => { V2.M = M; }).catch(() => { V2.fout = true; }); else V2.fout = true;
@@ -25025,7 +25052,8 @@ function tekenVloot2d(nu) {
   const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight;
   const uitgezet = document.hidden || drieD || (typeof TM !== 'undefined' && TM.aan) || map.getZoom() < 14.5 || !W;
   const lijst = uitgezet ? [] : vlootTaken(), live = uitgezet || !V2.M ? [] : liveCombis();
-  if (!lijst.length && !live.length && V2.leeg) { V2.live3d = new Set(); return; }
+  const haspZien = !uitgezet && !!V2.M && (S.haspels || []).some(h => h.h_lat != null || h.lat != null);
+  if (!lijst.length && !live.length && !haspZien && V2.leeg) { V2.live3d = new Set(); return; }
   if (!V2.M && !V2.fout) return;   // motor wordt nog geladen
   const dpr = Math.min(devicePixelRatio || 1, 2), z = map.getZoom(), zien = new Set();
   if (V2.cv) L.DomUtil.setPosition(V2.cv, map.containerPointToLayerPoint([0, 0]));   // canvas blijft stil staan terwijl de kaart schuift
@@ -25038,7 +25066,7 @@ function tekenVloot2d(nu) {
       V2.sc = new T.Scene(); V2.sc.environment = V2.M.omgeving(V2.r); vlootLicht(T, V2.sc);
       V2.wg = new T.Group(); V2.wg.scale.set(1, 1, 1 / Math.sin(SCHUIN)); V2.sc.add(V2.wg);   // grond 1-op-1 met de kaart, hoogte schuin omhoog
       V2.cam = new T.OrthographicCamera(0, W, 0, -H, 1, 30000); V2.cam.rotation.x = -SCHUIN; V2.cam.position.set(0, 9000 * Math.sin(SCHUIN), 9000 * Math.cos(SCHUIN));
-      V2.items.forEach(it => { it.m = null; }); V2.items.clear();
+      V2.items.forEach(it => { it.m = null; }); V2.items.clear(); HSP2.items.clear();
     }
     if (V2.W !== W || V2.H !== H) { V2.W = W; V2.H = H; V2.r.setSize(W, H); V2.cam.right = W; V2.cam.bottom = -H; V2.cam.updateProjectionMatrix(); }
     const paren = vlootParen(lijst);
@@ -25083,8 +25111,14 @@ function tekenVloot2d(nu) {
       it.m.combo.visible = zicht; if (it.m.aan) it.m.aan.visible = zicht;
     }
     V2.live3d = in3d;
+    // haspels: altijd in 3D op de kaart (ingezoomd), zelfde maat als de trekkers
+    let nHasp = 0;
+    try { if (!uitgezet && V2.M.haspel3d) { const zH = map.getZoom(), lat0 = map.getCenter().lat, ppmH = 256 * Math.pow(2, zH) / (40075016.686 * Math.cos(lat0 * Math.PI / 180));
+      nHasp = haspelsTeken({T, M: V2.M, sc: V2.wg, xz: (la, ln) => { const q = map.latLngToContainerPoint([la, ln]); return [q.x, q.y]; }, S: TREKKER_X * trekkerGrootte() * ppmH, mpu: 1 / ppmH}, HSP2, nu); }
+      else HSP2.items.forEach((it, id) => { V2.M.opruimen(it.hm.groep); V2.M.opruimen(it.km.groep); it.slang.forEach(m => { m.geometry.dispose(); m.parent?.remove(m); }); HSP2.items.delete(id); }); } catch (e) { console.warn('haspels 2D', e); }
+    V2.haspel3d = nHasp > 0;
     // alleen echte trekkers die stilstaan en niet werken (en geen nagespeelde taken): 4x per seconde is genoeg
-    V2.rustig = !lijst.length && live.every(c => !c.werk && !(+S.tractoren.find(x => x.id === c.trId)?.snelheid > .5)) && !kaartBeweegt;
+    V2.rustig = !lijst.length && live.every(c => !c.werk && !(+S.tractoren.find(x => x.id === c.trId)?.snelheid > .5)) && !kaartBeweegt && !(nHasp && (S.beregening_beurten || []).some(b => b.status === 'bezig'));
     V2.items.forEach((it, id) => { if (!zien.has(id)) { V2.M.opruimen(it.m.combo); if (it.m.aan) V2.M.opruimen(it.m.aan); V2.items.delete(id); } });
     V2.r.render(V2.sc, V2.cam);
   } else {
@@ -25109,7 +25143,7 @@ function tekenVloot2d(nu) {
     V2.items.forEach((it, id) => { if (!zien.has(id)) V2.items.delete(id); });
     V2.live3d = new Set();
   }
-  V2.leeg = !lijst.length && !live.length;
+  V2.leeg = !lijst.length && !live.length && !V2.haspel3d;
 }
 
 /* ---------- 3D-kaart (MapLibre): alle trekkers rijden over hun velden terwijl de camera ronddraait ---------- */
