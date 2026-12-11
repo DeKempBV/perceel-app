@@ -5692,7 +5692,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v337';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v338';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -25211,7 +25211,8 @@ function tekenVloot2d(nu) {
     let nHasp = 0;
     try { if (!uitgezet && V2.M.haspel3d) { const zH = map.getZoom(), lat0 = map.getCenter().lat, ppmH = 256 * Math.pow(2, zH) / (40075016.686 * Math.cos(lat0 * Math.PI / 180));
       nHasp = haspelsTeken({T, M: V2.M, sc: V2.wg, xz: (la, ln) => { const q = map.latLngToContainerPoint([la, ln]); return [q.x, q.y]; }, S: TREKKER_X * trekkerGrootte() * ppmH, mpu: 1 / ppmH}, HSP2, nu); }
-      else HSP2.items.forEach((it, id) => { V2.M.opruimen(it.hm.groep); V2.M.opruimen(it.km.groep); it.slang.forEach(m => { m.geometry.dispose(); m.parent?.remove(m); }); HSP2.items.delete(id); }); } catch (e) { console.warn('haspels 2D', e); }
+      else HSP2.items.forEach((it, id) => { V2.M.opruimen(it.hm.groep); V2.M.opruimen(it.km.groep); it.slang.forEach(m => { m.geometry.dispose(); m.parent?.remove(m); }); HSP2.items.delete(id); }); }
+    catch (e) { console.warn('haspels 2D', e); if (!HSP2.fout) { HSP2.fout = String(e?.message || e); toast('⚠️ 3D-haspel lukt niet: ' + HSP2.fout + ' (stuur deze melding door)', 1); } }
     V2.haspel3d = nHasp > 0;
     if (nHasp && HSP2.iconen) { HSP2.iconen = false; setTimeout(() => render(true), 50); }   // 3D staat er nu: de iconen van daarvoor weghalen
     // alleen echte trekkers die stilstaan en niet werken (en geen nagespeelde taken): 4x per seconde is genoeg
