@@ -1357,6 +1357,11 @@ body.metVpBalk{padding-bottom:140px}
 .kpLijstKaart{display:flex;align-items:center;gap:12px;border:3px solid #ffd54f;background:#1565c0;color:#fff;border-radius:16px;padding:14px 16px;font:inherit;text-align:left;cursor:pointer}
 .kpLijstKaart.af{background:#33503b;border-color:#2e7d32;opacity:.75}.kpLijstKaart .i{font-size:28px}.kpLijstKaart .t{flex:1;display:flex;flex-direction:column}.kpLijstKaart .t b{font-size:21px}.kpLijstKaart .t small{opacity:.85}
 .kpLijstKaart .n{display:flex;flex-direction:column;align-items:flex-end;font-size:12px}.kpLijstKaart .n b{font-size:26px}
+.lpLijnen{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}.lpLijn{border:1px solid #cfd8dc;border-radius:12px;padding:10px;background:#f8fbff}.lpLijn.heeftKlaar{border:2px solid #2e7d32;background:#f1f8e9}
+.lpKop{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.lpKop b{font-size:18px}.lpTel{background:#2e7d32;color:#fff;border-radius:12px;padding:2px 10px;font-weight:800}
+.lpSoort{border-top:1px solid #e0e7ec;padding:6px 0}.lpSoort small{color:#607d8b}.lpPals{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.lpPal{border:0;border-radius:10px;padding:6px 10px;font:inherit;font-size:14px;font-weight:700}.lpPal.klaar{background:#2e7d32;color:#fff;cursor:pointer}.lpPal.bouw{background:#fff3e0;color:#e65100}.lpPal.weg{background:#eceff1;color:#546e7a}.lpPal.nietgeprint{background:#fff;border:1px dashed #90a4ae;cursor:pointer}
+.kgWagen{align-items:flex-start}.kgNog{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kgBox{border:1px solid #ffab91;background:#fff3e0;color:#bf360c;border-radius:8px;padding:5px 9px;font:inherit;font-weight:700;cursor:pointer}.kgKnoppen{display:flex;flex-direction:column;gap:4px}
 .kpLijnKop{font-weight:800;margin:10px 0 4px;color:#1b5e20}
 #vtBalk{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);z-index:100001;background:#1f4d2b;color:#fff;border-radius:12px;padding:8px 12px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)}#vtBalk button{margin-left:8px;border:0;border-radius:8px;padding:4px 10px;cursor:pointer}
 .kcGroep{margin:0}.kcGroep>summary{list-style:none;cursor:pointer}.kcGroep>summary::-webkit-details-marker{display:none}.kcGroep[open]>summary{background:#eef6ef}.kcGroep>.kcItem{margin-left:14px}
@@ -5756,7 +5761,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v375';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v376';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -17489,7 +17494,7 @@ async function kcBewaar(l) {
   S.inst = {...(S.inst || {}), koelcellen: w}; return true;
 }
 // soort plek: koelcel, laden & lossen, of een extern koelbedrijf (met adres, voor de bon)
-const KC_SOORTEN = [['koelcel', '❄️ Koelcel'], ['laden', '🚚 Laden & lossen'], ['extern', '🏢 Extern koelbedrijf']];
+const KC_SOORTEN = [['koelcel', '❄️ Koelcel'], ['laden', '🚚 Laden & lossen'], ['extern', '🏢 Extern koelbedrijf'], ['lijnen', '🏭 Sorteerlijnen']];
 const kcPlek = naam => kcLijst().find(c => c.naam === naam) || null;
 const kcIsExtern = naam => kcPlek(naam)?.soort === 'extern';
 // de plek waar de wagens van de rooier binnenkomen (aangewezen, anders de eerste "Laden & lossen")
@@ -17587,7 +17592,7 @@ async function nietIngeslagenInslaan(cel) {
   const {data, error} = await sb.from('partij_mutaties').insert(rijen).select(); if (error) { toast(foutTekst(error), 1); return; }
   S.partij_mutaties = [...(S.partij_mutaties || []), ...(data || [])]; toast(`⬇️ ${getal(rijen.reduce((a, r) => a + r.aantal, 0))} bakken ingeslagen in ${cel}`); render(true); kcOpen(cel);
 }
-const kcIcoon = c => c?.soort === 'extern' ? '🏢' : c?.soort === 'laden' ? '🚚' : '❄️';
+const kcIcoon = c => c?.soort === 'extern' ? '🏢' : c?.soort === 'laden' ? '🚚' : c?.soort === 'lijnen' ? '🏭' : '❄️';
 function kcGegevensVelden(c = {}) {
   return [{k: 'naam', label: 'Naam', waarde: c.naam || '', placeholder: 'bijv. Koelcel 8, Laden/lossen, Koelhuis Venlo'},
     {k: 'soort', label: 'Wat is het?', type: 'select', waarde: c.soort || 'koelcel', opties: KC_SOORTEN},
@@ -17620,7 +17625,7 @@ function kcPlattegrondHtml(beh) {
     <div class="kcStage" id="kcStage" style="width:${KC_KOL * KC_HOK}px;height:${KC_RIJ * KC_HOK}px;transform:translate(${KCZ.px}px,${KCZ.py}px) scale(${KCZ.z})">
       ${l.map((c, i) => { const inh = kcInhoud(c.naam), vol = inh.planten > .5, hier = kcVerplaatsVan && kcVerplaatsVan.cel === c.naam;
         return `<div class="kcBlok ${c.soort || ''} ${vol ? 'vol' : ''} ${hier ? 'bron' : ''}" data-vbcel="${esc(c.naam)}" data-i="${i}" style="left:${c.gx * KC_HOK}px;top:${c.gy * KC_HOK}px;width:${c.gw * KC_HOK}px;height:${c.gh * KC_HOK}px"
-          onpointerdown="kcBlokDown(event,${i})"><span>${c.soort ? kcIcoon(c) + ' ' : ''}${esc(c.naam)}</span>${c.naam === ontv && owN ? `<em class="kcOnderweg">🚛 ${getal(owN)} onderweg</em>` : ''}${c.naam === ontv && niN ? `<em class="kcOnderweg" style="background:#8d6e63">🚜 ${getal(niN)} niet ingeslagen</em>` : ''}${kcBewerk ? `<div class="kcRand" onpointerdown="kcSchuif(event,${i},'maat')"></div>` : ''}</div>`; }).join('')}
+          onpointerdown="kcBlokDown(event,${i})"><span>${c.soort ? kcIcoon(c) + ' ' : ''}${esc(c.naam)}</span>${c.soort === 'lijnen' ? (() => { const k = lpKlaar(); return k ? `<em class="kcOnderweg" style="background:#2e7d32">🟢 ${k} ${k === 1 ? 'pallet staat' : 'pallets staan'} klaar</em>` : ''; })() : ''}${c.naam === ontv && owN ? `<em class="kcOnderweg">🚛 ${getal(owN)} onderweg</em>` : ''}${c.naam === ontv && niN ? `<em class="kcOnderweg" style="background:#8d6e63">🚜 ${getal(niN)} niet ingeslagen</em>` : ''}${kcBewerk ? `<div class="kcRand" onpointerdown="kcSchuif(event,${i},'maat')"></div>` : ''}</div>`; }).join('')}
     </div>
     <div class="kcZoom"><button onclick="kcZoomStap(1.25)">＋</button><button onclick="kcZoomStap(.8)">－</button><button title="Alles in beeld" onclick="kcPassend()">⤢</button></div>
     ${kcVerplaatsVan ? `<div class="kcKiesBalk">↔ Tik op de koelcel waar <b>${esc(kcVerplaatsVan.naam)}</b> heen moet <button onclick="kcVerplaatsVan=null;render(true)">Annuleren</button></div>` : ''}
@@ -17834,6 +17839,7 @@ function kcPalletGroepen(pallets) {
 }
 // de popup van één koelcel: wat erin staat, inslaan, verplaatsen
 function kcOpen(naam) {
+  if (kcPlek(naam)?.soort === 'lijnen') { lpOpen(naam); return; }
   const inh = kcInhoud(naam), beh = mag('voorraad_beheren');
   const los = inh.partijen.map(({y}) => ({y, x: kcLos(y.id, naam)})).filter(({x}) => x.planten > .5 || (x.eenheid !== 'planten' && x.eenheden > .01));
   const knop = (t, f) => beh ? `<button class="knop licht klein" style="width:auto" onclick="$('#modal').classList.remove('open');${f}">${t}</button>` : '';
@@ -17843,7 +17849,7 @@ function kcOpen(naam) {
   $('#modal').innerHTML = `<div class="dialoog groot kcPop"><h3>${plek.soort ? kcIcoon(plek) : '🧊'} ${esc(naam)}${kuubTot ? `<span class="kcTotPil">${getal(kuubTot)} kuubskisten</span>` : ''}${beh ? ` <button class="knop licht klein" style="width:auto;display:inline-block;vertical-align:middle" onclick="$('#modal').classList.remove('open');kcGegevens(${esc(JSON.stringify(naam))})">✏️</button>` : ''}</h3>
     ${plek.soort === 'extern' ? `<p class="hint" style="margin-top:0">🏢 Extern koelbedrijf${[plek.adres, plek.contact, plek.telefoon, plek.email].filter(Boolean).length ? ' · ' + [plek.adres, plek.contact, plek.telefoon, plek.email].filter(Boolean).map(esc).join(' · ') : ''}</p>
       <div class="rij" style="gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="knop klein" style="width:auto" onclick="kcBon(${esc(JSON.stringify(naam))},'vandaag')">📄 Bon: vandaag hierheen</button><button class="knop licht klein" style="width:auto" onclick="kcBon(${esc(JSON.stringify(naam))},'alles')">📄 Bon: alles wat hier staat</button></div>` : plek.soort === 'laden' ? '<p class="hint" style="margin-top:0">🚚 Laden & lossen: hier staat wat net binnen is of klaarstaat om weg te gaan.</p>' : ''}
-    ${naam === kcOntvangst() ? kcWagensHtml(naam) : ''}
+    ${naam === kcOntvangst() ? kcWagensHtml(naam) + kcGhostHtml(naam) : ''}
     ${!inh.planten && !(naam === kcOntvangst() && (kcOnderweg().length || nietIngeslagen().length)) ? '<p class="hint">Leeg</p>' : ''}
     ${beh ? `<div class="kcInslaan"><b>⬇️ Inslaan</b><div class="rij" style="gap:6px;flex-wrap:wrap">
       ${knop('🧱 Pallet (kistjes)', `kcPalletInslag(${esc(JSON.stringify(naam))})`)}${knop('📦 Kuubskist', `mutatieFormulier('','in',null,{eenheid:'kuubskisten',koelcel:${esc(JSON.stringify(naam))}})`)}
@@ -18590,6 +18596,162 @@ async function etBoxVoor(pid, n) {
   etVorm = etNieuweVorm(); etSoort = 'box'; etKiesPartij(pid); Object.assign(etVorm, {aantal: parseInt(w.aantal, 10), datum: vandaag()});
   await etAfdrukken();
 }
+/* ---------- 🏭 SORTEERLIJNEN (blok bij de koelcellen): pallets per lijn ----------
+   Uit SSOR: kistjes per lijn, partij en sortering van vandaag. Elke 64 kistjes = een pallet. Begint er een nieuwe pallet
+   (1e kistje, of het 1e na 64), dan print het pallet-printstation de palletkaart; de volle pallet ervoor "staat klaar".
+   Scant de heftruck die pallet in een koelcel, dan staat hij op ✅. */
+const LIJN_PALLET_KIST = 64;
+let LP_LADEN = false;
+async function lpLaad() {
+  if (LP_LADEN) return; LP_LADEN = true;
+  try { const {data, error} = await sb.from('lijn_pallets').select('*').gte('datum', dKey(new Date(Date.now() - 2 * 864e5)));
+    if (error) { S.lijn_pallets = S.lijn_pallets || []; LP_FOUT = /lijn_pallets|schema cache|does not exist/i.test(error.message || '') ? 'Draai eerst lijn-pallets-ghost.sql in Supabase' : foutTekst(error); }
+    else { S.lijn_pallets = data || []; LP_FOUT = ''; S.lijn_palletsT = Date.now(); } } finally { LP_LADEN = false; }
+}
+let LP_FOUT = '';
+function lpPerKist(sort, pid) {
+  const m = String(sort || '').match(/\/\s*(\d+)/); if (m) return +m[1];
+  try { const sp = kkSortSplits(sort); if (sp.per > 0) return sp.per; } catch {}
+  try { const y = (S.partijen || []).find(z => z.id === pid); return y ? kistInhoud(y, sort) || null : null; } catch { return null; }
+}
+function lpStand() {
+  const d = vandaag(), c = sorCache[d + '|' + d];
+  if (sorMag() && (!c || (!c.laden && Date.now() - c.t > 120000))) sorLaad(d, d).then(() => { if ($('#lpBlok')) lpOpenTeken(); if (tab === 'voorraad') render(true); });
+  if (!S.lijn_palletsT || Date.now() - S.lijn_palletsT > 60000) lpLaad().then(() => { if ($('#lpBlok')) lpOpenTeken(); });
+  const m = new Map();
+  (c?.data?.regels || []).filter(r => r.partij_id && r.lijn && String(r.datum || d).slice(0, 10) === d).forEach(r => { const k = r.lijn + '|' + r.partij_id + '|' + (r.sortering || '');
+    const o = m.get(k) || {lijn: r.lijn, pid: r.partij_id, sort: r.sortering || '', planten: 0}; o.planten += n0(r.planten); m.set(k, o); });
+  return [...m.values()].map(o => { o.per = lpPerKist(o.sort, o.pid); o.kistjes = o.per ? Math.round(o.planten / o.per) : 0; o.nodig = o.kistjes ? Math.ceil(o.kistjes / LIJN_PALLET_KIST) : 0;
+    o.pallets = (S.lijn_pallets || []).filter(p => p.datum === d && p.lijn === o.lijn && p.partij_id === o.pid && (p.sortering || '') === o.sort).sort((a, b) => a.volgnr - b.volgnr).map(p => {
+      const nr = p.etiket_code ? String(p.etiket_code).replace(/^P/i, '') : null, kp = nr && kcPallets().find(x => String(x.nr) === nr);
+      const inhoud = Math.max(0, Math.min(LIJN_PALLET_KIST, o.kistjes - (p.volgnr - 1) * LIJN_PALLET_KIST));
+      return {...p, nr, cel: kp?.cel && kp.cel !== '—' ? kp.cel : null, inhoud, vol: inhoud >= LIJN_PALLET_KIST}; });
+    return o; }).sort((a, b) => a.lijn.localeCompare(b.lijn, 'nl', {numeric: true}));
+}
+const lpKlaar = () => lpStand().reduce((a, o) => a + o.pallets.filter(p => p.vol && !p.cel).length, 0);
+function lpOpen(naam) { LP_NAAM = naam; lpOpenTeken(true); }
+let LP_NAAM = '';
+function lpOpenTeken(nieuw) {
+  const m = $('#modal'); if (!nieuw && !m.querySelector('#lpBlok')) return;
+  const st = lpStand(), lijnen = [...new Set([...sorteerLijnen(), ...st.map(o => o.lijn)])].filter(l => st.some(o => o.lijn === l) || sorteerLijnen().includes(l));
+  const chip = (o, p) => p.cel ? `<span class="lpPal weg">✅ P${esc(p.nr)} · ${esc(p.cel)}</span>`
+    : !p.etiket_code ? `<button class="lpPal nietgeprint" onclick="lpPrintNu('${p.id}')">🖨️ pallet ${p.volgnr}: kaart printen</button>`
+    : p.vol ? `<button class="lpPal klaar" onclick="etOpnieuw(['${esc(p.etiket_code)}'])" title="Opnieuw printen">🟢 P${esc(p.nr)} staat klaar · ${p.inhoud} kistjes</button>`
+    : `<span class="lpPal bouw">🧱 P${esc(p.nr)} in opbouw · ${p.inhoud}/${LIJN_PALLET_KIST}</span>`;
+  m.innerHTML = `<div class="dialoog groot kcPop" id="lpBlok"><h3>🏭 ${esc(LP_NAAM || 'Sorteerlijnen')} <small style="font-size:14px;color:#607d8b">vandaag · elke ${LIJN_PALLET_KIST} kistjes een pallet</small></h3>
+    ${LP_FOUT ? `<p class="hint" style="color:#c62828">⚠️ ${esc(LP_FOUT)}</p>` : ''}
+    <p class="hint" style="margin-top:0">Een pallet die <b>klaar staat</b> scan je met de heftruck in een koelcel; dan staat hij hier op ✅. De palletkaarten print het pallet-printstation vanzelf (Etiketten → 🖨️ Printstation).</p>
+    <div class="lpLijnen">${lijnen.map(l => { const os = st.filter(o => o.lijn === l), klaar = os.reduce((a, o) => a + o.pallets.filter(p => p.vol && !p.cel).length, 0);
+      return `<div class="lpLijn ${klaar ? 'heeftKlaar' : ''}"><div class="lpKop"><b>🏭 ${esc(lijnKort(l))}</b>${klaar ? `<span class="lpTel">${klaar} klaar</span>` : ''}</div>
+        ${os.length ? os.map(o => { const y = (S.partijen || []).find(z => z.id === o.pid) || {};
+          return `<div class="lpSoort"><div><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b> <small>${esc(o.sort)}</small></div><small>${getal(o.kistjes)} kistjes${o.per ? ` (${getal(o.per)}/kist)` : ' · ⚠️ planten per kistje onbekend'} · ${o.nodig} ${o.nodig === 1 ? 'pallet' : 'pallets'}</small>
+            <div class="lpPals">${o.pallets.map(p => chip(o, p)).join('') || '<small>nog geen palletkaart</small>'}</div></div>`; }).join('') : '<small class="hint">Vandaag nog niets gesorteerd op deze lijn</small>'}</div>`; }).join('') || '<p class="hint">Geen sorteerlijnen. Geef ze op bij de kieplijst (⚙️).</p>'}</div>
+    <div class="rij"><button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button></div></div>`;
+  m.classList.add('open');
+  clearTimeout(lpOpenTeken.t); lpOpenTeken.t = setTimeout(() => { if ($('#lpBlok')) lpOpenTeken(); }, 30000);
+}
+// palletkaart maken + printen voor een lijn-pallet (claim is de rij in lijn_pallets)
+async function lpKaartMaken(o, rij) {
+  const y = (S.partijen || []).find(z => z.id === o.pid) || {}, sp = (() => { try { return kkSortSplits(o.sort); } catch { return {}; } })();
+  const inhoud = Math.max(1, Math.min(LIJN_PALLET_KIST, o.kistjes - (rij.volgnr - 1) * LIJN_PALLET_KIST));
+  const data = {datum: dKey(new Date()), ras: partijRas(y) || soort(y.soort_id)?.naam || '', batch: y.batch || '', klasse: y.klasse || '', perceel: partijPerceelNaam(y) || y.perceel_tekst || '',
+    bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || o.sort || '', maat: '', fust: '', per_kist: o.per || '', kistjes: inhoud, lijn: o.lijn};
+  const {rijen, fout} = await etNummersMaken('pallet', 1, o.pid, data);
+  if (fout || !rijen?.length) throw fout || new Error('palletkaart maken mislukt');
+  await sb.from('lijn_pallets').update({etiket_code: rijen[0].code}).eq('id', rij.id); rij.etiket_code = rijen[0].code;
+  etPrintVenster(etBladen(rijen), true);
+  return rijen[0];
+}
+async function lpPrintNu(id) {
+  const st = lpStand(), o = st.find(x => x.pallets.some(p => p.id === id)), rij = (S.lijn_pallets || []).find(p => p.id === id); if (!o || !rij) return;
+  try { const e = await lpKaartMaken(o, rij); toast(`🖨️ Palletkaart ${e.code} geprint`); } catch (e) { toast(foutTekst(e), 1); }
+  lpOpenTeken();
+}
+// pallet-printstation: elke minuut kijken of er op een lijn een nieuwe pallet begonnen is
+let psPalAan = (() => { try { return localStorage.getItem('printstation_pallet') === '1'; } catch { return false; } })(), psPalTimer = null, psPalBezig = false, psPalLog = [];
+function psPalZet(aan) { psPalAan = !!aan; try { localStorage.setItem('printstation_pallet', aan ? '1' : '0'); } catch {} if (aan) toast('🖨️ Deze computer print nu automatisch de palletkaarten van de sorteerlijnen'); psPalCheck(); render(true); }
+async function psPalCheck() {
+  clearTimeout(psPalTimer); psPalTimer = setTimeout(psPalCheck, 60000);
+  if (!psPalAan || !me || !magEtiket() || psPalBezig) return;
+  psPalBezig = true;
+  try {
+    const d = vandaag(); await sorLaad(d, d, true); await lpLaad();
+    for (const o of lpStand()) {
+      if (!o.nodig) continue;
+      for (let v = 1; v <= o.nodig; v++) {
+        if (o.pallets.some(p => p.volgnr === v)) continue;
+        const {data: rij, error} = await sb.from('lijn_pallets').insert({datum: d, lijn: o.lijn, partij_id: o.pid, sortering: o.sort, volgnr: v, station: naamMe(), door: naamMe()}).select().single();
+        if (error) { if (!/duplicate|unique/i.test(error.message || '')) { LP_FOUT = foutTekst(error); } continue; }   // een ander station was eerst
+        S.lijn_pallets = [...(S.lijn_pallets || []), rij];
+        if (v < o.nodig) continue;   // oudere pallets (van vóór het aanzetten) niet ineens allemaal printen: die kun je bij de lijn met de hand printen
+        try { const e = await lpKaartMaken(o, rij); psPalLog = [{t: new Date().toISOString(), tekst: `${lijnKort(o.lijn)} · ${e.code} · ${e.data?.ras || ''} ${e.data?.batch || ''} ${o.sort}`}, ...psPalLog].slice(0, 20); toast(`🖨️ Palletkaart ${e.code} · ${lijnKort(o.lijn)}`); }
+        catch (e) { psPalLog = [{t: new Date().toISOString(), tekst: '⚠️ ' + foutTekst(e)}, ...psPalLog].slice(0, 20); }
+      }
+      // inhoud van de pallets die nog op de lijn staan bijwerken (zo klopt het aantal kistjes bij het inscannen)
+      for (const p of lpStand().find(x => x.lijn === o.lijn && x.pid === o.pid && x.sort === o.sort)?.pallets || []) {
+        if (!p.etiket_code || p.cel || !p.inhoud) continue;
+        const e = (S.etiketten || []).find(x => x.code === p.etiket_code); if (!e || +e.data?.kistjes === p.inhoud) continue;
+        const {data} = await sb.from('etiketten').update({data: {...(e.data || {}), kistjes: p.inhoud}}).eq('id', e.id).select().single(); if (data) Object.assign(e, data);
+      }
+    }
+  } catch (e) { LP_FOUT = foutTekst(e); } finally { psPalBezig = false; }
+  if (tab === 'etiketten') render(true);
+}
+setTimeout(psPalCheck, 15000);
+/* ---------- 👻 GHOST BAKKEN bij laden & lossen ----------
+   Boxkaarten worden geprint als de rooier een wagen meldt; een bak telt pas als hij gescand is. Kwam er een bak minder terug,
+   dan gooi je de kaart weg en haal je hier de ghost bak weg (gerooid −1). Had de rooier er een te weinig aangetikt: ➕ extra kaart. */
+const KG = {t: 0, boxen: [], laden: false};
+async function kgLaad() {
+  if (KG.laden) return; KG.laden = true;
+  try {
+    const sinds = new Date(Date.now() - 3 * 864e5).toISOString();
+    const {data: et} = await sb.from('etiketten').select('*').eq('soort', 'box').gte('created_at', sinds).limit(1000);
+    const l = (et || []).filter(e => e.data?.wagen_id);
+    const notities = l.map(e => 'Box ' + e.nr);
+    let gescand = new Set();
+    for (let i = 0; i < notities.length; i += 200) { const {data} = await sb.from('partij_mutaties').select('notitie').in('notitie', notities.slice(i, i + 200)); (data || []).forEach(m => gescand.add(m.notitie)); }
+    KG.boxen = l.map(e => ({e, gescand: gescand.has('Box ' + e.nr) || !!e.gekiept_op || !!e.op_pallet})); KG.t = Date.now();
+  } finally { KG.laden = false; }
+}
+function kcGhostHtml(cel) {
+  if (!mag('voorraad_beheren')) return '';
+  if (Date.now() - KG.t > 30000) kgLaad().then(() => { if ($('#modal.open .kcPop') && kcOntvangst() === cel) kcOpen(cel); });
+  const wagens = (S.wagens_weg || []).filter(w => Date.now() - new Date(w.gemeld_op) < 3 * 864e5).sort((a, b) => String(b.gemeld_op).localeCompare(String(a.gemeld_op)));
+  const rij = w => { const bx = KG.boxen.filter(b => b.e.data?.wagen_id === w.id), nog = bx.filter(b => !b.gescand), n = bx.filter(b => b.gescand).length;
+    if (!bx.length && w.status !== 'onderweg' && w.status !== 'legen') return '';
+    const partijen = (w.inhoud || []).filter(x => x.partij_id);
+    return `<div class="kcWagen kgWagen"><div class="t"><b>${esc(w.wagen || 'Wagen')}</b> · ${wagenTijd(w.gemeld_op)}${w.gemeld_door ? ' · ' + esc(w.gemeld_door) : ''}
+      <small>${bx.length ? `${n} van ${bx.length} boxen gescand` : 'geen boxkaarten geprint'}${partijen.length ? ' · ' + partijen.map(x => { const y = (S.partijen || []).find(z => z.id === x.partij_id); return `${esc(y ? (partijRas(y) || '?') + ' ' + (y.batch || '') : x.naam || '?')}: ${getal(x.bakken)}`; }).join(' · ') : ''}</small>
+      ${nog.length ? `<div class="kgNog">Niet gescand: ${nog.map(b => `<button class="kgBox" onclick="kgGhostWeg('${esc(b.e.code)}',${esc(JSON.stringify(cel))})" title="Deze bak kwam niet terug: weghalen">👻 B${esc(b.e.nr)} ✕</button>`).join('')}</div>` : ''}</div>
+      <span class="kgKnoppen">${partijen.map(x => { const y = (S.partijen || []).find(z => z.id === x.partij_id); return `<button class="knop licht klein" style="width:auto" onclick='kgExtra(${JSON.stringify(w.id)},${JSON.stringify(x.partij_id)},${esc(JSON.stringify(cel))})'>➕ Extra kaart ${esc(y ? (partijRas(y) || '') + ' ' + (y.batch || '') : '')}</button>`; }).join('')}</span></div>`; };
+  const h = wagens.map(rij).join('');
+  return h ? `<div class="kcOnderwegLijst"><b>📦 Boxen per wagen</b> <small>afgelopen 3 dagen · een bak telt pas als hij gescand is</small>${h}
+    <p class="hint" style="margin:6px 0 0">👻 Kwam er een bak minder terug? Gooi die kaart weg en tik hem hier aan. ➕ Had de rooier er een te weinig aangetikt? Print een extra kaart van de juiste partij.</p></div>` : '';
+}
+async function kgGhostWeg(code, cel) {
+  if (!await bevestigJa(`👻 ${esc(code)} weghalen?`, 'Deze bak is niet teruggekomen van het veld. De kaart verdwijnt en er staat 1 bak minder gerooid voor deze partij.', '👻 Weghalen')) { kcOpen(cel); return; }
+  const {data, error} = await sb.rpc('box_ghost_weg', {p_code: code});
+  if (error) { toast(/box_ghost_weg|schema cache/i.test(error.message || '') ? 'Draai eerst lijn-pallets-ghost.sql in Supabase' : foutTekst(error), 1); kcOpen(cel); return; }
+  S.etiketten = (S.etiketten || []).filter(e => e.code !== code); KG.boxen = KG.boxen.filter(b => b.e.code !== code);
+  try { const [w, r] = await Promise.all([sb.from('wagens_weg').select('*').gte('gemeld_op', new Date(Date.now() - 3 * 864e5).toISOString()), sb.from('res_invoer').select('*').eq('bron', 'ghost').gte('created_at', new Date(Date.now() - 6e4).toISOString())]);
+    if (w.data) { const ids = new Set(w.data.map(x => x.id)); S.wagens_weg = [...w.data, ...(S.wagens_weg || []).filter(x => !ids.has(x.id))]; }
+    if (r.data) S.res_invoer = [...(S.res_invoer || []).filter(i => !r.data.some(d => d.id === i.id)), ...r.data]; } catch {}
+  toast(data || '👻 Weggehaald'); kcOpen(cel);
+}
+async function kgExtra(wid, pid, cel) {
+  const y = (S.partijen || []).find(z => z.id === pid) || {}, w = (S.wagens_weg || []).find(x => x.id === wid);
+  if (!await bevestigJa(`➕ Extra boxkaart?`, `${esc(partijRas(y) || '?')} <b>${esc(y.batch || '')}</b> · ${esc(partijPerceelNaam(y) || y.perceel_tekst || '')}<br>De rooier heeft een bak te weinig aangetikt: er komt 1 bak gerooid bij en er wordt 1 boxkaart geprint.`, '🖨️ Printen')) { kcOpen(cel); return; }
+  const {error} = await sb.rpc('box_extra', {p_wagen: wid, p_partij: pid});
+  if (error) { toast(/box_extra|schema cache/i.test(error.message || '') ? 'Draai eerst lijn-pallets-ghost.sql in Supabase' : foutTekst(error), 1); return; }
+  const data = {datum: dKey(new Date(w?.gemeld_op || Date.now())), ras: partijRas(y) || soort(y.soort_id)?.naam || '?', batch: y.batch || '', klasse: y.klasse || '',
+    perceel: partijPerceelNaam(y) || y.perceel_tekst || '', planttype: planttypeNaam(y.doel), bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), opmerking: 'extra bak', wagen_id: wid};
+  const r = await etNummersMaken('box', 1, pid, data);
+  if (r.fout || !r.rijen) { toast(foutTekst(r.fout), 1); return; }
+  etPrintVenster(etBladen(r.rijen)); KG.t = 0;
+  try { const {data: ww} = await sb.from('wagens_weg').select('*').eq('id', wid).single(); if (ww) S.wagens_weg = [ww, ...(S.wagens_weg || []).filter(x => x.id !== wid)]; } catch {}
+  toast(`➕ Extra boxkaart ${r.rijen[0].code} geprint`);
+}
 /* ---------- printstation: boxkaarten automatisch printen zodra de rooier een wagen terugstuurt ----------
    Zet je op een computer bij de printer (Etiketten → Actueel → 🖨️ Printstation) aan. Hij print dan bij elke gemelde wagen
    meteen één boxkaart per bak. Eén computer print het: wie het eerst de wagen claimt (wagen_boxkaarten_claim). */
@@ -18646,7 +18808,7 @@ async function psPrint(w) {
     psLogBij({t: new Date().toISOString(), wagen: w.wagen || 'wagen', gemeld: w.gemeld_op, door: w.gemeld_door || '', tekst: w.tekst || '', n: rijen.length, codes: rijen.map(r => r.code), fout: foutTekst(e)});
   } finally { psBezig.delete(w.id); }
 }
-function psHtml() {
+function psBoxHtml() {
   if (!magEtiket()) return '';
   const nu = psAan;
   return `<section class="kaartje psKaart ${nu ? 'aan' : ''}"><div class="rij" style="justify-content:space-between;align-items:center;gap:10px;margin:0">
@@ -18660,6 +18822,15 @@ function psHtml() {
       ${psLog.length ? `<div class="psLog">${psLog.slice(0, 8).map(r => `<div class="srRij"><div class="t"><b>${r.fout ? '⚠️' : '✅'} ${esc(r.wagen)} van ${wagenTijd(r.gemeld)}${r.door ? ' · ' + esc(r.door) : ''} · ${getal(r.n)} ${r.n === 1 ? 'boxkaart' : 'boxkaarten'}</b>
         <small>${esc(r.tekst)}${r.fout ? ' · ' + esc(r.fout) : ''}${r.codes?.length ? ` · ${esc(r.codes[0])}${r.codes.length > 1 ? '–' + esc(r.codes[r.codes.length - 1]) : ''}` : ''}</small></div>
         ${r.codes?.length ? `<span class="logknoppen"><button class="weg" title="Opnieuw afdrukken" onclick="etOpnieuw(${esc(JSON.stringify(r.codes))})">🖨️</button></span>` : ''}</div>`).join('')}</div>` : '<p class="hint">Nog geen wagens geprint sinds het aanzetten.</p>'}` : ''}</section>`;
+}
+function psHtml() {
+  if (!magEtiket()) return '';
+  return psBoxHtml() + `<section class="kaartje psKaart ${psPalAan ? 'aan' : ''}"><div class="rij" style="justify-content:space-between;align-items:center;gap:10px;margin:0">
+      <div><h4 style="margin:0">🖨️ Printstation <small>palletkaarten van de sorteerlijnen</small></h4>
+      <p class="hint" style="margin:4px 0 0">${psPalAan ? `<b>Aan op deze computer.</b> Begint er op een sorteerlijn een nieuwe pallet (1e kistje, of het 1e na ${LIJN_PALLET_KIST}), dan komt de palletkaart hier uit.` : 'Zet dit aan op de computer bij de printer van de palletkaarten. Je kunt meerdere printstations hebben: bijv. één voor de boxkaarten en één voor de palletkaarten.'}</p></div>
+      <button class="knop ${psPalAan ? 'licht' : ''} klein" style="width:auto;white-space:nowrap" onclick="psPalZet(${!psPalAan})">${psPalAan ? 'Uitzetten' : 'Aanzetten'}</button></div>
+    ${LP_FOUT ? `<p class="hint" style="color:#c62828">⚠️ ${esc(LP_FOUT)}</p>` : ''}
+    ${psPalAan && psPalLog.length ? `<div class="psLog">${psPalLog.slice(0, 6).map(r => `<div class="srRij"><div class="t"><small>${tijdKort(r.t)} · ${esc(r.tekst)}</small></div></div>`).join('')}</div>` : ''}</section>`;
 }
 // recent geprinte kistkaarten (paspoort), met opnieuw printen
 function htmlKkRecent() {
