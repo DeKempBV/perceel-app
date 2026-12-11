@@ -5720,7 +5720,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v355';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v356';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18790,8 +18790,13 @@ function vpKiesInhoud(van) {
       <div class="rij" style="gap:6px;margin:0;align-items:center"><input class="veld vpLos" style="flex:1;margin:0;font-size:18px" type="number" inputmode="decimal" min="0" max="${max}" placeholder="hoeveel" value="${esc(String(w))}" data-pid="${y.id}" data-eenheid="${esc(per ? x.eenheid : 'planten')}" data-per="${per || ''}" data-max="${max}"><button type="button" class="knop licht klein vpLosAlles" style="width:auto">alles</button></div></div>`; };
   const telRas = r => { const g = perRas.get(r); return g.pal.reduce((a, gg) => a + gg.l.filter(p => K.pal.has(String(p.nr))).length + (+K.aantal[gk(gg)] || 0), 0) + g.los.filter(o => +K.los[o.y.id] > 0).length; };
   const was = VP.keuze === K && m.classList.contains('open') ? m.querySelector('.vpKies')?.scrollTop : null;   // opnieuw tekenen na een tik: op dezelfde plek blijven
+  // hele cel in één keer: alle pallets en alle losse partijen helemaal
+  const losMax = ({x}) => { const per = x.eenheid && x.eenheid !== 'planten' ? +x.per_eenheid || 0 : 0; return per ? Math.round(x.planten / per * 10) / 10 : Math.round(x.planten); };
+  const heleCel = (groepen.length || los.length) && groepen.every(g => (+K.aantal[gk(g)] || 0) + g.l.filter(p => K.pal.has(String(p.nr))).length >= g.l.length) && los.every(o => leesGetal(K.los[o.y.id], 0) >= losMax(o) - .001);
+  const nPal = pal.length;
   m.innerHTML = `<div class="dialoog groot kcPop vpKies"><h3>🚚 Uit ${esc(van)} · 2. Wat en hoeveel?</h3>
     <p class="hint" style="margin-top:0">Tik op een ras, en dan op de pallets die mee moeten (of vul bij los in hoeveel).</p>
+    ${groepen.length || los.length ? `<button type="button" class="knop ${heleCel ? '' : 'licht'} vpHeleCel" style="min-height:56px;font-size:18px;margin-bottom:10px">${heleCel ? `✔ Hele ${esc(van)} gaat mee (${nPal} ${nPal === 1 ? 'pallet' : 'pallets'}${los.length ? ' + ' + los.length + ' los' : ''}) · tik om te wissen` : `📦 Hele ${esc(van)} leeg maken: alles mee (${nPal} ${nPal === 1 ? 'pallet' : 'pallets'}${los.length ? ' + ' + los.length + ' los' : ''})`}</button>` : ''}
     ${rassen.length ? `<div class="kcRassen">${rassen.map(r => { const g = perRas.get(r), open = K.open.has(r), n = telRas(r), np = g.pal.reduce((a, gg) => a + gg.l.length, 0);
       return `<button type="button" class="kcRasKop ${open ? 'open' : ''}" data-ras="${esc(r)}" style="--kc:${kcPartijKleur((g.pal[0]?.regels[0] || {}).partij_id || g.los[0]?.y.id)}"><span class="kcRasNaam">${esc(r)}</span><span class="kcRasTel">${np ? `<b>${np}</b> ${np === 1 ? 'pallet' : 'pallets'}` : ''}${np && g.los.length ? ' · ' : ''}${g.los.length ? g.los.length + ' los' : ''}${n ? ` · <b style="color:#2e7d32">✔ ${n} gekozen</b>` : ''}</span><span class="kcRasPijl">${open ? '▾' : '▸'}</span></button>
         <div class="kcKaarten" ${open ? '' : 'hidden'}>${g.pal.map(palKaart).join('')}${g.los.map(losKaart).join('')}</div>`; }).join('')}</div>` : '<p class="hint">Hier staat niets.</p>'}
@@ -18799,6 +18804,10 @@ function vpKiesInhoud(van) {
   m.classList.add('open'); if (was != null) { const d = m.querySelector('.vpKies'); if (d) d.scrollTop = was; }
   const tel = () => { const np = K.pal.size + Object.values(K.aantal).reduce((a, n) => a + (+n || 0), 0), nl = Object.values(K.los).filter(v => +v > 0).length; $('#vpTel').textContent = np || nl ? `✔ ${np ? np + (np === 1 ? ' pallet' : ' pallets') : ''}${np && nl ? ' + ' : ''}${nl ? nl + ' los' : ''} gekozen` : 'Nog niets gekozen'; };
   tel();
+  m.querySelector('.vpHeleCel')?.addEventListener('click', () => {
+    if (heleCel) { K.pal.clear(); K.aantal = {}; K.los = {}; }
+    else { K.pal.clear(); K.aantal = {}; groepen.forEach(g => K.aantal[gk(g)] = g.l.length); K.los = {}; los.forEach(o => K.los[o.y.id] = String(losMax(o))); }
+    vpKiesInhoud(van); });
   m.querySelectorAll('.kcRasKop').forEach(b => b.onclick = () => { const r = b.dataset.ras; if (K.open.has(r)) K.open.delete(r); else K.open.add(r); vpKiesInhoud(van); });
   m.querySelectorAll('.vpPalNr').forEach(b => b.onclick = () => { const nr = b.dataset.nr; if (K.pal.has(nr)) K.pal.delete(nr); else K.pal.add(nr); vpKiesInhoud(van); });
   m.querySelectorAll('.vpPlus').forEach(b => b.onclick = () => { const k = b.dataset.g; K.aantal[k] = Math.min(+b.dataset.max, (+K.aantal[k] || 0) + 1); vpKiesInhoud(van); });
