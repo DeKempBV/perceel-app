@@ -1303,6 +1303,12 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 @media(max-width:600px){.ppRij{grid-template-columns:repeat(4,minmax(0,1fr))}.ppRij .ppNaam{grid-column:1/-1}.ppRij.kop .ppNaam{display:none}.ppCel b{font-size:15px}}
 .vpCellen{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0}.vpCel{font:inherit;border:1px solid #cfdccf;background:#f3f7f1;border-radius:12px;padding:14px 10px;min-height:64px;cursor:pointer;display:grid;gap:2px;text-align:center}.vpCel b{font-size:17px}.vpCel small{color:#607d8b}
 .vpRegel{padding:8px 4px;border-bottom:1px solid #eee}.vpRegel small{color:#607d8b}.vpRoute{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:800;margin:6px 0 12px;flex-wrap:wrap}.vpRoute b{color:#2e7d32}
+.rrChips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.rrChips button{border:1px solid #b9cdb3;background:#fff;border-radius:20px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}.rrChips button.aan{background:#1b5e20;color:#fff;border-color:#1b5e20}.rrChips small{opacity:.65;font-weight:600}
+.rrViews button{border-radius:10px}
+.rrScroll{overflow-x:auto;margin:8px 0}.rrTab{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}.rrTab th{background:#eef4ec;text-align:right;padding:6px 8px;white-space:nowrap;font-size:12px;color:#37474f;position:sticky;top:0}.rrTab th:first-child,.rrTab td:first-child{text-align:left}
+.rrTab td{padding:6px 8px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}.rrTab tfoot td,.rrTab tr.tot td{font-weight:800;background:#f7faf6;border-top:2px solid #c5d6c0}.rrTab td.neg{color:#c62828}.rrTab td.pos{color:#2e7d32}
+.rrTab tr.rrKlik{cursor:pointer}.rrTab tr.rrKlik:hover td{background:#f5f9f4}.rrTab tr.rrKlik.open td{background:#e8f5e9}.rrTab tr.rrSub>td{background:#fafcf9;padding:6px 10px 12px;white-space:normal}
+.rrBlok h4 small{font-weight:600;color:#607d8b}.rrDagen summary{cursor:pointer;font-weight:700;margin-top:6px}
 .vpTaakT{flex:1;min-width:0}.vpTaakT small{display:block;color:#607d8b;font-size:14px}.vpTaak.vol{background:#f1f8e9}
 .vpStap{display:flex;align-items:center;gap:6px}.vpStap button{width:46px;height:46px;border-radius:12px;border:1px solid #b9cdb3;background:#fff;font-size:24px;font-weight:800;cursor:pointer}.vpStap button:disabled{opacity:.35}.vpStap b{font-size:24px;min-width:56px;text-align:center}.vpStap b small{font-size:14px;color:#78909c}
 #vpKlaar:disabled,#vpDeel:disabled{opacity:.45;cursor:not-allowed}
@@ -5720,7 +5726,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v357';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v360';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5846,6 +5852,7 @@ function renderPaneel() {
   else if (tab === 'wijzigingen') { if (!wz.geladen) laadWijzigingen(true); h = htmlWijzigingen(); }
   else if (tab === 'resinvoer') h = seizoenKnop() + htmlResInvoer();
   else if (tab === 'resrapport') h = seizoenKnop() + htmlResRapport();
+  else if (tab === 'resras') h = seizoenKnop() + htmlResRas();
   else if (tab === 'resmensen') h = htmlResMensen();
   else if (tab === 'ressorteren') h = htmlResSorteren();
   else if (tab === 'resprognose') h = seizoenKnop() + htmlResPrognose();
@@ -8397,7 +8404,7 @@ function sectieTabsBasis(s) {
     rooien: [['rooiplanning', '🚜', 'Rooiplanning'], ...(resBek || mag('taken_beheren') ? [['rooihist', '📈', 'Rooigeschiedenis']] : [])],
     gewas: [['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten']],
     bestellen: magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : [],
-    oogst: resIn ? [['resinvoer', '✍️', 'Invoer'], ...(resBek ? [['resrapport', '📊', 'Rapport'], ['resmensen', '👥', 'Wie deed wat'], ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []),
+    oogst: resIn ? [['resinvoer', '✍️', 'Invoer'], ...(resBek ? [['resrapport', '📊', 'Rapport'], ['resras', '📋', 'Per ras'], ['resmensen', '👥', 'Wie deed wat'], ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []),
       ['reskisten', '📦', 'Kistjes'], ...(magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(mag('resultaten_beheren') ? [['resinstel', '⚙️', 'Instellingen']] : [])] : [],
     voorraad: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['voorraad', '❄️', 'Koelcel'], ['pijplijn', '🔄', 'Van veld tot koelcel'], ['verplaats', '🚚', 'Interfiliaal']] : []), ...(ziet('voorraad_bekijken') || magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['fust', '📦', 'Fust']] : []), ['middelen', '🧪', 'Middelen']],
     mensen: isApparaat() ? [] : [['mij', '👤', 'Mijn gegevens'], ['uren', '⏱️', 'Uren'], ...(ziet('pno_bekijken') ? [['pno', '📊', 'P&O-dashboard']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : [])],
@@ -8412,7 +8419,7 @@ function sectieTabsBasis(s) {
     kunstmest: [['mesttaken', '📋', 'Taken'], ['mestregister', '🌱', 'Bemesting'], ['middelen', '🌾', 'Meststoffen']],
     monsters: [['waarnemingen', '🐛', 'Ziektes & plagen'], ['monsters', '🧪', 'Monsters']],
     opslag: [['voorraad', '❄️', 'Koelcel'], ...(ziet('voorraad_bekijken') || magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ['middelen', '🧪', 'Middelenvoorraad']],
-    resultaten: [['resinvoer', '✍️', 'Invoer'], ...(ziet('resultaten_bekijken') || mag('resultaten_beheren') ? [['resrapport', '📊', 'Rapport'], ['resmensen', '👥', 'Wie deed wat'], ...(sorMagOogst() ? [['ressorteren', '🗂️', 'Gesorteerd']] : []), ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []), ['respoten', '🌱', 'Poten'], ...(mag('resultaten_beheren') ? [['resinstel', '⚙️', 'Instellingen']] : [])],
+    resultaten: [['resinvoer', '✍️', 'Invoer'], ...(ziet('resultaten_bekijken') || mag('resultaten_beheren') ? [['resrapport', '📊', 'Rapport'], ['resras', '📋', 'Per ras'], ['resmensen', '👥', 'Wie deed wat'], ...(sorMagOogst() ? [['ressorteren', '🗂️', 'Gesorteerd']] : []), ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []), ['respoten', '🌱', 'Poten'], ...(mag('resultaten_beheren') ? [['resinstel', '⚙️', 'Instellingen']] : [])],
     taken: [['taken', '📋', 'Taken'], ['weekplanning', '👥', 'Week'], ['rooiplanning', '🚜', 'Rooiplanning'], ...(ziet('historie_bekijken') ? [['logboek', '📒', 'Logboek'], ['gebeurtenissen', '🔔', 'Gebeurtenissen']] : []), ['uren', '⏱️', 'Uren']],
     percelen: [['percelen', '🗺️', 'Kaart'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['soorten', '🌱', 'Planten'], ['seizoenen', '📅', 'Seizoen'], ...(trek ? [['tractoren', '🚜', 'Trekkers']] : [])],
     persoonlijk: isApparaat() ? [] : [['mij', '👤', 'Mijn gegevens'], ['uren', '⏱️', 'Mijn uren'], ...(magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : [])],
@@ -10350,7 +10357,7 @@ async function sorPartijLaad(sz) {
   }
   const veranderd = !!nieuw.map && (!c || c.json !== nieuw.json);
   sorPartijCache[sz] = nieuw;
-  if (veranderd && tab === 'resrapport') paneelVerversen();
+  if (veranderd && (tab === 'resrapport' || tab === 'resras')) paneelVerversen();
 }
 const resPartijZoeker = (id = 'resPartij') => `<datalist id="${id}L">${resPartijen().map(x => `<option value="${esc(partijLabel(x))}">`).join('')}</datalist>`;
 const resPartijUitTekst = t => { const s = normTekst(t); return resPartijen().find(x => normTekst(partijLabel(x)) === s) || resPartijen().find(x => s && (normTekst(x.nak || '') === s || normTekst(x.batch || '') === s)); };
@@ -10493,6 +10500,113 @@ function resRegel(i, beh) {
   const w = [i.wagen ? '🚛 ' + i.wagen : '', i.bedden != null ? fmt(i.bedden, 1) + ' bedden' : '', i.meters != null ? fmt(i.meters) + ' m' : '', i.bakken != null ? fmt(i.bakken, 1) + ' bakken' + (i.baksoort ? ' (' + i.baksoort + ')' : '') : '', i.kistjes != null ? fmt(i.kistjes) + ' kistjes' : '', i.sortering ? i.sortering + (i.klasse ? '/' + i.klasse : '') : '', i.planten != null ? fmt(i.planten) + ' planten' : ''].filter(Boolean).join(' · ');
   return `<div class="resRij ${cor ? 'cor' : ''}"><div><b>${RES_SOORT[i.soort] || i.soort}</b> · ${esc(x ? partijLabel(x) : '?')}<small>${datumKort(i.datum + 'T12:00')} ${new Date(i.created_at).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})} · ${esc(i.door || '')}${i.bron !== 'hand' ? ' · ' + esc(i.bron) : ''} · ${esc(w)}${i.vak ? ' · ' + esc(i.vak) : ''}${cor ? ` · ✏️ correctie: ${esc(i.reden || '')}` : ''}${i.opmerking ? ' · ' + esc(i.opmerking) : ''}</small></div>
     ${beh && !cor ? `<button class="icoon" title="Corrigeren" onclick="resCorrigeer('${i.id}')">✏️</button>` : ''}</div>`;
+}
+/* =====================================================================================
+   📋 PER RAS — zoals de Excel-bestanden "Resultaat Frigo / Tray / WB":
+   · Totaal per ras: prognose, gesorteerd, nog te sorteren, resultaat en verschil, per sortering
+   · Per ras: per partij (perceel + NAK) een blok met bakken, sorteringen, planten per bak en de dagen
+   · Per dag: gekiept en gesorteerd per dag (met wat 's nachts op de lijn bleef liggen al verschoven)
+   ===================================================================================== */
+const RR = {type: null, view: 'totaal', ras: null, open: new Set()};
+const SORT_VOLG = ['A--', 'A-', 'A', 'A+', 'A1+', 'A++', 'A2+', 'A3+', 'B', 'C'];
+const rrSortKey = k => { const i = SORT_VOLG.findIndex(s => kwN(s) === kwN(k)); return i < 0 ? 100 : i; };
+const rrSorteer = l => [...l].sort((a, b) => rrSortKey(a) - rrSortKey(b) || String(a).localeCompare(String(b), 'nl', {numeric: true}));
+function rrType(x) {
+  const d = `${x.doel || ''} ${partijTeelt(x)}`;
+  if (/mini.?tray|\bmt\b/i.test(d)) return 'Mini Tray';
+  if (/tray|\btr\b/i.test(d)) return 'Tray';
+  if (/wacht|\bwb\b/i.test(d)) return 'Wachtbed';
+  if (/frigo|\bfr\b/i.test(d)) return 'Frigo';
+  const t = (x.doel || partijTeelt(x) || '').trim(); return t ? t[0].toUpperCase() + t.slice(1) : 'Overig';
+}
+const rrRas = x => `${partijRas(x) || soort(x.soort_id)?.naam || '?'}${x.bio ? ' - BIO' : ''}`;
+// per partij: alles wat het overzicht nodig heeft
+function rrPartij(x) {
+  const c = resCijfers(x), prog = c.progTot || 0, res = c.verwacht ?? prog, sorts = new Set([...Object.keys(c.perSort), ...Object.keys(c.progPer)]);
+  const per = {}; sorts.forEach(k => { const g = n0(c.perSort[k]), p = n0(c.progPer[k]), v = c.verwachtPer[k] ?? (c.verwacht == null ? p : g); per[k] = {g, p, v: Math.max(v || 0, g)}; });
+  return {x, c, prog, res: Math.max(res || 0, c.gesorteerd), per, sorts};
+}
+// SSOR per dag over het hele seizoen (voor de dagen-tabellen)
+function rrSorBereik() {
+  const ds = (S.res_invoer || []).filter(i => !bekeken || i.seizoen_id === bekeken).map(i => i.datum).filter(Boolean).sort();
+  const van = ds[0] || vandaag(), tot = vandaag() > (ds[ds.length - 1] || '') ? vandaag() : ds[ds.length - 1];
+  const k = van + '|' + tot, c = sorCache[k];
+  if (sorMag() && (!c || (!c.laden && Date.now() - c.t > 120000))) sorLaad(van, tot).then(() => { if (tab === 'resras') render(true); });
+  return c?.data?.regels || null;
+}
+function rrDagen(ps, regels) {   // per dag: rooien, kiepen, gesorteerd (per sortering), voor deze partijen
+  const ids = new Set(ps.map(x => x.id)), dag = new Map(), d = k => { if (!dag.has(k)) dag.set(k, {datum: k, m: 0, ger: 0, kiep: 0, nacht: 0, sort: {}, gs: 0}); return dag.get(k); };
+  (S.res_invoer || []).filter(i => ids.has(i.partij_id) && i.datum).forEach(i => {
+    if (i.soort === 'rooien') { d(i.datum).m += n0(i.meters); d(i.datum).ger += n0(i.bakken); }
+    if (i.soort === 'kiepen') { d(i.datum).kiep += n0(i.bakken); if (String(i.opmerking || '').startsWith('🌙')) d(i.datum).nacht += n0(i.bakken); } });
+  (regels || []).filter(r => ids.has(r.partij_id)).forEach(r => { const o = d(String(r.datum).slice(0, 10)), k = r.sortering || 'onbekend'; o.sort[k] = (o.sort[k] || 0) + n0(r.planten); o.gs += n0(r.planten); });
+  return [...dag.values()].filter(o => o.m || o.ger || o.kiep || o.gs).sort((a, b) => a.datum < b.datum ? 1 : -1);
+}
+function rrDagTabel(dagen, sorts, metM) {
+  if (!dagen.length) return '<p class="hint">Nog niets gerooid, gekiept of gesorteerd.</p>';
+  const s = rrSorteer(sorts);
+  return `<div class="rrScroll"><table class="rrTab"><thead><tr><th>Datum</th>${metM ? '<th>m gerooid</th>' : ''}<th>Bakken gerooid</th><th>Bakken gekiept</th>${s.map(k => `<th>${esc(k)}</th>`).join('')}<th>Gesorteerd</th><th>Pl./bak</th></tr></thead><tbody>
+    ${dagen.map(o => `<tr><td>${esc(sorDatum(o.datum))}</td>${metM ? `<td>${o.m ? fmt(o.m) : ''}</td>` : ''}<td>${o.ger ? fmt(o.ger, 2) : ''}</td><td>${o.kiep ? fmt(o.kiep, 2) : ''}${o.nacht ? ` <small title="'s nachts op de lijn blijven liggen">🌙${o.nacht > 0 ? '+' : ''}${fmt(o.nacht, 2)}</small>` : ''}</td>
+      ${s.map(k => `<td>${o.sort[k] ? fmt(o.sort[k]) : ''}</td>`).join('')}<td><b>${o.gs ? fmt(o.gs) : ''}</b></td><td>${o.kiep > 0 && o.gs ? fmt(o.gs / o.kiep) : ''}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Totaal</td>${metM ? `<td>${fmt(dagen.reduce((a, o) => a + o.m, 0))}</td>` : ''}<td>${fmt(dagen.reduce((a, o) => a + o.ger, 0), 2)}</td><td>${fmt(dagen.reduce((a, o) => a + o.kiep, 0), 2)}</td>${s.map(k => `<td>${fmt(dagen.reduce((a, o) => a + n0(o.sort[k]), 0))}</td>`).join('')}<td><b>${fmt(dagen.reduce((a, o) => a + o.gs, 0))}</b></td><td>${(() => { const k = dagen.reduce((a, o) => a + o.kiep, 0), g = dagen.reduce((a, o) => a + o.gs, 0); return k > 0 && g ? fmt(g / k) : ''; })()}</td></tr></tfoot></table></div>`;
+}
+function rrSortTabel(rijen) {   // rijen: [{k, p, g, v}] → prognose · gesorteerd · nog te sorteren · resultaat · verschil
+  const t = rijen.reduce((a, r) => ({p: a.p + r.p, g: a.g + r.g, v: a.v + r.v}), {p: 0, g: 0, v: 0});
+  const rij = (n, r, b) => `<tr${b ? ' class="tot"' : ''}><td>${n}</td><td>${fmt(r.p)}</td><td>${fmt(r.g)}</td><td>${fmt(Math.max(0, r.v - r.g))}</td><td>${fmt(r.v)}</td><td class="${r.v - r.p < 0 ? 'neg' : 'pos'}">${r.p || r.v ? (r.v - r.p > 0 ? '+' : '') + fmt(r.v - r.p) : ''}</td><td>${t.g ? pct(r.g / t.g) : ''}</td></tr>`;
+  return `<div class="rrScroll"><table class="rrTab"><thead><tr><th>Sortering</th><th>Prognose</th><th>Gesorteerd</th><th>Nog te sorteren</th><th>Resultaat</th><th>Verschil</th><th>% gesort.</th></tr></thead>
+    <tbody>${rijen.map(r => rij(esc(r.k), r)).join('')}${rij('<b>Totaal</b>', t, true)}</tbody></table></div>`;
+}
+function htmlResRas() {
+  setTimeout(() => sorPartijLaad(bekeken), 0);
+  const alle = resPartijen(), types = [...new Set(alle.map(rrType))].sort((a, b) => ['Frigo', 'Tray', 'Mini Tray', 'Wachtbed'].indexOf(a) - ['Frigo', 'Tray', 'Mini Tray', 'Wachtbed'].indexOf(b) || a.localeCompare(b));
+  if (!RR.type || !types.includes(RR.type)) RR.type = types[0] || null;
+  const ps = alle.filter(x => rrType(x) === RR.type), data = ps.map(rrPartij), perRas = new Map();
+  data.forEach(d => { const k = rrRas(d.x); (perRas.get(k) || perRas.set(k, []).get(k)).push(d); });
+  const rassen = [...perRas.keys()].sort((a, b) => a.localeCompare(b, 'nl'));
+  const knop = (v, l) => `<button class="${RR.view === v ? 'aan' : ''}" onclick="RR.view='${v}';render(true)">${l}</button>`;
+  let h = `<section class="kaartje"><h4>📋 Resultaat per ras <small>zoals de Excel "Resultaat ${esc(RR.type || '')}"</small></h4>
+    <div class="rrChips">${types.map(t => `<button class="${t === RR.type ? 'aan' : ''}" onclick='RR.type=${esc(JSON.stringify(t))};RR.ras=null;render(true)'>${esc(t)} <small>${alle.filter(x => rrType(x) === t).length}</small></button>`).join('')}</div>
+    <div class="rrChips rrViews">${knop('totaal', '📊 Totaal per ras')}${knop('ras', '🌱 Per ras (partijen)')}${knop('dag', '📅 Per dag')}</div></section>`;
+  if (!ps.length) return h + '<section class="kaartje"><p class="hint">Geen partijen in dit teeltjaar.</p></section>';
+  const regels = RR.view === 'totaal' ? null : rrSorBereik();
+  if (RR.view === 'totaal') {
+    const sum = l => { const t = {ha: 0, gerB: 0, kiepB: 0, p: 0, g: 0, v: 0, per: {}}; l.forEach(d => { t.ha += n0(d.x.ha); t.gerB += d.c.gerB; t.kiepB += d.c.kiepB; t.p += d.prog; t.g += d.c.gesorteerd; t.v += d.res;
+      Object.entries(d.per).forEach(([k, o]) => { const q = t.per[k] ||= {k, p: 0, g: 0, v: 0}; q.p += o.p; q.g += o.g; q.v += o.v; }); }); return t; };
+    const T = sum(data);
+    const rij = r => { const t = sum(perRas.get(r)), open = RR.open.has(r);
+      return `<tr class="rrKlik ${open ? 'open' : ''}" onclick='RR.open.has(${esc(JSON.stringify(r))})?RR.open.delete(${esc(JSON.stringify(r))}):RR.open.add(${esc(JSON.stringify(r))});render(true)'>
+        <td><b>${open ? '▾' : '▸'} ${esc(r)}</b> <small>${perRas.get(r).length}</small></td><td>${fmt(t.ha, 2)}</td><td>${fmt(t.p)}</td><td>${fmt(t.g)}</td><td>${fmt(Math.max(0, t.v - t.g))}</td><td><b>${fmt(t.v)}</b></td>
+        <td class="${t.v - t.p < 0 ? 'neg' : 'pos'}">${t.p ? (t.v - t.p > 0 ? '+' : '') + fmt(t.v - t.p) : ''}</td><td>${t.p ? pct((t.v - t.p) / t.p) : ''}</td><td>${fmt(t.gerB, 1)} / ${fmt(t.kiepB, 1)}</td></tr>
+        ${open ? `<tr class="rrSub"><td colspan="9">${rrSortTabel(rrSorteer(Object.keys(t.per)).map(k => t.per[k]))}<button class="knop licht klein" style="width:auto" onclick='event.stopPropagation();RR.view="ras";RR.ras=${esc(JSON.stringify(r))};render(true)'>🌱 Partijen van ${esc(r)} ›</button></td></tr>` : ''}`; };
+    h += `<section class="kaartje"><div class="resTegels"><div class="resTegel"><small>Prognose</small><b>${fmt(T.p)}</b></div><div class="resTegel"><small>Gesorteerd</small><b>${fmt(T.g)}</b><small>${T.v ? pct(T.g / T.v) + ' van het resultaat' : ''}</small></div><div class="resTegel"><small>Nog te sorteren</small><b>${fmt(Math.max(0, T.v - T.g))}</b></div><div class="resTegel"><small>Resultaat (verwacht)</small><b>${fmt(T.v)}</b><small>${T.p ? (T.v - T.p > 0 ? '+' : '') + fmt(T.v - T.p) + ' t.o.v. prognose' : ''}</small></div></div>
+      <div class="rrScroll"><table class="rrTab"><thead><tr><th>Ras</th><th>Ha</th><th>Prognose</th><th>Gesorteerd</th><th>Nog te sorteren</th><th>Resultaat</th><th>Verschil</th><th>%</th><th>Bakken ger. / gek.</th></tr></thead>
+      <tbody>${rassen.map(rij).join('')}</tbody><tfoot><tr><td>Totaal ${esc(RR.type)}</td><td>${fmt(T.ha, 2)}</td><td>${fmt(T.p)}</td><td>${fmt(T.g)}</td><td>${fmt(Math.max(0, T.v - T.g))}</td><td>${fmt(T.v)}</td><td>${T.p ? (T.v - T.p > 0 ? '+' : '') + fmt(T.v - T.p) : ''}</td><td>${T.p ? pct((T.v - T.p) / T.p) : ''}</td><td>${fmt(T.gerB, 1)} / ${fmt(T.kiepB, 1)}</td></tr></tfoot></table></div>
+      <p class="hint">Tik op een ras voor de sorteringen. <b>Resultaat</b> = wat er volgens de planten per meter tot nu toe uit de hele partij komt; zolang er nog niets gesorteerd is, is dat de prognose. <b>Nog te sorteren</b> = resultaat − gesorteerd (in het veld en ongesorteerd samen).</p></section>`;
+    return h;
+  }
+  if (RR.view === 'ras') {
+    if (!RR.ras || !perRas.has(RR.ras)) RR.ras = rassen[0];
+    const l = perRas.get(RR.ras) || [];
+    h += `<section class="kaartje"><div class="rrChips">${rassen.map(r => `<button class="${r === RR.ras ? 'aan' : ''}" onclick='RR.ras=${esc(JSON.stringify(r))};render(true)'>${esc(r)} <small>${perRas.get(r).length}</small></button>`).join('')}</div></section>`;
+    h += l.map(d => { const {x, c} = d, pl = c.plPerBak, ong = Math.max(0, c.gerB - c.kiepB), restM = Math.max(0, c.totM - c.gerM);
+      const sorts = rrSorteer([...d.sorts]);
+      return `<section class="kaartje rrBlok"><h4>${esc(perceel(x.perceel_id)?.naam || 'Geen perceel')} <small>${esc([x.nak ? 'NAK ' + x.nak : '', x.batch && x.batch !== x.nak ? 'batch ' + x.batch : '', rrRas(x), x.klasse].filter(Boolean).join(' · '))}</small></h4>
+        <div class="resTegels"><div class="resTegel"><small>Bakken gerooid</small><b>${fmt(c.gerB, 2)}</b><small>${c.gerM ? fmt(c.gerM) + ' m van ' + fmt(c.totM) : ''}</small></div><div class="resTegel"><small>Bakken gekiept</small><b>${fmt(c.kiepB, 2)}</b><small>${c.sorteerDeel != null ? pct(c.sorteerDeel) + ' van gerooid' : ''}</small></div>
+          <div class="resTegel"><small>Planten per bak</small><b>${pl ? fmt(pl) : '–'}</b><small>${c.plm ? fmt(c.plm, 1) + ' pl./m' : ''}</small></div><div class="resTegel"><small>Ongesorteerd</small><b>${fmt(ong, 2)}</b><small>bakken${pl && ong ? ' ≈ ' + fmt(ong * pl) + ' pl.' : ''}</small></div>
+          <div class="resTegel"><small>Restant in veld</small><b>${fmt(restM)}</b><small>m${c.plm && restM ? ' ≈ ' + fmt(restM * c.plm) + ' pl.' : ''}</small></div></div>
+        ${sorts.length ? rrSortTabel(sorts.map(k => ({k, ...d.per[k]}))) : '<p class="hint">Nog geen prognose of sortering.</p>'}
+        ${c.let_op.length ? `<p class="hint">${c.let_op.map(w => '⚠️ ' + esc(w.t)).join('<br>')}</p>` : ''}
+        <details class="rrDagen"><summary>📅 Per dag</summary>${rrDagTabel(rrDagen([x], regels), sorts, true)}</details></section>`; }).join('');
+    if (regels == null) h += '<section class="kaartje"><p class="hint">Gesorteerd per dag wordt geladen uit SSOR…</p></section>';
+    return h;
+  }
+  // per dag: alle partijen van dit planttype samen, en per ras
+  const dagen = rrDagen(ps, regels), sorts = [...new Set(dagen.flatMap(o => Object.keys(o.sort)))];
+  h += `<section class="kaartje"><h4>📅 ${esc(RR.type)} per dag</h4>${rrDagTabel(dagen, sorts, true)}
+    <p class="hint">Gekiept en gesorteerd per dag. Bakken die 's nachts op de lijn bleven liggen (🌙) tellen bij de dag dat ze gesorteerd zijn, zodat planten per bak per dag klopt.${regels == null ? ' Gesorteerd wordt geladen uit SSOR…' : ''}</p></section>`;
+  h += rassen.map(r => { const dg = rrDagen(perRas.get(r).map(d => d.x), regels); if (!dg.length) return '';
+    return `<section class="kaartje"><details><summary><b>${esc(r)}</b> <small>${dg.length} ${dg.length === 1 ? 'dag' : 'dagen'}</small></summary>${rrDagTabel(dg, [...new Set(dg.flatMap(o => Object.keys(o.sort)))], true)}</details></section>`; }).join('');
+  return h;
 }
 function htmlResRapport() {
   setTimeout(() => sorPartijLaad(bekeken), 0);
@@ -11080,7 +11194,7 @@ function sorVersNaVerzoek() {
   Object.values(sorPartijCache).forEach(c => { c.t = 0; });   // gesorteerd per partij ook opnieuw ophalen
   if (sorMag() && tab === 'ressorteren' && sorVan) sorLaad(sorVan, sorTot, true);
   if (sorMag() && tab === 'vandaag') { const nu = vandaag(); sorLaad(nu, nu, true); }
-  if (sorMagOogst() && bekeken && (tab === 'ressorteren' || tab === 'resrapport')) sorPartijLaad(bekeken);
+  if (sorMagOogst() && bekeken && (tab === 'ressorteren' || tab === 'resrapport' || tab === 'resras')) sorPartijLaad(bekeken);
   if (pnoMag() && tab === 'pno') pnoStatusVers();
 }
 async function sorBijwerken() {
@@ -11319,7 +11433,7 @@ function kiepKnopHtml(y) {
       <small>${esc([x.nak && x.batch ? 'NAK ' + x.nak : '', x.klasse, p].filter(Boolean).join(' · '))}</small>${binnen ? `<small>${binnen}</small>` : ''}</span>
     <span class="kiepNog"><b>${fmt(y.nog)}</b>${y.nog === 1 ? 'bak' : 'bakken'}</span></button>`;
 }
-function kiepLaatste() { return (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.user_id === me?.id && Date.now() - new Date(i.created_at) < 30 * 60e3).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]; }
+function kiepLaatste() { return (S.res_invoer || []).filter(i => i.soort === 'kiepen' && !String(i.opmerking || '').startsWith('🌙') && i.user_id === me?.id && Date.now() - new Date(i.created_at) < 30 * 60e3).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]; }
 // kieplijst: handmatig tikken of scannen
 let kiepModus = (() => { try { return localStorage.getItem('kiepModus') || 'hand'; } catch { return 'hand'; } })();
 const KSL = {log: [], bezig: false, laatst: '', t: 0};
@@ -11356,7 +11470,38 @@ function kiepLijnStandHtml(lijn) {
   if (S.lijnStandFout) return '';
   const st = (S.lijnStand || {})[lijn];
   return `<div class="kiepLijnStand"><span>${st?.partij_id ? `Op ${esc(lijnKort(lijn))} ligt: <b>${esc(lijnStandTekst(st))}</b>${st.sinds ? ` <small>sinds ${tijdKort(st.sinds)}</small>` : ''}` : `✅ ${esc(lijnKort(lijn))} is leeg${st?.leeg_op ? ` <small>${tijdKort(st.leeg_op)}${st.leeg_door ? ' · ' + esc(st.leeg_door) : ''}</small>` : ''}`}</span>
-    ${st?.partij_id ? '<button onclick="lijnLeegMaken()">🧹 Lijn leeg</button>' : ''}</div>`;
+    ${st?.partij_id ? `<button onclick="kiepNachtLiggen()">🌙 Blijft liggen</button><button onclick="lijnLeegMaken()">🧹 Lijn leeg</button>` : ''}</div>${kiepNachtTekst(lijn)}`;
+}
+// 🌙 's nachts blijven er planten op de lijn liggen: die bakken tellen niet voor vandaag maar voor de dag dat ze gesorteerd worden.
+// Twee kiep-regels: −x vandaag en +x op de volgende werkdag. Het totaal blijft gelijk, alleen de dag verschuift (zo kloppen kiepen en sorteren per dag).
+const NACHT = '🌙';
+const volgendeWerkdag = d => { const x = new Date(d + 'T12:00'); do x.setDate(x.getDate() + 1); while (x.getDay() === 0); return dKey(x); };   // zondag overslaan
+function kiepNachtTekst(lijn) {
+  const l = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && String(i.opmerking || '').startsWith(NACHT) && String(i.opmerking).includes('lijn ' + lijnKort(lijn)) && (i.datum === vandaag() || i.datum > vandaag()) );
+  if (!l.length) return '';
+  return `<div class="kiepUitleg" style="color:#b3e5fc">${l.map(i => { const x = (S.partijen || []).find(y => y.id === i.partij_id);
+    return n0(i.bakken) > 0 ? `${NACHT} ${fmt(i.bakken, 2)} ${n0(i.bakken) === 1 ? 'bak' : 'bakken'} ${esc(x ? partijKort(x) : '')} lagen er nog: die tellen ${i.datum === vandaag() ? 'vandaag' : 'op ' + datumKort(i.datum + 'T12:00')}` : `${NACHT} ${fmt(-n0(i.bakken), 2)} ${esc(x ? partijKort(x) : '')} blijft liggen tot ${datumKort(volgendeWerkdag(i.datum) + 'T12:00')}`; }).join('<br>')}</div>`;
+}
+async function kiepNachtLiggen(lijn = kiepLijnNu()) {
+  const st = (S.lijnStand || {})[lijn]; if (!st?.partij_id) { toast('Er ligt niets op deze lijn', 1); return; }
+  const x = (S.partijen || []).find(y => y.id === st.partij_id), dag = vandaag();
+  const vandaagGekiept = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.partij_id === st.partij_id && i.datum === dag).reduce((a, i) => a + n0(i.bakken), 0);
+  const w = await formulier(`${NACHT} Blijft liggen op ${lijnKort(lijn)}`, [
+    {type: 'uitleg', waarde: `Op de lijn ligt <b>${esc(lijnStandTekst(st))}</b>. Vandaag ${fmt(vandaagGekiept, 2)} ${vandaagGekiept === 1 ? 'bak' : 'bakken'} gekiept.<br>Hoeveel bakken liggen er nog ongesorteerd op de lijn? Die tellen dan niet voor vandaag maar voor de dag dat ze gesorteerd worden (mag in kwarten: 0,25 · 0,5 · 1,75 …).`},
+    {k: 'bakken', label: 'Bakken die blijven liggen', type: 'number', waarde: ''},
+    {k: 'datum', label: 'Worden gesorteerd op', type: 'date', waarde: volgendeWerkdag(dag)}], `${NACHT} Opslaan`);
+  if (!w) return;
+  const b = Math.round(leesGetal(w.bakken, 0) * 100) / 100, naar = w.datum || volgendeWerkdag(dag);
+  if (!(b > 0)) { toast('Vul in hoeveel bakken er blijven liggen', 1); return; }
+  if (b > vandaagGekiept + .001) { toast(`Vandaag zijn er maar ${fmt(vandaagGekiept, 2)} bakken van deze partij gekiept`, 1); return; }
+  if (naar <= dag) { toast('Kies een dag na vandaag', 1); return; }
+  const l = lijnKort(lijn), basis = {soort: 'kiepen', partij_id: st.partij_id, bron: 'kiep', door: naamMe()};
+  const {data, error} = await sb.from('res_invoer').insert([
+    {...basis, datum: dag, bakken: -b, opmerking: `${NACHT} bleef liggen op lijn ${l} → ${naar}`},
+    {...basis, datum: naar, bakken: b, opmerking: `${NACHT} van ${dag}, lag 's nachts op lijn ${l}`}]).select();
+  if (error) { toast(foutTekst(error).replace(/^RES:\s*/, ''), 1); return; }
+  S.res_invoer = [...(S.res_invoer || []), ...(data || [])];
+  toast(`${NACHT} ${fmt(b, 2)} ${b === 1 ? 'bak' : 'bakken'} ${x ? partijKort(x) : ''} tellen voor ${datumKort(naar + 'T12:00')}`); kiepVerversen();
 }
 /* ---------- wat ligt er op de lijn (tabel sorteerlijn_stand) ---------- */
 async function lijnStandLaden(stil) {
@@ -12156,7 +12301,7 @@ const TAB_INFO = {
   spuiten: ['🧪', 'Spuiten', 'Planning en spuitregister'], bemesten: ['🌱', 'Bemesten', 'Planning en bemestingsregister'],
   tractoren: ['🚜', 'Trekkers', 'Waar de trekkers nu zijn'], logboek: ['📒', 'Logboek', 'Alles wat er onder dit kopje gebeurd is, met ongedaan maken'],
   resinvoer: ['✍️', 'Invoer', 'Rooien, kiepen, telling en scans'], reskiep: ['🧺', 'Kieplijst', 'Wat er nog gekiept moet worden'],
-  resrapport: ['📊', 'Rapport', 'Resultaat ten opzichte van de prognose'], exact: ['🔗', 'Exact Online', 'Alles uit Exact: relaties, orders, facturen, voorraad'], resmensen: ['👥', 'Wie deed wat', 'Per medewerker: wagens, rooien, kiepen en koelcel'], ressorteren: ['🗂️', 'Gesorteerd', 'Planten per dag uit SSOR, per partij, lijn en sortering'], resprognose: ['📈', 'Prognose', 'Verwachting per partij'], resjaren: ['📅', 'Over de jaren', 'Rassen en percelen door de seizoenen heen'],
+  resrapport: ['📊', 'Rapport', 'Resultaat ten opzichte van de prognose'], resras: ['📋', 'Per ras', 'Zoals de Excel: totaal per ras, per partij en per dag'], exact: ['🔗', 'Exact Online', 'Alles uit Exact: relaties, orders, facturen, voorraad'], resmensen: ['👥', 'Wie deed wat', 'Per medewerker: wagens, rooien, kiepen en koelcel'], ressorteren: ['🗂️', 'Gesorteerd', 'Planten per dag uit SSOR, per partij, lijn en sortering'], resprognose: ['📈', 'Prognose', 'Verwachting per partij'], resjaren: ['📅', 'Over de jaren', 'Rassen en percelen door de seizoenen heen'],
   respoten: ['🌱', 'Poten', 'Het basisbestand per partij'], reskisten: ['📦', 'Kistjes', 'Planten per kistje per kwaliteit'],
   resinstel: ['⚙️', 'Instellingen', 'Kwaliteiten, wagens en grenzen'], voorraad: ['❄️', 'Koelcel', 'Wat er ligt, leveringen en terugzoeken'], pijplijn: ['🔄', 'Van veld tot koelcel', 'Op het veld, ongesorteerd, gesorteerd per lijn en ingeslagen'], verplaats: ['🚚', 'Interfiliaal', 'Verplaatsen naar een andere locatie, met bon en streepjescode'], etiketten: ['🏷️', 'Etiketten', 'Pallet- en boxkaarten afdrukken en scannen'], bestellingen: ['🛒', 'Bestellen', 'Iets aanvragen; goedkeuren en bijhouden'], pno: ['📊', 'P&O-dashboard', 'Uren, productiviteit en budget uit SSOR'],
   middelen: ['🧪', 'Middelen', 'Gewasbescherming en meststoffen op voorraad'], mij: ['👤', 'Mijn gegevens', 'Gegevens, wachtwoord en ziek melden'],
@@ -17535,7 +17680,7 @@ async function kcPalletWeg(nr, cel) {
 }
 // hele koelcel in één keer leeg (alles uit de voorraad): 3 keer bevestigen
 async function kcCelLeeg(cel) {
-  if (!mag('voorraad_beheren') || isKoelcelPlek()) return;
+  if (!isBeheerder()) { toast('Alleen beheerders kunnen een hele koelcel leegmaken', 1); return; }
   const pals = kcPallets().filter(p => p.cel === cel), inh = kcInhoud(cel);
   const nLos = (S.partijen || []).filter(y => { try { const l = kcLos(y.id, cel); return l.planten > .5 || (l.eenheid !== 'planten' && l.eenheden > .01); } catch { return false; } }).length;
   const wat = `${pals.length} ${pals.length === 1 ? 'pallet' : 'pallets'}${nLos ? ` en ${nLos} losse partij${nLos === 1 ? '' : 'en'}` : ''} · ${getal(Math.round(inh.planten || 0))} planten`;
@@ -17644,7 +17789,7 @@ function kcOpen(naam) {
     ${beh ? `<div class="kcInslaan"><b>⬇️ Inslaan</b><div class="rij" style="gap:6px;flex-wrap:wrap">
       ${knop('🧱 Pallet (kistjes)', `kcPalletInslag(${esc(JSON.stringify(naam))})`)}${knop('📦 Kuubskist', `mutatieFormulier('','in',null,{eenheid:'kuubskisten',koelcel:${esc(JSON.stringify(naam))}})`)}
       ${knop('🥡 Trays', `mutatieFormulier('','in',null,{eenheid:'trays',koelcel:${esc(JSON.stringify(naam))}})`)}${knop('🌱 Losse planten', `mutatieFormulier('','in',null,{eenheid:'planten',koelcel:${esc(JSON.stringify(naam))}})`)}</div></div>` : ''}
-    ${beh && inh.planten && !isKoelcelPlek() ? `<div class="rij" style="margin:0 0 10px"><button class="knop licht klein" style="width:auto;color:#c62828;border-color:#ef9a9a" onclick="kcCelLeeg(${esc(JSON.stringify(naam))})">🗑️ Hele ${esc(naam)} leegmaken</button></div>` : ''}
+    ${isBeheerder() && inh.planten ? `<div class="rij" style="margin:0 0 10px"><button class="knop licht klein" style="width:auto;color:#c62828;border-color:#ef9a9a" onclick="kcCelLeeg(${esc(JSON.stringify(naam))})">🗑️ Hele ${esc(naam)} leegmaken</button></div>` : ''}
     <div class="kcKaarten">${kcPalletGroepen(inh.pallets).map(g => `<details class="kcGroep" data-ras="${esc(kcRasVan(g.regels[0]?.partij_id))}" data-n="${g.l.length}" style="--kc:${kcPartijKleur(g.regels[0]?.partij_id)}"><summary class="kcItem pallet"><div><b>🧱 ${g.naam}</b><div class="kcGroot">${g.l.length}<span>${g.l.length === 1 ? 'pallet' : 'pallets'} × ${getal(g.l[0].kistjes)} kistjes</span></div>${(() => {
           const pl = g.l[0].regels.reduce((a, r) => a + (+r.per > 0 ? r.kistjes * r.per : 0), 0), perKist = g.l[0].regels.length === 1 && +g.l[0].regels[0].per > 0 ? +g.l[0].regels[0].per : 0;
           return pl ? `<small class="kcPerPallet">${perKist ? `${getal(g.l[0].kistjes)} × ${getal(perKist)} = ` : ''}<b>${getal(Math.round(pl))}</b> planten per pallet${g.l.length > 1 ? ` · samen ${getal(Math.round(pl * g.l.length))}` : ''}</small>` : ''; })()}
