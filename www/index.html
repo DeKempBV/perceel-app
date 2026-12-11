@@ -1305,6 +1305,12 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .vpRegel{padding:8px 4px;border-bottom:1px solid #eee}.vpRegel small{color:#607d8b}.vpRoute{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:800;margin:6px 0 12px;flex-wrap:wrap}.vpRoute b{color:#2e7d32}
 .vpTaak{display:flex;gap:10px;align-items:center;font-size:18px;padding:12px 6px;border-bottom:1px solid #eee;transition:background .3s}.vpTaak.gescand{background:#c8e6c9}.vpScanTip{background:#e3f2fd;border-radius:10px;padding:10px 12px;font-weight:600;margin:6px 0}.vpTaak input{width:26px;height:26px}
 .vpKies .kcRassen{gap:8px}.vpKaart.gekozen{outline:3px solid #2e7d32;background:#f1f8e9 !important}.vpPalNr.aan{background:#2e7d32;color:#fff;border-color:#2e7d32;font-weight:700}
+#vpBalk{position:fixed;left:0;right:0;bottom:0;z-index:5200;background:#fff;border-top:3px solid #1565c0;box-shadow:0 -6px 20px rgba(0,0,0,.18);border-radius:16px 16px 0 0;padding:0 max(12px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));max-height:55vh;display:flex;flex-direction:column}
+.vpbKop{display:flex;align-items:center;gap:10px;padding:10px 0;cursor:pointer;font-size:17px;flex-wrap:wrap}.vpbRoute{flex:1;min-width:0;color:#37474f}.vpbTel{background:#e3f2fd;color:#0d47a1;border-radius:20px;padding:3px 12px;font-weight:800}.vpbTel.af{background:#2e7d32;color:#fff}
+.vpbPijl{font-size:20px;color:#78909c}.vpbX{border:0;background:#eceff1;border-radius:10px;width:44px;height:44px;font-size:20px;cursor:pointer}
+.vpbLijst{overflow:auto;flex:1;border-top:1px solid #eee}.vpbRegel{display:flex;gap:10px;padding:8px 2px;border-bottom:1px solid #f1f1f1;font-size:16px}.vpbRegel>span{min-width:48px;text-align:center;font-size:18px}.vpbRegel small{display:block;color:#607d8b}.vpbRegel.af{opacity:.7}
+.vpbKnoppen{display:flex;gap:10px;align-items:center;justify-content:space-between;padding-top:8px;flex-wrap:wrap}.vpbKnoppen .knop{width:auto;min-height:52px;font-size:18px}.vpbKlaar{color:#2e7d32;font-weight:800;font-size:17px}
+body.metVpBalk{padding-bottom:140px}
 .vpTeller{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.vpTeller span{font-weight:600;flex:1 1 100%;font-size:14px;color:#37474f}.vpTeller button.vpMin,.vpTeller button.vpPlus{width:48px;height:48px;border-radius:12px;border:1px solid #b9cdb3;background:#fff;font-size:26px;font-weight:800;cursor:pointer}.vpTeller b{font-size:28px;min-width:36px;text-align:center}
 .vpPrecies summary{cursor:pointer;color:#546e7a;font-size:14px;margin-top:4px}
 .vpOnder{position:sticky;bottom:-24px;background:#fff;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 0;margin-top:10px;border-top:1px solid #e3e8e0}.vpOnder #vpTel{flex:1;font-weight:700;color:#2e7d32;min-width:160px}.vpOnder .knop{width:auto}
@@ -5711,7 +5717,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v349';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v354';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18642,11 +18648,66 @@ async function vpLaad() {
   if (['verplaats', 'voorraad', 'hfscan'].includes(tab)) render(true);
 }
 const vpCode = v => 'VP' + v.nr;
+// hoe staat een opdracht ervoor? Kijkt waar de pallets NU staan: in de doelcel = gedaan, nog in de vancel = te doen, ergens anders = staat erbij (telt niet mee)
+function vpVoortgang(v) {
+  const pals = kcPallets(), waar = nr => pals.find(p => String(p.nr) === String(nr))?.cel || null, naar = v.naar, van = v.van;
+  return (v.regels || []).map((r, i) => {
+    if (r.type === 'pallet') { const c = waar(r.nr); return {i, r, soort: 'pallet', nodig: 1, gedaan: c === naar ? 1 : 0, inVan: c === van ? 1 : 0, elders: c && c !== naar && c !== van ? {[c]: 1} : {}, inNaar: c === naar ? [String(r.nr)] : []}; }
+    if (r.type === 'pallets') {
+      const kand = new Set([...(r.nrs || []), ...(VP.scans?.[i] || []), ...pals.filter(p => p.cel === van && vpPalSleutel(p.regels) === r.sleutel).map(p => String(p.nr))]);
+      const o = {i, r, soort: 'pallets', nodig: r.aantal, gedaan: 0, inVan: 0, elders: {}, inNaar: []};
+      kand.forEach(nr => { const c = waar(nr); if (!c) return; if (c === naar) o.inNaar.push(nr); else if (c === van) o.inVan++; else o.elders[c] = (o.elders[c] || 0) + 1; });
+      o.gedaan = Math.min(o.inNaar.length, r.aantal); return o; }
+    return {i, r, soort: 'los', nodig: 1, gedaan: 0, inVan: 0, elders: {}, inNaar: []};
+  });
+}
+// opdracht actief zetten: hij staat onderin beeld en je kunt gewoon ander werk doen (pallets scannen, inslaan …)
+function vpActiveer(nr) {
+  VP.actief = nr; VP.balkOpen = true; if (VP.scansVan !== nr) { VP.scans = {}; VP.scansVan = nr; }
+  try { localStorage.setItem('vp_actief', JSON.stringify({nr, scans: VP.scans})); } catch {}
+  VP.balkHtml = ''; vpBalk(); vpBalkVers();
+}
+function vpBalkSluit() { VP.actief = null; VP.scansVan = null; try { localStorage.removeItem('vp_actief'); } catch {} $('#vpBalk')?.remove(); document.body.classList.remove('metVpBalk'); }
+async function vpBalkVers() {   // alleen deze opdracht opnieuw ophalen (voltooid op een andere tablet?)
+  if (!VP.actief) return;
+  try { const {data} = await sb.from('verplaatsingen').select('*').eq('nr', VP.actief).maybeSingle();
+    if (data) S.verplaatsingen = [data, ...(S.verplaatsingen || []).filter(x => x.nr !== data.nr)]; else if (data === null && S.verplaatsingen) S.verplaatsingen = S.verplaatsingen.filter(x => x.nr !== VP.actief); } catch {}
+  vpBalk();
+}
+function vpBalk() {
+  if (!VP.actief) return;
+  const v = (S.verplaatsingen || []).find(x => x.nr === VP.actief);
+  if (!v) { if (VP.geladen) vpBalkSluit(); return; }
+  if (v.status !== 'open') { toast(`🚚 ${vpCode(v)} is ${v.status === 'klaar' ? 'voltooid' : 'geannuleerd'}`); vpBalkSluit(); return; }
+  const vg = vpVoortgang(v), pr = vg.filter(o => o.soort !== 'los'), nodig = pr.reduce((a, o) => a + o.nodig, 0), klaar = pr.reduce((a, o) => a + o.gedaan, 0);
+  const alles = pr.length && klaar >= nodig && !vg.some(o => o.soort === 'los');
+  const regel = o => { const eld = Object.entries(o.elders).map(([c, n]) => `${n} → ${esc(c)}`).join(', '), rest = o.nodig - o.gedaan;
+    return `<div class="vpbRegel ${o.soort !== 'los' && o.gedaan >= o.nodig ? 'af' : ''}"><span>${o.soort === 'los' ? '☐' : o.gedaan >= o.nodig ? '✅' : `<b>${o.gedaan}/${o.nodig}</b>`}</span><div>${vpRegelTekst(o.r)}
+      ${o.soort !== 'los' ? `<small>${o.gedaan ? `${o.gedaan} in ${esc(v.naar)}` : `nog niets in ${esc(v.naar)}`}${rest > 0 ? ` · ${o.inVan} staan nog in ${esc(v.van)}` : ''}${eld ? ` · <i>elders: ${eld}</i>` : ''}${rest > 0 && o.inVan < rest ? ` · <b style="color:#c62828">⚠️ te weinig in ${esc(v.van)}</b>` : ''}</small>` : '<small>los: vink af bij Voltooien</small>'}</div></div>`; };
+  const html = `<div class="vpbKop" onclick="VP.balkOpen=!VP.balkOpen;VP.balkHtml='';vpBalk()"><b>🚚 ${vpCode(v)}</b><span class="vpbRoute">${esc(v.van || '?')} → <b>${esc(v.naar)}</b></span>
+      ${pr.length ? `<span class="vpbTel ${alles ? 'af' : ''}">${klaar}/${nodig} pallets</span>` : ''}<span class="vpbPijl">${VP.balkOpen ? '▾' : '▴'}</span>
+      <button class="vpbX" title="Sluiten (de opdracht blijft open)" onclick="event.stopPropagation();vpBalkSluit()">✕</button></div>
+    ${VP.balkOpen ? `<div class="vpbLijst">${vg.map(regel).join('')}</div>
+      <div class="vpbKnoppen">${alles ? `<span class="vpbKlaar">Alles staat in ${esc(v.naar)}</span>` : `<span class="hint" style="margin:0">Scan de pallets en sla ze in bij <b>${esc(v.naar)}</b>: het telt vanzelf mee.</span>`}
+        ${mag('voorraad_beheren') ? `<button class="knop ${alles ? '' : 'licht'}" onclick="vpOpen(${v.nr})">✅ Voltooien…</button>` : ''}</div>` : ''}`;
+  if (html === VP.balkHtml && $('#vpBalk')) return; VP.balkHtml = html;
+  let el = $('#vpBalk'); if (!el) { el = document.createElement('div'); el.id = 'vpBalk'; document.body.appendChild(el); }
+  el.innerHTML = html; document.body.classList.add('metVpBalk');
+}
+setInterval(() => { try { vpBalk(); } catch (e) { console.warn('vpBalk', e); } }, 2000);
+setInterval(() => { if (VP.actief && !document.hidden) vpBalkVers(); }, 30000);
+setTimeout(() => { try { const o = JSON.parse(localStorage.getItem('vp_actief') || 'null'); if (o?.nr) { VP.scans = o.scans || {}; VP.scansVan = o.nr; VP.actief = o.nr; VP.balkOpen = false; vpBalkVers(); } } catch {} }, 4000);
 const vpPalSleutel = regels => [...new Set(regels.map(r => r.partij_id))].sort().join('+');   // soort + batch (partij), welke pallet maakt niet uit
 // opdracht open en je scant een pallet: die regel afvinken (true = afgehandeld)
 function vpPalletScan(raw) {
-  if (!VP.actief || !document.querySelector('#modal.open .vpOpdracht')) return false;
+  if (!VP.actief) return false;
   const m = String(raw || '').trim().toUpperCase().match(/(?:^|[=:])P(\d+)$/); if (!m) return false;
+  if (!document.querySelector('#modal.open .vpOpdracht')) {   // balk onderin: gewoon doorwerken, alleen even laten weten dat hij erbij hoort
+    const v = (S.verplaatsingen || []).find(x => x.nr === VP.actief), p = kcPallets().find(x => String(x.nr) === m[1]);
+    if (v && p && p.cel !== v.naar) { const i = (v.regels || []).findIndex(r => (r.type === 'pallet' && String(r.nr) === m[1]) || (r.type === 'pallets' && r.sleutel === vpPalSleutel(p.regels)));
+      if (i >= 0) { if (v.regels[i].type === 'pallets' && !(VP.scans[i] || []).includes(m[1])) { VP.scans[i] = [...(VP.scans[i] || []), m[1]]; try { localStorage.setItem('vp_actief', JSON.stringify({nr: VP.actief, scans: VP.scans})); } catch {} }
+        setTimeout(() => toast(`🚚 Pallet ${m[1]} hoort bij ${vpCode(v)} → sla hem in bij ${v.naar}`), 400); } }
+    return false; }
   let rij = document.querySelector(`.vpOpdracht .vpTaak[data-pal="${m[1]}"]`);
   if (!rij) {   // geen vast palletnummer: past hij bij "x pallets van deze soort" in de opdracht?
     const v = (S.verplaatsingen || []).find(x => x.nr === VP.actief), p = kcPallets().find(x => String(x.nr) === m[1]);
@@ -18673,20 +18734,29 @@ function vpRegelTekst(r) {
 }
 function htmlVerplaats() {
   if (!VP.geladen) vpLaad();
-  const l = S.verplaatsingen || [], open = l.filter(v => v.status === 'open'), klaar = l.filter(v => v.status !== 'open').slice(0, 20), beh = mag('voorraad_beheren');
+  const l = S.verplaatsingen || [], open = l.filter(v => v.status === 'open'), klaar = l.filter(v => v.status !== 'open').slice(0, 20), beh = mag('voorraad_beheren'), tablet = isKoelcelPlek();   // heftruck-tablet: alleen bekijken en uitvoeren, niet aanmaken
   const kaart = v => `<div class="resRij" style="align-items:center"><div style="flex:1;min-width:0"><b>${vpCode(v)} · ${esc(v.van || '?')} → ${esc(v.naar)}</b>
       <small>${(v.regels || []).map(vpRegelTekst).join(' · ')}</small><small>${datumKort(v.created_at)}${v.gemaakt_door ? ' · ' + esc(v.gemaakt_door) : ''}${v.status === 'klaar' ? ` · ✅ ${datumKort(v.voltooid_op)} ${esc(v.voltooid_door || '')}` : v.status === 'geannuleerd' ? ' · ✕ geannuleerd' : ''}</small></div>
-    <span class="logknoppen"><button class="weg" title="Bon afdrukken" onclick="vpBon('${v.id}')">🖨️</button>${v.status === 'open' && beh ? `<button class="knop klein" style="width:auto" onclick="vpOpen(${v.nr})">▶ Uitvoeren</button>` : ''}</span></div>`;
+    <span class="logknoppen"><button class="weg" title="Bon afdrukken" onclick="vpBon('${v.id}')">🖨️</button>${beh && !tablet ? `<button class="weg" title="Verwijderen" onclick="vpVerwijder('${v.id}')">🗑️</button>` : ''}${v.status === 'open' ? `<button class="knop klein" style="width:auto" onclick="vpActiveer(${v.nr})">▶ Uitvoeren</button>` : ''}</span></div>`;
   return `<section class="kaartje"><h4>🚚 Interfiliale verplaatsingen</h4>
-      <p class="hint" style="margin-top:0">Van een koelcel (of cuppen, hal …) naar een andere locatie. Je krijgt een bon met een streepjescode: scan die op de heftruck, dan zie je wat er moet gebeuren en vink je hem af.</p>
+      <p class="hint" style="margin-top:0">${tablet ? 'Scan de bon of tik op ▶ Uitvoeren: dan zie je wat er moet gebeuren en vink je hem af.' : 'Van een koelcel (of cuppen, hal …) naar een andere locatie. Je krijgt een bon met een streepjescode: scan die op de heftruck, dan zie je wat er moet gebeuren en vink je hem af.'}</p>
       ${VP.fout ? `<p class="hint" style="color:#c62828">${esc(VP.fout)}</p>` : ''}
-      ${beh ? '<button class="knop" onclick="vpNieuw()">＋ Nieuwe verplaatsing</button>' : ''}</section>
+      ${beh && !tablet ? '<button class="knop" onclick="vpNieuw()">＋ Nieuwe verplaatsing</button>' : ''}</section>
     <section class="kaartje"><h4>⏳ Open <small>${open.length}</small></h4>${open.map(kaart).join('') || '<p class="hint">Geen open opdrachten.</p>'}</section>
     ${klaar.length ? `<section class="kaartje"><h4>✅ Klaar</h4>${klaar.map(kaart).join('')}</section>` : ''}`;
 }
+// verplaatsing weghalen (niet op de heftruck-tablet). Een voltooide: de pallets en kistjes blijven waar ze nu staan, alleen de opdracht gaat weg
+async function vpVerwijder(id) {
+  const v = (S.verplaatsingen || []).find(x => x.id === id); if (!v || !mag('voorraad_beheren') || isKoelcelPlek()) return;
+  if (!confirm(`${vpCode(v)} (${v.van || '?'} → ${v.naar}) verwijderen?${v.status === 'klaar' ? '\n\nDeze is al voltooid: wat verplaatst is blijft op de nieuwe plek staan, alleen de opdracht verdwijnt.' : ''}`)) return;
+  const {error} = await sb.from('verplaatsingen').delete().eq('id', id);
+  if (error) { toast('⚠️ Verwijderen lukt niet: ' + (/permission|policy|denied/i.test(error.message) ? 'draai eerst verplaatsingen_verwijderen.sql in Supabase' : error.message), 1); return; }
+  S.verplaatsingen = (S.verplaatsingen || []).filter(x => x.id !== id); if (VP.actief === v.nr) { vpBalkSluit(); $('#modal').classList.remove('open'); }
+  toast(`🗑️ ${vpCode(v)} verwijderd`); render();
+}
 // stap 1: welke koelcel of plek
 function vpNieuw() {
-  if (!mag('voorraad_beheren')) return;
+  if (!mag('voorraad_beheren') || isKoelcelPlek()) return;
   const m = $('#modal'), cellen = kcLijst().map(c => c.naam);
   const inhoud = n => { const p = kcPallets().filter(x => x.cel === n).length, los = (S.partijen || []).filter(y => { try { return kcLos(y.id, n).planten > .5; } catch { return false; } }).length; return p || los ? `${p ? p + ' pallets' : ''}${p && los ? ' · ' : ''}${los ? los + ' los' : ''}` : 'leeg'; };
   m.innerHTML = `<div class="dialoog"><h3>🚚 Verplaatsing · 1. Van waar?</h3><p class="hint" style="margin-top:0">Tik de koelcel of plek aan waar het nu staat.</p>
@@ -18714,13 +18784,14 @@ function vpKiesInhoud(van) {
     return `<div class="kcItem vpKaart ${+w > 0 ? 'gekozen' : ''}" style="border-top-color:${kcPartijKleur(y.id)}"><div><b>${eenheidIcoon(x.eenheid)} ${esc(vpYnaam(y.id))}</b>${x.eenheid !== 'planten' && x.eenheden > .01 ? `<div class="kcGroot">${getal(Math.round(x.eenheden * 10) / 10)}<span>${esc(eenheidNaam(x.eenheid, x.eenheden))}</span></div>` : `<div class="kcGroot">${getal(Math.round(x.planten))}<span>planten</span></div>`}</div>
       <div class="rij" style="gap:6px;margin:0;align-items:center"><input class="veld vpLos" style="flex:1;margin:0;font-size:18px" type="number" inputmode="decimal" min="0" max="${max}" placeholder="hoeveel" value="${esc(String(w))}" data-pid="${y.id}" data-eenheid="${esc(per ? x.eenheid : 'planten')}" data-per="${per || ''}" data-max="${max}"><button type="button" class="knop licht klein vpLosAlles" style="width:auto">alles</button></div></div>`; };
   const telRas = r => { const g = perRas.get(r); return g.pal.reduce((a, gg) => a + gg.l.filter(p => K.pal.has(String(p.nr))).length + (+K.aantal[gk(gg)] || 0), 0) + g.los.filter(o => +K.los[o.y.id] > 0).length; };
+  const was = VP.keuze === K && m.classList.contains('open') ? m.querySelector('.vpKies')?.scrollTop : null;   // opnieuw tekenen na een tik: op dezelfde plek blijven
   m.innerHTML = `<div class="dialoog groot kcPop vpKies"><h3>🚚 Uit ${esc(van)} · 2. Wat en hoeveel?</h3>
     <p class="hint" style="margin-top:0">Tik op een ras, en dan op de pallets die mee moeten (of vul bij los in hoeveel).</p>
     ${rassen.length ? `<div class="kcRassen">${rassen.map(r => { const g = perRas.get(r), open = K.open.has(r), n = telRas(r), np = g.pal.reduce((a, gg) => a + gg.l.length, 0);
       return `<button type="button" class="kcRasKop ${open ? 'open' : ''}" data-ras="${esc(r)}" style="--kc:${kcPartijKleur((g.pal[0]?.regels[0] || {}).partij_id || g.los[0]?.y.id)}"><span class="kcRasNaam">${esc(r)}</span><span class="kcRasTel">${np ? `<b>${np}</b> ${np === 1 ? 'pallet' : 'pallets'}` : ''}${np && g.los.length ? ' · ' : ''}${g.los.length ? g.los.length + ' los' : ''}${n ? ` · <b style="color:#2e7d32">✔ ${n} gekozen</b>` : ''}</span><span class="kcRasPijl">${open ? '▾' : '▸'}</span></button>
         <div class="kcKaarten" ${open ? '' : 'hidden'}>${g.pal.map(palKaart).join('')}${g.los.map(losKaart).join('')}</div>`; }).join('')}</div>` : '<p class="hint">Hier staat niets.</p>'}
     <div class="vpOnder"><span id="vpTel"></span><button class="knop licht" onclick="VP.keuze=null;vpNieuw()">◀ Terug</button><button class="knop" id="vpVerder">Verder ▶</button></div></div>`;
-  m.classList.add('open');
+  m.classList.add('open'); if (was != null) { const d = m.querySelector('.vpKies'); if (d) d.scrollTop = was; }
   const tel = () => { const np = K.pal.size + Object.values(K.aantal).reduce((a, n) => a + (+n || 0), 0), nl = Object.values(K.los).filter(v => +v > 0).length; $('#vpTel').textContent = np || nl ? `✔ ${np ? np + (np === 1 ? ' pallet' : ' pallets') : ''}${np && nl ? ' + ' : ''}${nl ? nl + ' los' : ''} gekozen` : 'Nog niets gekozen'; };
   tel();
   m.querySelectorAll('.kcRasKop').forEach(b => b.onclick = () => { const r = b.dataset.ras; if (K.open.has(r)) K.open.delete(r); else K.open.add(r); vpKiesInhoud(van); });
@@ -18737,7 +18808,8 @@ function vpKiesInhoud(van) {
       .sort((a, b) => String(a.nr).localeCompare(String(b.nr), 'nl', {numeric: true}));
     // "x pallets van deze soort en batch": welke precies maakt niet uit (je scant ze bij het uitvoeren)
     groepen.forEach(g => { const n = +K.aantal[gk(g)] || 0; if (!n) return; const et = vpEtiket(g.l[0].nr);
-      regels.push({type: 'pallets', aantal: n, sleutel: vpPalSleutel(g.l[0].regels), info: `${g.l[0].regels.map(q => `${getal(q.kistjes)}× ${vpYnaam(q.partij_id)}`).join(' + ')}`,
+      const sl0 = vpPalSleutel(g.l[0].regels);
+      regels.push({type: 'pallets', aantal: n, sleutel: sl0, nrs: kcPallets().filter(p => p.cel === van && vpPalSleutel(p.regels) === sl0).map(p => String(p.nr)), info: `${g.l[0].regels.map(q => `${getal(q.kistjes)}× ${vpYnaam(q.partij_id)}`).join(' + ')}`,
         inhoud: g.l[0].regels.map(q => ({partij_id: q.partij_id, kistjes: q.kistjes, per: +q.per || +et?.data?.per_kist || null, sortering: et?.data?.sortering || ''}))}); });
     for (const i of m.querySelectorAll('.vpLos')) { const n = leesGetal(i.value, 0); if (!(n > 0)) continue; if (n > +i.dataset.max + .001) { toast(`Meer dan er staat (${i.dataset.max})`, 1); i.focus(); return; }
       regels.push({type: 'los', partij_id: i.dataset.pid, eenheid: i.dataset.eenheid, aantal: n, per: +i.dataset.per || null}); }
@@ -18834,10 +18906,14 @@ async function vpOpen(nr) {
     ${klaar ? `<p class="hint">${v.status === 'klaar' ? `Voltooid ${datumKort(v.voltooid_op)} door ${esc(v.voltooid_door || '?')}` : ''}</p>` : `<p class="hint">Vink af wat je verplaatst hebt. Wat niet is afgevinkt, blijft staan waar het stond.</p>`}
     <div class="rij" style="flex-wrap:wrap">${!klaar && beh ? '<button class="knop" id="vpKlaar" style="min-height:60px;font-size:19px">✅ Voltooien</button>' : ''}<button class="knop licht" onclick="vpBon('${v.id}')">🖨️ Bon</button>
       ${!klaar && beh ? '<button class="knop licht" id="vpWeg">✕ Annuleren</button>' : ''}<button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button></div></div>`;
-  m.classList.add('open'); VP.actief = klaar ? null : v.nr; VP.scans = {};
+  m.classList.add('open');
+  if (!klaar) { if (VP.actief !== v.nr) { VP.actief = v.nr; VP.scans = {}; VP.scansVan = v.nr; } VP.scans ||= {};
+    vpVoortgang(v).forEach(o => { const el = m.querySelector(`.vpTaak[data-i="${o.i}"]`); if (!el || o.soort === 'los') return;
+      if (o.gedaan >= o.nodig) el.querySelector('input').checked = true;
+      if (o.soort === 'pallets' && (o.gedaan || Object.keys(o.elders).length)) el.querySelector('.vpScans').textContent = `${o.gedaan} van ${o.nodig} staan al in ${v.naar}${Object.keys(o.elders).length ? ' · elders: ' + Object.entries(o.elders).map(([c, n]) => n + ' → ' + c).join(', ') : ''}`; }); }
   if ($('#vpKlaar')) $('#vpKlaar').onclick = () => vpVoltooien(v, [...document.querySelectorAll('.vpGedaan:checked')].map(c => +c.dataset.i));
   if ($('#vpWeg')) $('#vpWeg').onclick = async () => { if (!await bevestig(`${vpCode(v)} annuleren?`, 'Er wordt niets verplaatst.')) return;
-    const {error} = await sb.from('verplaatsingen').update({status: 'geannuleerd'}).eq('id', v.id); if (error) { toast(foutTekst(error), 1); return; } v.status = 'geannuleerd'; $('#modal').classList.remove('open'); render(true); };
+    const {error} = await sb.from('verplaatsingen').update({status: 'geannuleerd'}).eq('id', v.id); if (error) { toast(foutTekst(error), 1); return; } v.status = 'geannuleerd'; $('#modal').classList.remove('open'); if (VP.actief === v.nr) vpBalkSluit(); render(true); };
 }
 async function vpVoltooien(v, gedaan) {
   if (VP.bezig) return; if (!gedaan.length) { toast('Vink eerst af wat je verplaatst hebt', 1); return; }
@@ -18845,12 +18921,14 @@ async function vpVoltooien(v, gedaan) {
   const regels = gedaan.map(i => v.regels[i]), fouten = [];
   try {
     // pallets: zoals scannen in een koelcel (ook de boxen erop gaan mee)
-    const pal = regels.filter(r => r.type === 'pallet').map(r => 'P' + r.nr), gebruikt = new Set(regels.filter(r => r.type === 'pallet').map(r => String(r.nr)));
+    const vg = vpVoortgang(v), celVan = nr => kcPallets().find(p => String(p.nr) === String(nr))?.cel;
+    const pal = regels.filter(r => r.type === 'pallet' && celVan(r.nr) !== v.naar).map(r => 'P' + r.nr), gebruikt = new Set(regels.filter(r => r.type === 'pallet').map(r => String(r.nr)));
     gedaan.forEach(i => { const r = v.regels[i]; if (r.type !== 'pallets') return;
-      const nrs = [...(VP.scans?.[i] || [])]; nrs.forEach(n => gebruikt.add(n));
+      const al = (vg[i]?.inNaar || []).slice(0, r.aantal), nrs = [...al];   // staan al in de doelcel (zelf ingeslagen)
+      (VP.scans?.[i] || []).forEach(n => { if (nrs.length < r.aantal && !nrs.includes(n) && celVan(n) === v.van) nrs.push(n); }); nrs.forEach(n => gebruikt.add(n));
       kcPallets().filter(p => (p.cel || '—') === (v.van || '—') && vpPalSleutel(p.regels) === r.sleutel && !gebruikt.has(String(p.nr))).forEach(p => { if (nrs.length < r.aantal) { nrs.push(String(p.nr)); gebruikt.add(String(p.nr)); } });
       if (nrs.length < r.aantal) fouten.push(`maar ${nrs.length} van ${r.aantal} pallets ${r.info} gevonden`);
-      r.gedaan = nrs; nrs.forEach(n => pal.push('P' + n)); });
+      r.gedaan = nrs; nrs.filter(n => !al.includes(n)).forEach(n => pal.push('P' + n)); });
     if (pal.length) { const {data, error} = await sb.rpc('scan_boek', {p_actie: 'koelcel', p_codes: pal, p_doel: v.naar});
       if (error) fouten.push(foutTekst(error)); else (data || []).filter(r => !r.ok).forEach(r => fouten.push(r.melding)); }
     // los: van de ene plek af, op de andere erbij
@@ -18865,7 +18943,7 @@ async function vpVoltooien(v, gedaan) {
     if (error) { toast(foutTekst(error), 1); return; }
     Object.assign(v, {status: 'klaar', voltooid_door: naamMe(), voltooid_op: new Date().toISOString()});
     try { await hfVervers?.(pal, new Date(Date.now() - 15000).toISOString()); } catch {}
-    $('#modal').classList.remove('open');
+    $('#modal').classList.remove('open'); if (VP.actief === v.nr) vpBalkSluit();
     toast(fouten.length ? `⚠️ ${vpCode(v)} voltooid, maar: ${fouten[0]}` : `✅ ${vpCode(v)} voltooid: ${regels.length} ${regels.length === 1 ? 'regel' : 'regels'} naar ${v.naar}`, !!fouten.length);
     render(true);
   } finally { VP.bezig = false; if (knop) knop.disabled = false; }
@@ -19345,7 +19423,7 @@ async function hfKistInslaan(cel) {
 }
 async function hfScan(raw, cam) {
   const s = String(raw || '').trim(); if (!s) return;
-  { const vn = vpCodeUit(s); if (vn) { if (s === HF.laatst && Date.now() - HF.laatstT < 2500) return; HF.laatst = s; HF.laatstT = Date.now(); vpOpen(vn); return; } }
+  { const vn = vpCodeUit(s); if (vn) { if (s === HF.laatst && Date.now() - HF.laatstT < 2500) return; HF.laatst = s; HF.laatstT = Date.now(); vpActiveer(vn); return; } }
   if (vpPalletScan(s)) return;
   { const lj = lijnCodeUit(s); if (lj) { if (s === HF.laatst && Date.now() - HF.laatstT < 1500) return; HF.laatst = s; HF.laatstT = Date.now(); await lijnCodeGescand(lj); return; } }
   if (lijnScanWil()) { if (s === LS.laatst && Date.now() - LS.t < 2000) return; LS.laatst = s; LS.t = Date.now(); await lijnScan(s); return; }
@@ -20348,8 +20426,11 @@ document.addEventListener('keydown', e => {
   const el = document.activeElement, scanVak = el && (['kcCodeIn', 'etCodeIn', 'hfKaIn', 'hfCodeIn', 'kiepCodeIn'].includes(el.id) || !!el.closest?.('#kiepPop'));
   const inVeld = el && /INPUT|TEXTAREA|SELECT/.test(el.tagName) && !scanVak;
   const nu = performance.now(), gat = nu - HS.t; HS.t = nu;
-  if (gat > 150) { HS.buf = ''; HS.snel = 0; }   // een drukke tablet laat soms meer tijd tussen de tekens van de scanner
-  const opruimen = code => { if (scanVak && el && 'value' in el && el.id !== 'hfKaIn') { const i = String(el.value).lastIndexOf(code); if (i >= 0) el.value = el.value.slice(0, i) + el.value.slice(i + code.length); } };
+  if (gat > 150) { HS.buf = ''; HS.snel = 0; HS.voor = el && el.id === 'hfKaIn' ? el.value : null; }   // een drukke tablet laat soms meer tijd tussen de tekens van de scanner
+  // de scanner "typt" mee in het vak waar je in zit: die tekens er weer uit halen. In het aantal-vak (cijfers) kan dat niet op tekst, dus terug naar wat er vóór de scan stond
+  const opruimen = code => { if (!scanVak || !el || !('value' in el)) return;
+    if (el.id === 'hfKaIn') { if (HS.voor != null) el.value = HS.voor; return; }
+    const i = String(el.value).lastIndexOf(code); if (i >= 0) el.value = el.value.slice(0, i) + el.value.slice(i + code.length); };
   clearTimeout(HS.timer);
   if (e.key === 'Enter' || e.key === 'Tab') {
     const code = HS.buf.trim(); HS.buf = '';
@@ -20362,7 +20443,7 @@ document.addEventListener('keydown', e => {
 }, true);
 function handscan(raw) {
   try {
-    { const vn = vpCodeUit(raw); if (vn) { try { navigator.vibrate?.(60); } catch {} vpOpen(vn); return; } }
+    { const vn = vpCodeUit(raw); if (vn) { try { navigator.vibrate?.(60); } catch {} vpActiveer(vn); if (!S.verplaatsingen?.some(v => v.nr === vn)) vpLaad().then(vpBalk); return; } }
     if (vpPalletScan(raw)) return;
     { const lj = lijnCodeUit(raw); if (lj) { lijnCodeGescand(lj); return; } }
     if (lijnScanWil()) { hfScan(raw); return; }
