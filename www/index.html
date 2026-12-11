@@ -5762,7 +5762,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v377';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v378';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18408,7 +18408,8 @@ function etBladen(rijen) {
   for (let i = 0; i < box.length; i += 2) uit.push(`<div class="etPagina">${etBoxHtml(bd(box[i]), box[i].code, box[i].nr)}${box[i + 1] ? `<div class="etKnip"></div>${etBoxHtml(bd(box[i + 1]), box[i + 1].code, box[i + 1].nr)}` : ''}</div>`);
   return uit.join('');
 }
-function etPrintVenster(bladen, stil) {
+function etPrintVenster(bladen, stil, titel) {
+  if (!stil && isTabletPlek() && !etPrintVenster.hier) { psKiesEnStuur(bladen, titel || 'Kaarten').then(klaar => { if (!klaar) { etPrintVenster.hier = true; try { etPrintVenster(bladen, false, titel); } finally { etPrintVenster.hier = false; } } }); return; }
   const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Etiketten</title><style>@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:#fff}${ET_CSS}
     .knoppen{position:sticky;top:0;background:#fff;padding:8px;text-align:center;border-bottom:1px solid #ddd;font-family:sans-serif}.knoppen button{font-size:16px;padding:8px 16px}
     @media screen{body{background:#eee}.etPagina{margin:10px auto;box-shadow:0 1px 6px #0003;padding:0}}@media print{.knoppen{display:none}}</style></head>
@@ -18671,7 +18672,7 @@ async function lpPrintNu(id) {
 }
 // pallet-printstation: elke minuut kijken of er op een lijn een nieuwe pallet begonnen is
 let psPalAan = (() => { try { return localStorage.getItem('printstation_pallet') === '1'; } catch { return false; } })(), psPalTimer = null, psPalBezig = false, psPalLog = [];
-function psPalZet(aan) { psPalAan = !!aan; try { localStorage.setItem('printstation_pallet', aan ? '1' : '0'); } catch {} if (aan) toast('🖨️ Deze computer print nu automatisch de palletkaarten van de sorteerlijnen'); psPalCheck(); render(true); }
+function psPalZet(aan) { psPalAan = !!aan; try { localStorage.setItem('printstation_pallet', aan ? '1' : '0'); } catch {} if (aan) toast('🖨️ Deze computer print nu automatisch de palletkaarten van de sorteerlijnen'); psPalCheck(); psAanmelden(); render(true); }
 async function psPalCheck() {
   clearTimeout(psPalTimer); psPalTimer = setTimeout(psPalCheck, 60000);
   if (!psPalAan || !me || !magEtiket() || psPalBezig) return;
@@ -18754,6 +18755,66 @@ async function kgExtra(wid, pid, cel) {
   try { const {data: ww} = await sb.from('wagens_weg').select('*').eq('id', wid).single(); if (ww) S.wagens_weg = [ww, ...(S.wagens_weg || []).filter(x => x.id !== wid)]; } catch {}
   toast(`➕ Extra boxkaart ${r.rijen[0].code} geprint`);
 }
+/* ---------- 🖨️ PRINTSTATIONS MET EEN NAAM ----------
+   Een computer bij een printer wordt een printstation: naam geven en aanzetten wat hij print (boxkaarten, palletkaarten,
+   opdrachten van de tablets). Tablets printen niet zelf: ze kiezen een printstation en sturen de kaarten daarheen. */
+let PS_NAAM = (() => { try { return localStorage.getItem('printstation_naam') || ''; } catch { return ''; } })();
+let psOpdrAan = (() => { try { return localStorage.getItem('printstation_opdracht') === '1'; } catch { return false; } })();
+let PS_LIJST = [], PS_LIJST_T = 0, psOpdrLog = [], psOpdrTimer = null, psOpdrBezig = false;
+const psRollen = () => [psAan && 'box', psPalAan && 'pallet', psOpdrAan && 'opdracht'].filter(Boolean);
+async function psAanmelden() {   // elke minuut: "dit station leeft" (tablets zien alleen stations die de laatste 5 minuten iets lieten horen)
+  if (!PS_NAAM || !me || !psRollen().length || isTabletPlek()) return;
+  try { await sb.from('printstations').upsert({naam: PS_NAAM, rollen: psRollen(), laatst: new Date().toISOString(), door: naamMe()}); } catch {}
+}
+setInterval(psAanmelden, 60000); setTimeout(psAanmelden, 8000);
+async function psStations(vers) {
+  if (!vers && Date.now() - PS_LIJST_T < 30000) return PS_LIJST;
+  try { const {data} = await sb.from('printstations').select('*').gte('laatst', new Date(Date.now() - 5 * 60e3).toISOString()).order('naam'); PS_LIJST = data || []; PS_LIJST_T = Date.now(); } catch {}
+  return PS_LIJST;
+}
+async function psNaamZet() {
+  const w = await formulier('🖨️ Naam van dit printstation', [{type: 'uitleg', waarde: 'Kies een naam die iedereen herkent, bijv. <b>Kantoor</b>, <b>Sorteerhal</b> of <b>Laden & lossen</b>. Die naam zien ze op de tablets als ze iets willen printen.'},
+    {k: 'naam', label: 'Naam', waarde: PS_NAAM, placeholder: 'bijv. Sorteerhal'}], 'Opslaan');
+  if (!w) return; const oud = PS_NAAM; PS_NAAM = (w.naam || '').trim().slice(0, 40);
+  try { localStorage.setItem('printstation_naam', PS_NAAM); } catch {}
+  if (oud && oud !== PS_NAAM) try { await sb.from('printstations').delete().eq('naam', oud); } catch {}
+  await psAanmelden(); render(true);
+}
+function psOpdrZet(aan) {
+  if (aan && !PS_NAAM) { psNaamZet().then(() => { if (PS_NAAM) psOpdrZet(true); }); return; }
+  psOpdrAan = !!aan; try { localStorage.setItem('printstation_opdracht', aan ? '1' : '0'); } catch {}
+  psAanmelden(); psOpdrCheck(); render(true);
+}
+// printstation: opdrachten van de tablets ophalen en printen
+async function psOpdrCheck() {
+  clearTimeout(psOpdrTimer); psOpdrTimer = setTimeout(psOpdrCheck, 8000);
+  if (!psOpdrAan || !PS_NAAM || !me || psOpdrBezig || isTabletPlek()) return;
+  psOpdrBezig = true;
+  try {
+    const {data} = await sb.from('print_opdrachten').select('id,titel,door,created_at').eq('station', PS_NAAM).eq('status', 'open').gte('created_at', new Date(Date.now() - 12 * 36e5).toISOString()).order('created_at').limit(10);
+    for (const o of data || []) {
+      const {data: mijn} = await sb.from('print_opdrachten').update({status: 'bezig'}).eq('id', o.id).eq('status', 'open').select('id,html').maybeSingle();   // claimen: maar één keer printen
+      if (!mijn) continue;
+      try { etPrintVenster(mijn.html, true); await new Promise(r => setTimeout(r, 1500)); await sb.from('print_opdrachten').update({status: 'geprint', geprint_op: new Date().toISOString()}).eq('id', o.id);
+        psOpdrLog = [{t: new Date().toISOString(), tekst: `${o.titel || 'Printopdracht'} · van ${o.door || '?'}`}, ...psOpdrLog].slice(0, 20); }
+      catch (e) { await sb.from('print_opdrachten').update({status: 'fout'}).eq('id', o.id); psOpdrLog = [{t: new Date().toISOString(), tekst: '⚠️ ' + foutTekst(e)}, ...psOpdrLog].slice(0, 20); }
+    }
+  } catch {} finally { psOpdrBezig = false; }
+  if (tab === 'etiketten' && psOpdrLog.length) { const el = $('#psOpdrLog'); if (el) el.innerHTML = psOpdrLog.slice(0, 6).map(r => `<div class="srRij"><div class="t"><small>${tijdKort(r.t)} · ${esc(r.tekst)}</small></div></div>`).join(''); }
+}
+setTimeout(psOpdrCheck, 6000);
+// tablet: printen = kiezen naar welk printstation (of toch hier)
+async function psKiesEnStuur(bladen, titel) {
+  const l = await psStations(true), bekend = (() => { try { return localStorage.getItem('print_naar') || ''; } catch { return ''; } })();
+  const opties = l.filter(s => (s.rollen || []).includes('opdracht'));
+  if (!opties.length) { toast('Er staat geen printstation aan dat opdrachten ontvangt; ik print hier', 1); return false; }
+  const k = await keuze('🖨️ Waar printen?', `${esc(titel || 'Kaarten')}`, [['__hier', '📱 Hier op deze tablet'], ...opties.sort((a, b) => (b.naam === bekend) - (a.naam === bekend)).map(s => [s.naam, `🖨️ ${s.naam}`])]);
+  if (!k) return true; if (k === '__hier') return false;
+  try { localStorage.setItem('print_naar', k); } catch {}
+  const {error} = await sb.from('print_opdrachten').insert({station: k, titel: titel || 'Kaarten', html: bladen, door: naamMe()});
+  if (error) { toast(/print_opdrachten|schema cache/i.test(error.message || '') ? 'Draai eerst printstations.sql in Supabase' : foutTekst(error), 1); return false; }
+  toast(`🖨️ Naar ${k} gestuurd`); return true;
+}
 /* ---------- printstation: boxkaarten automatisch printen zodra de rooier een wagen terugstuurt ----------
    Zet je op een computer bij de printer (Etiketten → Actueel → 🖨️ Printstation) aan. Hij print dan bij elke gemelde wagen
    meteen één boxkaart per bak. Eén computer print het: wie het eerst de wagen claimt (wagen_boxkaarten_claim). */
@@ -18767,7 +18828,7 @@ function psZet(aan) {
   psAan = !!aan; psFout = '';
   if (aan) psSinds = new Date().toISOString();   // alleen wagens vanaf nu (oudere heb je misschien al met de hand geprint)
   try { localStorage.setItem('printstation_box', aan ? '1' : '0'); localStorage.setItem('printstation_sinds', psSinds); } catch {}
-  if (aan) toast('🖨️ Deze computer print nu automatisch de boxkaarten van elke wagen'); psCheck(); render(true);
+  if (aan) toast('🖨️ Deze computer print nu automatisch de boxkaarten van elke wagen'); psCheck(); psAanmelden(); render(true);
 }
 function psLogBij(r) { psLog = [r, ...psLog].slice(0, 30); try { localStorage.setItem('printstation_log', JSON.stringify(psLog)); } catch {} if (tab === 'etiketten') render(true); }
 function psCheck() {
@@ -18826,13 +18887,29 @@ function psBoxHtml() {
         ${r.codes?.length ? `<span class="logknoppen"><button class="weg" title="Opnieuw afdrukken" onclick="etOpnieuw(${esc(JSON.stringify(r.codes))})">🖨️</button></span>` : ''}</div>`).join('')}</div>` : '<p class="hint">Nog geen wagens geprint sinds het aanzetten.</p>'}` : ''}</section>`;
 }
 function psHtml() {
-  if (!magEtiket()) return '';
-  return psBoxHtml() + `<section class="kaartje psKaart ${psPalAan ? 'aan' : ''}"><div class="rij" style="justify-content:space-between;align-items:center;gap:10px;margin:0">
+  if (!magEtiket() || isTabletPlek()) return '';
+  const online = PS_LIJST.filter(s => s.naam !== PS_NAAM); if (Date.now() - PS_LIJST_T > 60000) psStations(true).then(() => { if (tab === 'etiketten') render(true); });
+  return `<section class="kaartje psKaart ${psRollen().length ? 'aan' : ''}"><h4 style="margin:0 0 6px">🖨️ Deze computer als printstation</h4>
+      <div class="rij" style="align-items:center;gap:10px;margin:0;flex-wrap:wrap"><div style="flex:1;min-width:200px"><small class="hint" style="margin:0">Naam</small><div style="font-size:20px;font-weight:800">${PS_NAAM ? esc(PS_NAAM) : '<span style="color:#c62828">nog geen naam</span>'}</div></div>
+        <button class="knop licht klein" style="width:auto" onclick="psNaamZet()">✏️ ${PS_NAAM ? 'Naam wijzigen' : 'Naam geven'}</button></div>
+      <details class="psUitleg" ${PS_NAAM ? '' : 'open'}><summary>Hoe zet je een computer in als printstation?</summary><ol class="hint" style="margin:6px 0 0 18px;padding:0">
+        <li>Open de app op de computer naast de printer en log in met een account dat etiketten mag printen.</li>
+        <li>Ga naar <b>Etiketten</b> en geef deze computer hierboven een <b>naam</b> (bijv. Sorteerhal).</li>
+        <li>Zet hieronder aan wat hij moet printen: boxkaarten, palletkaarten van de lijnen en/of opdrachten van de tablets. Meerdere stations mag: elk met zijn eigen taak.</li>
+        <li>Zodat hij zonder afdrukvenster print: start Edge/Chrome met <code>--kiosk-printing</code> (zie hieronder) en zet de goede printer als standaardprinter in Windows.</li>
+        <li>Laat de app open staan en zet de computer niet in slaapstand.</li></ol></details>
+      ${online.length ? `<p class="hint" style="margin:8px 0 0">Andere printstations die nu aan staan: ${online.map(s => `<b>${esc(s.naam)}</b> <small>(${(s.rollen || []).map(r => ({box: 'boxkaarten', pallet: 'palletkaarten', opdracht: 'opdrachten'})[r] || r).join(', ')})</small>`).join(' · ')}</p>` : ''}</section>`
+    + psBoxHtml() + `<section class="kaartje psKaart ${psPalAan ? 'aan' : ''}"><div class="rij" style="justify-content:space-between;align-items:center;gap:10px;margin:0">
       <div><h4 style="margin:0">🖨️ Printstation <small>palletkaarten van de sorteerlijnen</small></h4>
       <p class="hint" style="margin:4px 0 0">${psPalAan ? `<b>Aan op deze computer.</b> Begint er op een sorteerlijn een nieuwe pallet (1e kistje, of het 1e na ${LIJN_PALLET_KIST}), dan komt de palletkaart hier uit.` : 'Zet dit aan op de computer bij de printer van de palletkaarten. Je kunt meerdere printstations hebben: bijv. één voor de boxkaarten en één voor de palletkaarten.'}</p></div>
       <button class="knop ${psPalAan ? 'licht' : ''} klein" style="width:auto;white-space:nowrap" onclick="psPalZet(${!psPalAan})">${psPalAan ? 'Uitzetten' : 'Aanzetten'}</button></div>
     ${LP_FOUT ? `<p class="hint" style="color:#c62828">⚠️ ${esc(LP_FOUT)}</p>` : ''}
-    ${psPalAan && psPalLog.length ? `<div class="psLog">${psPalLog.slice(0, 6).map(r => `<div class="srRij"><div class="t"><small>${tijdKort(r.t)} · ${esc(r.tekst)}</small></div></div>`).join('')}</div>` : ''}</section>`;
+    ${psPalAan && psPalLog.length ? `<div class="psLog">${psPalLog.slice(0, 6).map(r => `<div class="srRij"><div class="t"><small>${tijdKort(r.t)} · ${esc(r.tekst)}</small></div></div>`).join('')}</div>` : ''}</section>
+    <section class="kaartje psKaart ${psOpdrAan ? 'aan' : ''}"><div class="rij" style="justify-content:space-between;align-items:center;gap:10px;margin:0">
+      <div><h4 style="margin:0">🖨️ Printstation <small>opdrachten van de tablets</small></h4>
+      <p class="hint" style="margin:4px 0 0">${psOpdrAan ? `<b>Aan.</b> Op de tablets staat <b>${esc(PS_NAAM)}</b> nu in de lijst "Waar printen?". Wat ze hierheen sturen komt hier uit.` : 'Zet dit aan, dan kunnen ze vanaf de heftruck-, kiep- en koelceltablets kaarten naar deze printer sturen.'}</p></div>
+      <button class="knop ${psOpdrAan ? 'licht' : ''} klein" style="width:auto;white-space:nowrap" onclick="psOpdrZet(${!psOpdrAan})">${psOpdrAan ? 'Uitzetten' : 'Aanzetten'}</button></div>
+    <div class="psLog" id="psOpdrLog">${psOpdrLog.slice(0, 6).map(r => `<div class="srRij"><div class="t"><small>${tijdKort(r.t)} · ${esc(r.tekst)}</small></div></div>`).join('')}</div></section>`;
 }
 // recent geprinte kistkaarten (paspoort), met opnieuw printen
 function htmlKkRecent() {
