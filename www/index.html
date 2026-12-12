@@ -2011,7 +2011,7 @@ async function opstarten() {
     let w = null; try { w = JSON.parse(sessionStorage.getItem('plek') || 'null'); } catch {}
     tab = isPrintPlek() ? (w && PRINT_TABS.includes(w.tab) ? w.tab : 'printlijst') : w && Date.now() - w.t < 12 * 36e5 && KOELCEL_TABS.includes(w.tab) ? w.tab : 'hfscan'; render(true); } else if (isApparaat() || (isBeheerder() && (tmLink || tmAltijd()))) await trekkerModus(true); else if ((TM.aan = false, mwStandaard())) mwStart(); else if (!plekTerug()) toonMenu();   // geen trekker-tablet: nooit in de trekker-modus
   try { etUitLink(); } catch {}
-  stap('gps'); apparaatGPS(); try { vtLaad(); } catch {} stap('klaar'); requestAnimationFrame(() => setTimeout(() => { window.opstartWeg?.(); laadDoekUit(); }, 150)); opstartGelukt(); toonVorigeVastloper();   // trekker-tablet: locatie van de gekoppelde trekker delen zolang hij aan staat      // beginnen bij het hoofdmenu (of in de trekker-modus)   // bussen en auto's: elke 20 seconden de nieuwste positie bij FleetGO
+  stap('gps'); apparaatGPS(); try { vtLaad(); } catch {} stap('klaar'); window.__opstartKlaar = true; requestAnimationFrame(() => setTimeout(() => { window.opstartWeg?.(); laadDoekUit(); }, 150)); opstartGelukt(); toonVorigeVastloper();   // trekker-tablet: locatie van de gekoppelde trekker delen zolang hij aan staat      // beginnen bij het hoofdmenu (of in de trekker-modus)   // bussen en auto's: elke 20 seconden de nieuwste positie bij FleetGO
   setInterval(() => { if (tab === 'uren' || (tab === 'taken' && S.taken.some(t => t.bezig_door && !t.klaar))) urenVerversen(); }, 30000);   // lopende klokken
 }
 const actiefSeizoen = () => S.seizoenen.find(s => s.actief);
@@ -5766,7 +5766,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v391';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v393';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -10577,7 +10577,7 @@ function rrSorBereik() {
   const van = ds[0] || vandaag(), tot = vandaag() > (ds[ds.length - 1] || '') ? vandaag() : ds[ds.length - 1];
   const k = van + '|' + tot, c = sorCache[k];
   if (sorMag() && (!c || (!c.laden && Date.now() - c.t > 120000))) sorLaad(van, tot).then(() => { if (tab === 'resras') render(true); });
-  return c?.data?.regels || null;
+  return sorKoppel(c?.data?.regels) || null;
 }
 function rrDagen(ps, regels) {   // per dag: rooien, kiepen, gesorteerd (per sortering), voor deze partijen
   const ids = new Set(ps.map(x => x.id)), dag = new Map(), d = k => { if (!dag.has(k)) dag.set(k, {datum: k, m: 0, ger: 0, kiep: 0, nacht: 0, sort: {}, gs: 0}); return dag.get(k); };
@@ -11226,6 +11226,30 @@ function sorBewaar(k) {
     localStorage.setItem('sor_bewaard', JSON.stringify(l)); } catch { try { localStorage.removeItem('sor_bewaard'); } catch {} }
 }
 try { const l = JSON.parse(localStorage.getItem('sor_bewaard') || '{}'); Object.entries(l).forEach(([k, v]) => { if (v?.data && !sorCache[k]) sorCache[k] = {data: v.data, t: 0, bewaardT: v.t}; }); } catch {}
+// SSOR-regels zonder partij: koppelen via het batchnummer als de (sub)locatie in SSOR zo heet (bijv. "261304"), of via NAK.
+// Een achtervoegsel zoals -1 mag verschillen als er maar één partij bij past. Gebeurt in de app, dus ook voor oude gegevens.
+const sorNorm = v => String(v ?? '').toUpperCase().replace(/\s/g, '');
+function sorKoppel(regels) {
+  const ps = S.partijen || []; if (!regels || !ps.length) return regels;
+  let idx = sorKoppel.idx;
+  if (!idx || idx.n !== ps.length) {
+    idx = {n: ps.length, heel: new Map(), kort: new Map()};
+    const zet = (m, k, x) => { if (!k) return; const l = m.get(k) || []; if (!l.includes(x)) l.push(x); m.set(k, l); };
+    ps.forEach(x => [x.batch, x.nak].forEach(v => { const k = sorNorm(v); zet(idx.heel, k, x); zet(idx.kort, k.replace(/-\d+$/, ''), x); }));
+    sorKoppel.idx = idx;
+  }
+  const kies = l => l?.length ? (l.find(x => !bekeken || x.seizoen_id === bekeken) || l[0]) : null;
+  regels.forEach(r => {
+    if (r.partij_id || r._kp === idx.n) return; r._kp = idx.n;
+    for (const v of [r.sublocatie, r.nak, r.locatie]) {
+      const k = sorNorm(v); if (!k || k.length < 4) continue;
+      let x = kies(idx.heel.get(k));
+      if (!x) { const l = idx.kort.get(k.replace(/-\d+$/, '')); if (l?.length === 1) x = l[0]; }
+      if (x) { r.partij_id = x.id; r.via_batch = true; r.kandidaten = idx.heel.get(k)?.length || 1; break; }
+    }
+  });
+  return regels;
+}
 async function sorLaad(van, tot, vers) {
   const k = van + '|' + tot, c = sorCache[k];
   const live = van === tot && van === vandaag();   // vandaag: bijna live (elke 30 s), oudere periodes elke 2 minuten
@@ -11235,7 +11259,7 @@ async function sorLaad(van, tot, vers) {
     const {data, error} = await sb.rpc('sorteren_dag', {p_van: van, p_tot: tot});
     if (error) throw error;
     sorCache[k] = {data, t: Date.now()};
-    sorBewaar(k);
+    sorBewaar(k); sorKoppel(data?.regels); sorteerLijnenNieuw();
   } catch (e) {
     const fout = /does not exist|schema cache|Could not find/i.test(e.message || '') ? 'Het onderdeel voor sorteren staat nog niet in de database.' : foutTekst(e);
     // geen verbinding: wat we al hadden blijft staan (ook na herstarten, uit het geheugen van dit apparaat)
@@ -11311,7 +11335,7 @@ function htmlResSorteren() {
   const kaart = t => `<section class="kaartje"><p class="hint" style="margin:0">${t}</p></section>`;
   if (!c || (!c.data && !c.fout)) return kop + kaart('Laden…');
   if (!c.data) return kop + kaart(esc(c.fout));
-  const d = c.data, regels = d.regels || [];
+  const d = c.data, regels = sorKoppel(d.regels) || [];
   const oud = d.laatst && Date.now() - new Date(d.laatst).getTime() > 3 * 3600e3;
   const status = `<p class="hint">🔌 Koppeling met SSOR: ${d.laatst ? `laatst bijgewerkt op ${esc(new Date(d.laatst).toLocaleString('nl-NL', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}${oud ? ' ⚠️ al een tijd niets ontvangen' : ''}` : 'nog niets ontvangen'}.
     ${d.waarschuwing ? `<br>⚠️ De koppeling kon bij de laatste ronde niet alles uit SSOR lezen. De details staan in het logboek van de koppeling op de server.` : ''}</p>`;
@@ -11348,8 +11372,9 @@ function htmlResSorteren() {
     let c2 = null; try { c2 = x ? resCijfers(x) : null; } catch { c2 = null; }
     const oogst = c2 && (c2.gerB || c2.kiepB) ? `gerooid ${fmt(c2.gerB)} bakken${c2.gerM ? ` (${fmt(c2.gerM)} m)` : ''} · gekiept ${fmt(c2.kiepB)} bakken` : '';
     const dubbel = o.kand > 1 ? `<br>⚠️ Dit NAK-nummer staat bij ${o.kand} partijen; gekoppeld aan de eerste.` : '';
+    const viaB = regels.some(r => r.partij_id === o.partij && r.via_batch) ? `<br>🔗 Gekoppeld via het batchnummer (in SSOR staat geen NAK bij deze locatie)` : '';
     const ls = [...(subs.get(o.id)?.values() || [])], kt = ls.reduce((a, q) => a + (sorKistjes(q).n || 0), 0), pt = ls.reduce((a, q) => a + palN(sorKistjes(q).n, q.naam, o.id), 0);
-    return x ? `<div class="resRij sorPartij"><div><b>${esc(partijKort(x))}</b><small>${esc(partijLabel(x))}${dubbel}</small>${oogst ? `<small>🚜 ${oogst}</small>` : ''}${magEtiket() ? `<button class="knop licht klein" style="width:auto;margin-top:4px" onclick='sorAfdrukken(${JSON.stringify(x.id)})'>🖨️ Kaartjes afdrukken</button>` : ''}</div>
+    return x ? `<div class="resRij sorPartij"><div><b>${esc(partijKort(x))}</b><small>${esc(partijLabel(x))}${dubbel}${viaB}</small>${oogst ? `<small>🚜 ${oogst}</small>` : ''}${magEtiket() ? `<button class="knop licht klein" style="width:auto;margin-top:4px" onclick='sorAfdrukken(${JSON.stringify(x.id)})'>🖨️ Kaartjes afdrukken</button>` : ''}</div>
       <span class="sorTegels"><span><b>${fmt(o.planten)}</b><small>planten</small></span><span><b>${fmt(kt)}</b><small>kistjes</small></span><span><b>🧱 ${fmt(pt)}</b><small>pallets</small></span></span></div>`
       : `<div class="resRij"><div><b>${esc([o.nak ? 'NAK ' + o.nak : '', o.ras, o.loc].filter(Boolean).join(' · '))}</b><small>Deze partij zit niet in het teeltjaar dat je nu bekijkt</small></div><span style="text-align:right"><b>${fmt(o.planten)}</b></span></div>`;
   };
@@ -11360,7 +11385,7 @@ function htmlResSorteren() {
     + lijst('🛠️ Per activiteit', groepeer(r => ({id: (r.act_nr || '') + '|' + (r.act_naam || ''), naam: [r.act_nr, r.act_naam].filter(Boolean).join(' ') || 'Onbekende activiteit'})))
     + lijst('🏭 Per lijn', groepeer(r => ({id: r.lijn || '', naam: r.lijn || 'Onbekende lijn'})))
     + `<section class="kaartje"><h4>🏷️ Per partij</h4>${gekoppeld.map(o => partijRij(o) + subHtml(o.id)).join('')}${los.map(o => losRij(o) + subHtml(o.id)).join('')}
-      <p class="hint">Een partij wordt gekoppeld via het NAK-nummer dat bij de locatie in SSOR staat (een achtervoegsel zoals -1 mag verschillen als er maar één partij bij past). Onder elke partij staan de sorteringen van deze periode. Gerooid en gekiept zijn de totalen van de partij tot nu toe.</p></section>`
+      <p class="hint">Een partij wordt gekoppeld via het NAK-nummer dat bij de locatie in SSOR staat, of via het batchnummer als de locatie in SSOR zo heet (een achtervoegsel zoals -1 mag verschillen als er maar één partij bij past). Onder elke partij staan de sorteringen van deze periode. Gerooid en gekiept zijn de totalen van de partij tot nu toe.</p></section>`
     + lijst('📦 Per sortering', groepeer(r => ({id: r.sortering_id ?? '', naam: r.sortering || (r.sortering_id != null ? 'Sortering ' + r.sortering_id : 'Zonder sortering')})))
     + `<section class="kaartje"><p class="hint" style="margin:0">Planten zijn het aantal uit de scans van de sorteer- en inpakactiviteiten in SSOR (activiteitengroep 100).</p></section>` + status;
 }
@@ -11538,6 +11563,19 @@ async function sorteerLijnenAutoOpslaan(l = sorteerLijnen()) {   // lijst van di
   sorteerLijnenAutoBezig = false;
   if (!error) { S.inst = {...(S.inst || {}), sorteerlijnen: JSON.stringify(l)}; toast(`📤 ${l.length} sorteerlijnen staan nu op alle tablets en apparaten`); kiepVerversen(); } else toast(/Onbekende instelling/.test(error.message) ? 'Draai eerst sorteerlijnen.sql in Supabase' : foutTekst(error), 1);
 }
+// nieuwe lijnen uit SSOR (sorteerlijnen in SSOR of lijnen in de scans) zelf aan de lijst toevoegen
+let sorteerLijnenNieuwT = 0;
+function sorteerLijnenNieuw() {
+  if (!(mag('voorraad_beheren') || magInstellingen()) || Date.now() - sorteerLijnenNieuwT < 60000) return;
+  const oud = sorteerLijnenOpgeslagen(); if (!oud.length) return;   // nog geen lijst: die wordt al uit SSOR opgebouwd
+  const zie = new Set(oud.map(String)), nieuw = new Set();
+  (S.ssorL?.lijnen || []).forEach(l => { if (l?.naam && !zie.has(String(l.naam))) nieuw.add(String(l.naam)); });
+  Object.values(sorCache || {}).forEach(c => (c?.data?.regels || []).forEach(r => { if (r.lijn && !zie.has(String(r.lijn))) nieuw.add(String(r.lijn)); }));
+  if (!nieuw.size) return;
+  sorteerLijnenNieuwT = Date.now();
+  sorteerLijnenAutoOpslaan([...oud, ...nieuw].sort((a, b) => String(a).localeCompare(String(b), 'nl', {numeric: true})))
+    .then(() => toast(`🏭 Nieuwe lijn uit SSOR toegevoegd: ${[...nieuw].map(lijnKort).join(', ')}`));
+}
 const sorteerLijnen = () => {
   let l = sorteerLijnenOpgeslagen();
   if (!l.length) { const set = new Set(); Object.values(sorCache || {}).forEach(c => (c?.data?.regels || []).forEach(r => { if (r.lijn) set.add(r.lijn); })); l = [...set]; }
@@ -11679,6 +11717,7 @@ async function ssorLijnenLaden(forceer) {
       if (l.error) { S.ssorL = {fout: /ssor_lijnen|schema cache|does not exist/i.test(l.error.message) ? 'Draai eerst ssor-lijnen.sql in Supabase' : foutTekst(l.error), t: Date.now(), lijnen: [], kistsoorten: []}; return S.ssorL; }
       const ids = [...new Set((st.data || []).flatMap(r => [r.locatie_id, r.sublocatie_id]).filter(Boolean))];
       const pl = ids.length ? (await sb.from('ssor_plekken').select('id,naam,nak').in('id', ids)).data || [] : [];
+      setTimeout(() => { try { sorteerLijnenNieuw(); } catch {} }, 0);
       S.ssorL = {lijnen: l.data || [], stand: st.data || [], kleuren: kl.data || [], kistsoorten: ks.data || [], opdrachten: op.data || [], dagtaken: dt.error ? null : dt.data || [], plekken: Object.fromEntries(pl.map(p => [p.id, p])), t: Date.now()};
     } catch (e) { S.ssorL = {fout: foutTekst(e), t: Date.now(), lijnen: [], kistsoorten: []}; }
     finally { ssorLijnenLaden.bezig = null; }
@@ -26644,6 +26683,35 @@ function tekenOverlay3d() {
 initPaneel();
 // service worker: nodig om de app te kunnen installeren
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* ---------- 🛟 nooit vast blijven hangen (vooral de tablets met de app als startscherm) ----------
+   1. Waakhond: een klein achtergrondprogramma (worker) krijgt elke 2 s een hartslag van de app. Blijft die 25 s weg terwijl
+      het scherm aan is (de app hangt: wel scrollen, niets aantikken), dan laadt de service worker het venster opnieuw.
+   2. Noodknop: tik 5 keer snel in de rechterbovenhoek → de app start opnieuw (vers van internet).
+   3. Onzichtbare lagen die over het scherm blijven liggen (laadscherm, oude meldingen) worden bij een tik opgeruimd. */
+(() => {
+  try {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext || location.protocol === 'file:') throw 0;
+    const code = `let t=Date.now(),zicht=true,klaar=false;onmessage=e=>{t=Date.now();zicht=e.data.zicht;klaar=e.data.klaar};
+      setInterval(()=>{if(klaar&&zicht&&Date.now()-t>25000){klaar=false;fetch(${JSON.stringify(new URL('__herstart', location.href).href)}+'?t='+Date.now()).catch(()=>{});}},5000);`;
+    const w = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})));
+    let klaar = false; setTimeout(() => { klaar = true; }, 60000);   // na het opstarten pas meetellen
+    const hart = () => { try { w.postMessage({zicht: !document.hidden, klaar}); } catch {} };
+    setInterval(hart, 2000); document.addEventListener('visibilitychange', hart);   // scherm uit = niet meetellen (anders herstart hij na het wakker worden)
+  } catch {}
+  let tikken = [];
+  addEventListener('pointerdown', e => {
+    if (e.clientX > innerWidth - 70 && e.clientY < 70) { const nu = Date.now(); tikken = [...tikken.filter(x => nu - x < 3000), nu];
+      if (tikken.length >= 5) { tikken = []; try { toast('🔄 Opnieuw starten…'); } catch {} setTimeout(() => location.replace(location.pathname + '?v=' + Date.now() + location.hash), 300); } }
+  }, true);
+  addEventListener('click', e => {
+    const el = document.elementFromPoint(e.clientX, e.clientY); if (!el) return;
+    const vast = el.closest('#laadDoek,#opstart,#appAftel');
+    if (vast && (vast.id !== 'appAftel' || Date.now() - (+vast.dataset.t || 0) > 20000)) {
+      const st = getComputedStyle(vast);
+      if (vast.id !== 'appAftel' ? (window.__opstartKlaar || vast.classList.contains('weg') || +st.opacity < .1) : true) { vast.remove(); try { toast('🛟 Een vastgelopen laag is weggehaald'); } catch {} }
+    }
+  }, true);
+})();
 /* ---------- eigen plaatjes: kuubskist (📦), kistje (🪵) en pallet met kistjes (🧱) ----------
    De emoji's in de teksten worden op het scherm vervangen door deze tekeningen (niet in keuzelijsten en invulvelden). */
 const IC_SVG = {
@@ -26705,7 +26773,7 @@ function appRustig() {
 function appAutoBijwerken() {
   if (!appNieuw || document.getElementById('appAftel') || Date.now() < appUitstel) return;
   if (!appRustig()) { clearTimeout(appAutoBijwerken.t); appAutoBijwerken.t = setTimeout(appAutoBijwerken, 15000); return; }   // later nog eens proberen
-  let n = 5; const d = document.createElement('div'); d.id = 'appAftel';
+  let n = 5; const d = document.createElement('div'); d.id = 'appAftel'; d.dataset.t = Date.now();
   const teken = () => { d.innerHTML = `<div class="aaDoos"><b>🔄 Nieuwe versie (${esc(appNieuw)})</b><span>De app ververst over <big>${n}</big> s</span><small>Tik hier om meteen te verversen · tik ernaast om weg te klikken</small><div><button data-nu>Nu verversen</button><button data-later>Even niet</button></div></div>`;
     d.querySelector('[data-nu]').onclick = () => { clearInterval(d.t); location.replace(location.pathname + '?v=' + Date.now() + location.hash); };
     d.querySelector('[data-later]').onclick = () => { clearInterval(d.t); d.remove(); appUitstel = Date.now() + 10 * 60e3; setTimeout(appAutoBijwerken, 10 * 60e3 + 1000); }; };

@@ -2,7 +2,7 @@
 // - De app start altijd meteen uit de opslag (ook zonder wifi of 4G). Is er internet, dan haalt hij op de achtergrond
 //   de nieuwste versie op; die staat er de volgende keer (of meteen na "Bijwerken", dat gaat altijd eerst naar internet).
 // - Kaartbibliotheken en bekeken kaarttegels worden bewaard, zodat de kaart ook zonder bereik werkt.
-const CACHE = 'perceel-v391', TEGELS = 'perceel-tegels', APP = 'perceel-app', MAX_TEGELS = 4000;   // APP: de laatst bekende app (blijft bij een nieuwe versie)
+const CACHE = 'perceel-v393', TEGELS = 'perceel-tegels', APP = 'perceel-app', MAX_TEGELS = 4000;   // APP: de laatst bekende app (blijft bij een nieuwe versie)
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['offline.html', 'icon-192.png', 'icon-512.png'])));
   self.skipWaiting();
@@ -19,6 +19,15 @@ async function tegelsOpruimen() {
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url);
+  // waakhond: de app hangt (geen hartslag meer) → het venster opnieuw laden, vers van internet
+  if (u.pathname.endsWith('/__herstart')) {
+    e.respondWith((async () => {
+      const l = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+      for (const c of l) { try { const n = new URL(c.url); n.searchParams.set('v', Date.now()); await c.navigate(n.href); } catch {} }
+      return new Response('ok', {headers: {'content-type': 'text/plain'}});
+    })());
+    return;
+  }
   if (r.mode === 'navigate') {
     const vers = fetch(r.url, {cache: 'no-store', credentials: 'same-origin'})
       .then(resp => { if (resp.ok) { const kopie = resp.clone(); caches.open(APP).then(c => c.put('laatste-app', kopie)); } return resp; });
