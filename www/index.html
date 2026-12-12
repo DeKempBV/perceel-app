@@ -1653,6 +1653,7 @@ const RECHTEN = [
   ['machines_beheren', 'Machines en onderhoud beheren', 'Bedrijf'],
   ['kosten_bekijken', 'Kosten bekijken en invoeren', 'Bedrijf'],
   ['monsters_beheren', 'Grondmonsters en keuringen invoeren', 'Bedrijf'],
+  ['kassen_invoeren', 'Kassen: dagboek, EC en pH en drainmonsters bekijken en invoeren (ook op een kas-tablet)', 'Bedrijf'],
   ['register_beheren', 'Percelenregister aanpassen en inlezen uit Excel', 'Bedrijf'],
   ['pacht_bekijken', 'Pachtprijzen in het percelenregister zien (en aanpassen met Percelenregister aanpassen)', 'Bedrijf'],
   ['beregening_invoeren', 'Beregening en wateronttrekking registreren', 'Bedrijf'],
@@ -1667,6 +1668,7 @@ const RECHTEN = [
   ['resultaten_invoeren', 'Resultaten invoeren: rooien, kiepen, telling koelcel', 'Resultaten'],
   ['sorteercontrole_invoeren', 'Sorteercontrole: tellingen van logistiek invoeren en "geboekt in Exact" afvinken', 'Resultaten'],
   ['sorteerplanning_maken', 'Sorteerplanning per dag en lijn invullen en de dagopdracht afdrukken', 'Resultaten'],
+  ['stektellingen_invoeren', 'Stektellingen en uitvaltellingen (tray/minitray) invoeren: kas en strostekveld', 'Resultaten'],
   ['lijnen_instellen','Sorteerlijnen in SSOR instellen (partij en kistjes per kleur)', 'Resultaten'],
   ['resultaten_bekijken', 'Resultaten-rapport en prognose bekijken', 'Resultaten'],
   ['resultaten_beheren', 'Resultaten beheren: SSOR inlezen, corrigeren, prognose en instellingen', 'Resultaten'],
@@ -1685,7 +1687,7 @@ const STANDAARD = {uitgebreide_app: false, percelen_tekenen: true, percelen_bewe
   middelen_beheren: false, oogst_registreren: true, oogst_bekijken: true, machines_beheren: false, kosten_bekijken: false,
   percelen_aanpassen: false, kopeinden_bewerken: true, gerooid_aangeven: true,
   plattegrond_beheren: false, ai_gebruiken: false, film_bekijken: true, film_beheren: false, exporteren: true, instellingen_beheren: false, team_beheren: false,
-  monsters_beheren: false, register_beheren: false, pacht_bekijken: false, beregening_invoeren: true, voorraad_bekijken: true, voorraad_beheren: false, etiketten_printen: false, bestellen: true, bestellingen_goedkeuren: false, pno_bekijken: false, pno_beheren: false, resultaten_invoeren: true, sorteercontrole_invoeren: false, sorteerplanning_maken: false, resultaten_bekijken: false, resultaten_beheren: false,
+  monsters_beheren: false, register_beheren: false, pacht_bekijken: false, beregening_invoeren: true, voorraad_bekijken: true, voorraad_beheren: false, etiketten_printen: false, bestellen: true, bestellingen_goedkeuren: false, pno_bekijken: false, pno_beheren: false, resultaten_invoeren: true, sorteercontrole_invoeren: false, sorteerplanning_maken: false, stektellingen_invoeren: true, kassen_invoeren: false, resultaten_bekijken: false, resultaten_beheren: false,
   blok_vandaag: true, blok_velden: true, blok_werk: true, blok_oogst: true, blok_voorraad: true, blok_mensen: true, blok_instellingen: true, blok_trekkers: true, blok_bussen: true};
 const PERCEEL_RECHTEN = ['percelen_tekenen', 'percelen_bewerken', 'spuitsporen_bewerken', 'deelvelden_bewerken', 'percelen_uitschakelen', 'percelen_verwijderen', 'soorten_indelen', 'kopeinden_bewerken', 'plattegrond_beheren'];
 const recht = r => { if (isBeheerder()) return true; if (String(r).startsWith('scherm_')) return mijnProfiel()?.rechten?.[r] !== false; const x = {...STANDAARD, ...(mijnProfiel()?.rechten || {})}; return !!x[r] && (!PERCEEL_RECHTEN.includes(r) || !!x.percelen_aanpassen); };
@@ -5773,7 +5775,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v403';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v404';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5889,6 +5891,9 @@ function renderPaneel() {
   else if (tab === 'sorteerplanning') h = htmlSorteerplanning();
   else if (tab === 'prestatieslijn') h = htmlPrestatiesLijn();
   else if (tab === 'nakaangifte') h = htmlNakAangifte();
+  else if (tab === 'kassen') h = htmlKassen();
+  else if (tab === 'verkoopverwachting') h = seizoenKnop() + htmlVerkoopverwachting();
+  else if (tab === 'stektellingen') h = htmlStektellingen();
   else if (tab === 'trekkeruren') h = htmlWagenUren('trekker');
   else if (tab === 'busuren') h = htmlWagenUren('bus');
   else if (tab === 'water') h = htmlWater();
@@ -8451,13 +8456,13 @@ function sectieTabsBasis(s) {
   return ({
     vandaag: [['vandaag', '☀️', 'Vandaag'], ...(ziet('historie_bekijken') ? [['gebeurtenissen', '🔔', 'Gebeurtenissen']] : []), ...(ziet('historie_bekijken') || isBeheerder() ? [['wijzigingen', '↶', 'Wijzigingen']] : [])],
     velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(!isApparaat() ? [['percelenregister', '📋', 'Register']] : []), ...(ziet('weer_bekijken') ? [['water', '💧', 'Beregening']] : [])],
-    werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning']],
-    poten: [['plantzaai', '🌱', 'Planten en zaaien'], ...(resIn ? [['respoten', '🌱', 'Gepoot']] : []), ...(resBek || mag('partijen_beheren') ? [['bmplan', '🧮', 'Basismateriaal']] : []), ...(nkaMag() ? [['nakaangifte', '📋', 'NAK-aangifte']] : [])],
+    werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning'], ...(vtpZiet() ? [['verkoopverwachting', '🔮', 'Verwachting']] : [])],
+    poten: [['plantzaai', '🌱', 'Planten en zaaien'], ...(resIn ? [['respoten', '🌱', 'Gepoot']] : []), ...(resBek || mag('partijen_beheren') ? [['bmplan', '🧮', 'Basismateriaal']] : []), ...(nkaMag() ? [['nakaangifte', '📋', 'NAK-aangifte']] : []), ...(sttMag() ? [['stektellingen', '🍓', 'Stektellingen']] : [])],
     sorteren: [...(resBek && sorMagOogst() ? [['ressorteren', '🗂️', 'Sorteren']] : []), ...(scMag() ? [['sorteercontrole', '⚖️', 'Controle']] : []), ...(srpMag() ? [['sorteerplanning', '🗓️', 'Planning']] : [])],
     kiepen: resIn || mag('voorraad_beheren') ? [['reskiep', '🧺', 'Kieplijst'], ...(kpMag() && !isKoelcelPlek() ? [['kieplijsten', '📋', 'Kieplijsten']] : [])] : [],
     verkoop: ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['hforders', '🧾', 'Orders']] : [],
     rooien: [['rooiplanning', '🚜', 'Rooiplanning'], ...(resBek || mag('taken_beheren') ? [['rooihist', '📈', 'Rooigeschiedenis']] : [])],
-    gewas: [['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten']],
+    gewas: [['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten'], ...(kdbMag() ? [['kassen', '🏠', 'Kassen']] : [])],
     bestellen: magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : [],
     oogst: resIn ? [['resinvoer', '✍️', 'Invoer'], ...(resBek ? [['resrapport', '📊', 'Rapport'], ['resras', '📋', 'Per ras'], ['resmensen', '👥', 'Wie deed wat'], ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []),
       ['reskisten', '📦', 'Kistjes'], ...(magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(mag('resultaten_beheren') ? [['resinstel', '⚙️', 'Instellingen']] : [])] : [],
@@ -8504,7 +8509,7 @@ const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = T
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
 const sectieTabsGefilterd = s => isKoelcelPlek() ? (s === 'voorraad' ? [['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
 // deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
-const VASTE_PLEK = {kieplijsten: 'kiepen', bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', sorteercontrole: 'sorteren', sorteerplanning: 'sorteren', nakaangifte: 'poten', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
+const VASTE_PLEK = {kieplijsten: 'kiepen', bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', sorteercontrole: 'sorteren', sorteerplanning: 'sorteren', nakaangifte: 'poten', stektellingen: 'poten', kassen: 'gewas', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
 const logMag = () => !isApparaat() && (ziet('historie_bekijken') || isBeheerder());
 function sectieTabs(s) {
   const l = sectieTabsRuw(s).filter(t => t[0] !== 'logboek' && (isKoelcelPlek() || !VASTE_PLEK[t[0]] || VASTE_PLEK[t[0]] === s || !BLOKKEN.some(b => b[0] === s)));
@@ -12455,7 +12460,10 @@ const TAB_INFO = {
   resrapport: ['📊', 'Rapport', 'Resultaat ten opzichte van de prognose'], sorteercontrole: ['⚖️', 'Sorteercontrole', 'SSOR naast de telling van logistiek, en geboekt in Exact'],
   sorteerplanning: ['🗓️', 'Sorteerplanning', 'Per dag en lijn plannen, gesorteerd uit SSOR ernaast, dagopdracht afdrukken'],
   prestatieslijn: ['🏭', 'Prestaties per lijn', 'Eenheden, uren en norm per sorteerlijn en per dag, met vorig jaar ernaast'],
-  nakaangifte: ['📋', 'NAK-aangifte', 'Aangifteformulier per perceel en een nieuw batchnummer'], resras: ['📋', 'Per ras', 'Zoals de Excel: totaal per ras, per partij en per dag'], exact: ['🔗', 'Exact Online', 'Alles uit Exact: relaties, orders, facturen, voorraad'], resmensen: ['👥', 'Wie deed wat', 'Per medewerker: wagens, rooien, kiepen en koelcel'], ressorteren: ['🗂️', 'Gesorteerd', 'Planten per dag uit SSOR, per partij, lijn en sortering'], resprognose: ['📈', 'Prognose', 'Verwachting per partij'], resjaren: ['📅', 'Over de jaren', 'Rassen en percelen door de seizoenen heen'],
+  nakaangifte: ['📋', 'NAK-aangifte', 'Aangifteformulier per perceel en een nieuw batchnummer'],
+  kassen: ['🏠', 'Kassen', 'Dagboek, EC en pH en drainmonsters per kas'],
+  verkoopverwachting: ['🔮', 'Verkoopverwachting', 'Verwachte verkoop per jaar, ras en type, doorgerekend naar ha, moederplanten en PBM'],
+  stektellingen: ['🍓', 'Stektellingen', 'Tellen in de kas en op het strostekveld, prognose stekken over 1 en 2 weken, uitval tray en minitray'], resras: ['📋', 'Per ras', 'Zoals de Excel: totaal per ras, per partij en per dag'], exact: ['🔗', 'Exact Online', 'Alles uit Exact: relaties, orders, facturen, voorraad'], resmensen: ['👥', 'Wie deed wat', 'Per medewerker: wagens, rooien, kiepen en koelcel'], ressorteren: ['🗂️', 'Gesorteerd', 'Planten per dag uit SSOR, per partij, lijn en sortering'], resprognose: ['📈', 'Prognose', 'Verwachting per partij'], resjaren: ['📅', 'Over de jaren', 'Rassen en percelen door de seizoenen heen'],
   respoten: ['🌱', 'Poten', 'Het basisbestand per partij'], reskisten: ['📦', 'Kistjes', 'Planten per kistje per kwaliteit'],
   resinstel: ['⚙️', 'Instellingen', 'Kwaliteiten, wagens en grenzen'], voorraad: ['❄️', 'Koelcel', 'Wat er ligt, leveringen en terugzoeken'], pijplijn: ['🔄', 'Van veld tot koelcel', 'Op het veld, ongesorteerd, gesorteerd per lijn en ingeslagen'], verplaats: ['🚚', 'Interfiliaal', 'Verplaatsen naar een andere locatie, met bon en streepjescode'], etiketten: ['🏷️', 'Etiketten', 'Pallet- en boxkaarten afdrukken en scannen'], bestellingen: ['🛒', 'Bestellen', 'Iets aanvragen; goedkeuren en bijhouden'], pno: ['📊', 'P&O-dashboard', 'Uren, productiviteit en budget uit SSOR'],
   middelen: ['🧪', 'Middelen', 'Gewasbescherming en meststoffen op voorraad'], mij: ['👤', 'Mijn gegevens', 'Gegevens, wachtwoord en ziek melden'],
@@ -27696,6 +27704,918 @@ async function nkaKopieer() {
   const t = NKA.nr?.voorstel; if (!t) return;
   try { await navigator.clipboard.writeText(t); toast('📋 Gekopieerd: ' + t); }
   catch { const i = document.createElement('textarea'); i.value = t; document.body.appendChild(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} i.remove(); toast(ok ? '📋 Gekopieerd: ' + t : 'Kopiëren lukte niet, selecteer het nummer zelf: ' + t, ok ? 0 : 1); }
+}
+/* ============ KASSEN: dagboek, EC/pH-metingen en drainmonsters ============
+   Vervangt de Excel-logboeken per kas (Logboek Kas, Ec pH afd 1 tot 5), "EC en pH van alle kassen" en "Drain monsters".
+   - Metingen: per kas, afdeling, dag en meetplek (MB mengbak, Drip druppelaar, Soil bodem, Drain) de EC en pH, met een
+     instelbaar streefbereik (standaard uit de Excel). Afwijkingen staan rood, per afdeling een grafiek.
+   - Dagboek: per kas en dag een korte notitie (met uren, personen en foto's).
+   - Drainmonsters: labuitslag per monster, en de lab-Excel (Drain monsters.xlsx) kan worden ingelezen.
+   Spuiten en bemesten staan al bij Spuiten en Bemesten, ziektes en plagen bij Ziektes: daar wordt naar verwezen, niets dubbel.
+   Tabellen kas_metingen, kas_streefwaarden, kas_dagboek en kas_drainmonsters (sql/2026-12-12-kassen.sql). Recht: kassen_invoeren. */
+const KDB = {deel: 'metingen', kas: '', weken: 13, plek: 'alle', mt: null, dg: null, dr: null, streefDb: null, laadt: false, fout: null, sleutel: '', laatste: {}};
+const KDB_PLEKKEN = [['mb', 'MB', 'mengbak', '#1e88e5'], ['drip', 'Drip', 'druppelaar', '#43a047'], ['soil', 'Soil', 'bodem', '#8d6e63'], ['drain', 'Drain', 'drain', '#8e24aa']];
+// standaard streefbereik uit de Excel (Ec pH afd 1 tot 5); in het scherm aan te passen
+const KDB_STREEF = {mb: {ec: [1.3, 1.8], ph: [5.2, 5.6]}, drip: {ec: [1.3, 1.8], ph: [5.2, 5.6]}, soil: {ec: [1.8, 2.5], ph: [5.2, 6.0]}, drain: {ec: [1.6, 2.0], ph: [5.5, 6.8]}};
+const KDB_KASSEN = ['De Kemp', 'De Koning', 'Droesenweg', 'Hermans', 'Tacken', 'Cox'];
+// kolommen van de lab-uitslag (NCC): symbool, naam zoals in de kop, eenheid
+const KDB_ELEMENTEN = [['K', 'Kalium', 'mmol/l'], ['Ca', 'Calcium', 'mmol/l'], ['Mg', 'Magnesium', 'mmol/l'], ['Na', 'Natrium', 'mmol/l'], ['NH4', 'Ammonium', 'mmol/l'], ['NO3', 'Nitraat', 'mmol/l'],
+  ['Cl', 'Chloride', 'mmol/l'], ['S', 'Zwavel', 'mmol/l'], ['HCO3', 'Bicarbonaat', 'mmol/l'], ['P', 'Fosfaat', 'mmol/l'], ['Si', 'Silicium', 'mmol/l'], ['Fe', 'IJzer', 'µmol/l'],
+  ['Mn', 'Mangaan', 'µmol/l'], ['Zn', 'Zink', 'µmol/l'], ['B', 'Borium', 'µmol/l'], ['Cu', 'Koper', 'µmol/l'], ['Mo', 'Molybdeen', 'µmol/l'], ['Al', 'Aluminium', 'µmol/l']];
+const KDB_TABEL_ELEMENTEN = ['K', 'Ca', 'Mg', 'NH4', 'NO3', 'P'];   // de kolommen die in de lijst staan; de rest in het detail
+
+const kdbMag = () => recht('kassen_invoeren');                      // zien (ook in het archief)
+const kdbMagInvoer = () => mag('kassen_invoeren');                  // invoeren, aanpassen en inlezen
+const kdbGetal = v => { if (v == null || v === '') return null; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
+// "Kas de Koning", "De Koning" en "koning" zijn dezelfde kas; Kempweg is De Kemp
+const kdbSleutel = t => normTekst(t).replace(/^kas /, '').replace(/^de /, '').replace(/kempweg/, 'kemp').trim();
+const kdbFmt = v => v == null ? '–' : fmt(v, 2);
+const kdbBereik = r => !r || (r[0] == null && r[1] == null) ? '' : r[0] != null && r[1] != null ? `${fmt(r[0], 2)}–${fmt(r[1], 2)}` : r[0] != null ? `≥ ${fmt(r[0], 2)}` : `≤ ${fmt(r[1], 2)}`;
+function kdbStreef(plek) {
+  const d = (KDB.streefDb || {})[plek]; if (!d) return KDB_STREEF[plek];
+  return {ec: [kdbGetal(d.ec_min), kdbGetal(d.ec_max)], ph: [kdbGetal(d.ph_min), kdbGetal(d.ph_max)]};
+}
+const kdbBuiten = (v, r) => v != null && !!r && ((r[0] != null && v < r[0] - 1e-9) || (r[1] != null && v > r[1] + 1e-9));
+const kdbRood = (m, veld) => kdbBuiten(kdbGetal(m[veld]), kdbStreef(m.plek)?.[veld]);
+// ISO-weeknummer van een datum (jjjj-mm-dd)
+function kdbWeek(s) {
+  const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
+  const w1 = new Date(d.getFullYear(), 0, 4, 12);
+  return {jaar: d.getFullYear(), week: 1 + Math.round(((d - w1) / 864e5 - 3 + ((w1.getDay() + 6) % 7)) / 7)};
+}
+const kdbWeekTekst = s => { const w = kdbWeek(s); return `${w.jaar}-${String(w.week).padStart(2, '0')}`; };
+function kdbVan() { const x = new Date(vandaag() + 'T12:00:00'); x.setDate(x.getDate() - KDB.weken * 7); return dKey(x); }
+function kdbDagen(n) { const x = new Date(vandaag() + 'T12:00:00'); x.setDate(x.getDate() - n); return dKey(x); }
+const kdbNaarKolom = (a, b) => String(a).localeCompare(String(b), 'nl', {numeric: true});
+
+// ---- de kassen die de app kent: getekende kas-percelen, de standaardnamen en wat al is ingevoerd ----
+function kdbKasLijst() {
+  const l = [], zie = new Set();
+  const voeg = (naam, id) => { const k = kdbSleutel(naam); if (!naam || !k || zie.has(k)) return; zie.add(k); l.push({naam: String(naam).trim(), id: id || null, k}); };
+  (S.percelen || []).filter(p => p.type === 'kas' && !p.uitgeschakeld).forEach(p => voeg(p.naam, p.id));
+  KDB_KASSEN.forEach(n => voeg(n));
+  [KDB.mt, KDB.dg, KDB.dr].forEach(a => (a || []).forEach(r => voeg(r.kas)));
+  return l.sort((a, b) => kdbNaarKolom(a.naam, b.naam));
+}
+const kdbKasVan = txt => { const k = kdbSleutel(txt); return kdbKasLijst().find(x => x.k === k) || null; };
+const kdbKasOpties = () => kdbKasLijst().map(x => [x.k, x.naam]);
+// uit het formulier: de gekozen of nieuw getypte kas als {kas, perceel_id}
+function kdbKasUitFormulier(w) {
+  if (w.kas === '__nieuw') { const t = (w.kas_nieuw || '').trim(), x = kdbKasVan(t); return {kas: x?.naam || t, perceel_id: x?.id || null}; }
+  const x = kdbKasLijst().find(k => k.k === w.kas); return {kas: x?.naam || w.kas, perceel_id: x?.id || null};
+}
+const kdbKasVelden = (waarde) => [
+  {k: 'kas', label: 'Kas / Szklarnia', type: 'select', waarde, opties: [...kdbKasOpties(), ['__nieuw', '＋ Andere kas…']]},
+  {k: 'kas_nieuw', label: 'Naam van de andere kas', waarde: '', als: ['kas', '__nieuw']}];
+function kdbAfdelingen(kasK) {
+  const a = [...(KDB.mt || []), ...(KDB.dg || []), ...(KDB.dr || [])].filter(r => r.afdeling && (!kasK || kdbSleutel(r.kas) === kasK)).map(r => r.afdeling);
+  return [...new Set(a)].sort(kdbNaarKolom);
+}
+
+// ---- laden (in stukken van 1000, want de database geeft er niet meer in één keer) ----
+async function kdbHaal(tabel, van, tot) {
+  const uit = [];
+  for (let i = 0; i < 20; i++) {
+    let q = sb.from(tabel).select('*').gte('datum', van); if (tot) q = q.lte('datum', tot);
+    const {data, error} = await q.order('datum', {ascending: false}).order('id').range(i * 1000, i * 1000 + 999);
+    if (error) throw error; uit.push(...(data || [])); if ((data || []).length < 1000) break;
+  }
+  return uit;
+}
+async function kdbLaad(vers) {
+  const van = kdbVan(); if (KDB.laadt || (!vers && KDB.mt && KDB.sleutel === van)) return;
+  KDB.laadt = true;
+  try {
+    const [mt, dg, dr, st] = await Promise.all([kdbHaal('kas_metingen', van), kdbHaal('kas_dagboek', van), kdbHaal('kas_drainmonsters', van), sb.from('kas_streefwaarden').select('*')]);
+    if (st.error) throw st.error;
+    KDB.mt = mt; KDB.dg = dg; KDB.dr = dr; KDB.streefDb = Object.fromEntries((st.data || []).map(r => [r.plek, r])); KDB.fout = null;
+  } catch (e) {
+    KDB.fout = /exist|schema cache|Could not find|relation/i.test(e.message || '') ? 'De database heeft de kassen nog niet. Plak eerst het SQL-bestand 2026-12-12-kassen.sql in Supabase.' : foutTekst(e);
+    KDB.mt = KDB.mt || []; KDB.dg = KDB.dg || []; KDB.dr = KDB.dr || [];
+  }
+  KDB.sleutel = van; KDB.laadt = false; if (tab === 'kassen') render(true);
+}
+
+// ---- het scherm ----
+function htmlKassen() {
+  if (!kdbMag()) return '<p class="hint">Je hebt geen recht om de kassen te zien.</p>';
+  if (!KDB.fout && (!KDB.mt || KDB.sleutel !== kdbVan())) setTimeout(() => kdbLaad(), 0);
+  const inv = kdbMagInvoer(), deel = KDB.deel, kassen = kdbKasLijst();
+  const knoppen = {metingen: `<button class="knop" onclick="kdbMeting()">＋ Meting invullen</button><button class="knop licht" onclick="kdbStreefBewerk()">⚙️ Streefwaarden</button>`,
+    dagboek: `<button class="knop" onclick="kdbNotitie()">＋ Notitie</button>`,
+    drain: `<button class="knop" onclick="kdbMonster()">＋ Monster</button><button class="knop licht" onclick="kdbLabInlezen()">📥 Lab-bestand inlezen</button>`}[deel];
+  const kop = `<section class="kaartje"><h4>🏠 Kassen <small>dagboek, EC en pH, drainmonsters</small></h4>
+    <p class="hint" style="margin-top:0">Per kas het dagboek, de EC- en pH-metingen en de uitslagen van de drainmonsters. Spuiten en bemesten staan bij <a href="#" onclick="zetTab('spuiten');return false">Spuiten</a> en <a href="#" onclick="zetTab('bemesten');return false">Bemesten</a>, ziektes en plagen bij <a href="#" onclick="zetTab('waarnemingen');return false">Ziektes</a>.</p>
+    <div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <div class="pnoSeg">${[['metingen', 'EC en pH'], ['dagboek', 'Dagboek'], ['drain', 'Drainmonsters']].map(([k, l]) => `<button class="${deel === k ? 'aan' : ''}" onclick="KDB.deel='${k}';render(true)">${l}</button>`).join('')}</div>
+      <select class="veld" style="width:auto" onchange="KDB.kas=this.value;render(true)"><option value="">Alle kassen</option>${kassen.map(x => `<option value="${esc(x.k)}" ${KDB.kas === x.k ? 'selected' : ''}>${esc(x.naam)}</option>`).join('')}</select>
+      <select class="veld" style="width:auto" onchange="KDB.weken=+this.value;render(true)">${[[4, '4 weken'], [8, '8 weken'], [13, '13 weken'], [26, 'Half jaar'], [52, 'Jaar']].map(([w, t]) => `<option value="${w}" ${KDB.weken === w ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    </div>
+    ${inv ? `<div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px">${knoppen}</div>` : ''}</section>`;
+  if (KDB.fout) return kop + `<section class="kaartje"><p class="hint">${esc(KDB.fout)}</p><button class="knop licht" onclick="KDB.fout=null;kdbLaad(true)">Opnieuw proberen</button></section>`;
+  if (!KDB.mt || KDB.sleutel !== kdbVan()) return kop + '<section class="kaartje"><p class="hint">Laden…</p></section>';
+  return kop + (deel === 'dagboek' ? kdbHtmlDagboek(inv) : deel === 'drain' ? kdbHtmlDrain(inv) : kdbHtmlMetingen(inv));
+}
+const kdbKies = l => (l || []).filter(r => !KDB.kas || kdbSleutel(r.kas) === KDB.kas);
+
+// ---- EC en pH ----
+function kdbGrafiek(rijen, veld) {
+  const plekken = KDB_PLEKKEN.filter(p => KDB.plek === 'alle' || KDB.plek === p[0]);
+  const reeks = plekken.map(([p, kort, , kleur]) => {
+    const perDag = new Map();
+    rijen.filter(r => r.plek === p && kdbGetal(r[veld]) != null).forEach(r => { const a = perDag.get(r.datum) || []; a.push(kdbGetal(r[veld])); perDag.set(r.datum, a); });
+    return {p, kort, kleur, punten: [...perDag].map(([d, a]) => ({d, v: a.reduce((x, y) => x + y, 0) / a.length})).sort((a, b) => a.d.localeCompare(b.d))};
+  }).filter(s => s.punten.length);
+  if (!reeks.length) return '';
+  const band = KDB.plek === 'alle' ? null : kdbStreef(KDB.plek)?.[veld];
+  const dagen = reeks.flatMap(s => s.punten.map(x => Math.round(new Date(x.d + 'T12:00:00') / 864e5))), d0 = Math.min(...dagen), d1 = Math.max(...dagen);
+  const waarden = reeks.flatMap(s => s.punten.map(x => x.v)), alle = [...waarden, ...(band ? band.filter(x => x != null) : [])];
+  let lo = Math.min(...alle), hi = Math.max(...alle); if (hi - lo < 0.4) { lo -= 0.3; hi += 0.3; } const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const W = 360, H = 120, L = 30, R = 8, T = 6, B = 16, x = d => d1 === d0 ? (L + W - R) / 2 : L + (d - d0) / (d1 - d0) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const ticks = [lo + pad, (lo + hi) / 2, hi - pad], d = s => Math.round(new Date(s + 'T12:00:00') / 864e5);
+  const bandSvg = band ? `<rect x="${L}" width="${W - L - R}" y="${y(band[1] ?? hi)}" height="${Math.max(1, y(band[0] ?? lo) - y(band[1] ?? hi))}" fill="#43a047" opacity=".13"/>` : '';
+  const lijnen = reeks.map(s => `<polyline points="${s.punten.map(q => `${x(d(q.d)).toFixed(1)},${y(q.v).toFixed(1)}`).join(' ')}" fill="none" stroke="${s.kleur}" stroke-width="1.8"/>`
+    + s.punten.map(q => { const b = kdbBuiten(q.v, kdbStreef(s.p)?.[veld]); return `<circle cx="${x(d(q.d)).toFixed(1)}" cy="${y(q.v).toFixed(1)}" r="${b ? 3.4 : 2.4}" fill="${b ? '#c62828' : s.kleur}"><title>${esc(s.kort)} ${esc(datumKort(q.d))}: ${kdbFmt(q.v)}</title></circle>`; }).join('')).join('');
+  const dagMin = new Date(d0 * 864e5).toISOString().slice(0, 10), dagMax = new Date(d1 * 864e5).toISOString().slice(0, 10);
+  return `<div style="margin:4px 0 8px"><b style="font-size:13px">${veld === 'ec' ? 'EC (mS/cm)' : 'pH'}</b>${band ? ` <small class="grijs">streef ${esc(kdbBereik(band))}</small>` : ''}
+    <svg class="pnoSvg" viewBox="0 0 ${W} ${H}" style="max-height:150px">${bandSvg}
+    ${ticks.map(t => `<line class="pnoRaster" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text class="pnoAs" x="${L - 3}" y="${y(t) + 3}" text-anchor="end">${fmt(t, 1)}</text>`).join('')}
+    ${lijnen}<text class="pnoAs" x="${L}" y="${H - 3}">${esc(datumKort(dagMin))}</text><text class="pnoAs" x="${W - R}" y="${H - 3}" text-anchor="end">${esc(datumKort(dagMax))}</text></svg></div>`;
+}
+function kdbHtmlMetingen(inv) {
+  const l = kdbKies(KDB.mt), groepen = new Map();
+  l.forEach(r => { const k = kdbSleutel(r.kas) + '|' + r.afdeling; if (!groepen.has(k)) groepen.set(k, {kas: kdbKasVan(r.kas)?.naam || r.kas, kasK: kdbSleutel(r.kas), afd: r.afdeling, rijen: []}); groepen.get(k).rijen.push(r); });
+  const gs = [...groepen.values()].sort((a, b) => kdbNaarKolom(a.kas, b.kas) || kdbNaarKolom(a.afd, b.afd));
+  // afwijkingen van de laatste 7 dagen bovenaan
+  const week = kdbDagen(7), af = l.filter(r => r.datum >= week && (kdbRood(r, 'ec') || kdbRood(r, 'ph')));
+  const afRegels = af.sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 10).map(r => `${esc(kdbKasVan(r.kas)?.naam || r.kas)}${r.afdeling ? ' ' + esc(r.afdeling) : ''} · ${esc(KDB_PLEKKEN.find(p => p[0] === r.plek)[1])}: ${[kdbRood(r, 'ec') ? `EC <b class="rood">${kdbFmt(kdbGetal(r.ec))}</b>` : '', kdbRood(r, 'ph') ? `pH <b class="rood">${kdbFmt(kdbGetal(r.ph))}</b>` : ''].filter(Boolean).join(', ')} <small class="grijs">${esc(datumKort(r.datum))}</small>`);
+  const keuze = `<div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px"><span class="hint" style="margin:0">Grafiek van</span><div class="pnoSeg">${[['alle', 'Alle plekken'], ...KDB_PLEKKEN.map(p => [p[0], p[1]])].map(([k, t]) => `<button class="${KDB.plek === k ? 'aan' : ''}" onclick="KDB.plek='${k}';render(true)">${t}</button>`).join('')}</div></div>`;
+  const alert = afRegels.length ? `<section class="kaartje"><h4>⚠️ Buiten het streefbereik <small>laatste 7 dagen</small></h4><p style="margin:0;line-height:1.7">${afRegels.join('<br>')}${af.length > 10 ? `<br><small class="grijs">en nog ${af.length - 10} andere</small>` : ''}</p></section>` : '';
+  if (!gs.length) return alert + `<section class="kaartje"><p class="hint">Nog geen metingen in deze periode${KDB.kas ? ' voor deze kas' : ''}.${inv ? ' Tik op "Meting invullen".' : ''}</p></section>`;
+  const kaart = g => {
+    const weken = new Map();   // week → plek → laatste meting van die week
+    g.rijen.slice().sort((a, b) => a.datum.localeCompare(b.datum)).forEach(r => { const w = kdbWeekTekst(r.datum); if (!weken.has(w)) weken.set(w, {}); weken.get(w)[r.plek] = r; });
+    const wl = [...weken].sort((a, b) => b[0].localeCompare(a[0]));
+    const kopCel = (p, veld) => { const b = kdbBereik(kdbStreef(p[0])?.[veld]); return `<th class="r">${p[1]} ${veld === 'ec' ? 'EC' : 'pH'}${b ? `<br><small class="grijs">${esc(b)}</small>` : ''}</th>`; };
+    const cel = (m, veld) => { const v = m ? kdbGetal(m[veld]) : null; return `<td class="r ${m && kdbRood(m, veld) ? 'rood' : ''}" ${m ? `title="${esc(datumKort(m.datum))}"` : ''}>${v == null ? '<span class="grijs">·</span>' : kdbFmt(v)}</td>`; };
+    const laatste = g.rijen.reduce((a, r) => r.datum > a ? r.datum : a, '');
+    return `<section class="kaartje"><h4>🏠 ${esc(g.kas)}${g.afd ? ' · afd ' + esc(g.afd) : ''} <small>laatste meting ${esc(datumKort(laatste))}</small></h4>
+      ${keuze}${kdbGrafiek(g.rijen, 'ec')}${kdbGrafiek(g.rijen, 'ph')}
+      <div class="pnoLegenda">${KDB_PLEKKEN.filter(p => KDB.plek === 'alle' || KDB.plek === p[0]).map(p => `<span><i style="background:${p[3]}"></i>${p[1]}</span>`).join('')}<span><i style="background:#c62828;border-radius:50%"></i>buiten streef</span></div>
+      <p class="hint" style="margin:8px 0 4px">Per week de laatste meting. Rood = buiten het streefbereik.</p>
+      <div style="overflow-x:auto"><table class="prTabel"><tr><th>Week</th>${KDB_PLEKKEN.map(p => kopCel(p, 'ec')).join('')}${KDB_PLEKKEN.map(p => kopCel(p, 'ph')).join('')}</tr>
+      ${wl.map(([w, o]) => `<tr><td><b>${esc(w.slice(5))}</b> <small class="grijs">${esc(w.slice(0, 4))}</small></td>${KDB_PLEKKEN.map(p => cel(o[p[0]], 'ec')).join('')}${KDB_PLEKKEN.map(p => cel(o[p[0]], 'ph')).join('')}</tr>`).join('')}</table></div>
+      <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Losse metingen (${g.rijen.length})</summary><div style="overflow-x:auto"><table class="prTabel">
+      <tr><th>Dag</th><th>Plek</th><th class="r">EC</th><th class="r">pH</th><th></th></tr>
+      ${g.rijen.slice().sort((a, b) => b.datum.localeCompare(a.datum) || kdbNaarKolom(a.plek, b.plek)).map(r => `<tr><td>${esc(sorDatum(r.datum))}</td><td>${esc(KDB_PLEKKEN.find(p => p[0] === r.plek)[1])}</td>
+        <td class="r ${kdbRood(r, 'ec') ? 'rood' : ''}">${kdbFmt(kdbGetal(r.ec))}</td><td class="r ${kdbRood(r, 'ph') ? 'rood' : ''}">${kdbFmt(kdbGetal(r.ph))}</td>
+        <td>${inv ? `<button class="knop licht klein" title="Verwijderen" onclick="kdbWeg('kas_metingen','${esc(r.id)}')">🗑</button>` : ''}</td></tr>`).join('')}</table></div></details>
+      ${inv ? `<div class="rij" style="margin-top:8px"><button class="knop licht klein" onclick="kdbMeting('${esc(g.kasK)}','${esc(g.afd)}')">＋ Meting voor deze afdeling</button></div>` : ''}</section>`;
+  };
+  return alert + gs.map(kaart).join('');
+}
+// de snelle invoer: één formulier met de vier meetplekken onder elkaar
+async function kdbMeting(kasK, afd) {
+  if (!kdbMagInvoer()) { toast('Je mag geen metingen invoeren', 1); return; }
+  const L = KDB.laatste, kas0 = kasK || L.kas || KDB.kas || kdbKasLijst()[0]?.k, datum0 = L.datum || vandaag(), afd0 = afd ?? (kasK ? '' : L.afd || '');
+  const bestaand = kasK ? (KDB.mt || []).filter(r => kdbSleutel(r.kas) === kasK && r.afdeling === (afd || '') && r.datum === datum0) : [];
+  const bij = (p, veld) => { const m = bestaand.find(r => r.plek === p); return m && m[veld] != null ? m[veld] : ''; };
+  const rij = ([p, kort, lang]) => { const s = kdbStreef(p) || {};
+    return `<div class="rij" style="gap:6px;margin-bottom:6px"><div style="flex:0 0 76px;line-height:1.2"><b>${kort}</b><br><small class="grijs">${lang}</small></div>
+      <input class="veld" style="min-width:0;flex:1" data-k="${p}_ec" type="number" inputmode="decimal" step="any" placeholder="EC ${esc(kdbBereik(s.ec))}" value="${esc(bij(p, 'ec'))}">
+      <input class="veld" style="min-width:0;flex:1" data-k="${p}_ph" type="number" inputmode="decimal" step="any" placeholder="pH ${esc(kdbBereik(s.ph))}" value="${esc(bij(p, 'ph'))}"></div>`; };
+  const afdL = kdbAfdelingen(kas0);
+  const w = await formulier('🧪 EC en pH invullen', [
+    ...kdbKasVelden(kas0),
+    {k: 'afdeling', label: 'Afdeling / Dział', waarde: afd0, lijst: afdL, placeholder: 'bijv. 1, 1-2 of 3'},
+    {k: 'datum', label: 'Datum / Data', type: 'date', waarde: datum0},
+    {type: 'html', waarde: KDB_PLEKKEN.map(rij).join('')},
+    {type: 'uitleg', waarde: 'Vul in wat je gemeten hebt; wat leeg blijft, wordt niet bewaard. Staat er voor deze dag en plek al een meting, dan wordt die verbeterd.'}],
+    'Opslaan', v => {
+      if (v.kas === '__nieuw' && !v.kas_nieuw) return ['Vul de naam van de kas in', 'kas_nieuw']; if (!v.datum) return ['Kies een datum', 'datum'];
+      let n = 0;
+      for (const [p, kort] of KDB_PLEKKEN) {
+        const ec = kdbGetal(v[p + '_ec']), ph = kdbGetal(v[p + '_ph']);
+        if (v[p + '_ec'] && ec == null) return [`${kort}: de EC is geen getal`, p + '_ec']; if (v[p + '_ph'] && ph == null) return [`${kort}: de pH is geen getal`, p + '_ph'];
+        if (ec != null && (ec < 0 || ec > 10)) return [`${kort}: een EC van ${ec} lijkt niet te kloppen (0 tot 10 mS/cm)`, p + '_ec'];
+        if (ph != null && (ph < 0 || ph > 14)) return [`${kort}: een pH van ${ph} lijkt niet te kloppen (0 tot 14)`, p + '_ph'];
+        if (ec != null || ph != null) n++;
+      }
+      return n ? '' : 'Vul minstens één EC of pH in';
+    });
+  if (!w) return;
+  const {kas, perceel_id} = kdbKasUitFormulier(w), afdeling = (w.afdeling || '').trim(), door = naamMe();
+  const rijen = KDB_PLEKKEN.map(([p]) => ({p, ec: kdbGetal(w[p + '_ec']), ph: kdbGetal(w[p + '_ph'])})).filter(x => x.ec != null || x.ph != null)
+    .map(x => ({perceel_id, kas, afdeling, datum: w.datum, plek: x.p, ec: x.ec, ph: x.ph, door}));
+  const {error} = await sb.from('kas_metingen').upsert(rijen, {onConflict: 'kas,afdeling,datum,plek'});
+  if (error) { toast('Opslaan lukte niet: ' + foutTekst(error), 1); return; }
+  KDB.laatste = {kas: kdbSleutel(kas), datum: w.datum, afd: afdeling};
+  const buiten = rijen.filter(r => kdbRood(r, 'ec') || kdbRood(r, 'ph')).length;
+  toast(`✓ ${rijen.length} ${rijen.length === 1 ? 'meetplek' : 'meetplekken'} opgeslagen${buiten ? ` · ${buiten} buiten het streefbereik` : ''}`);
+  await kdbLaad(true);
+}
+async function kdbStreefBewerk() {
+  if (!kdbMagInvoer()) return;
+  const rij = ([p, kort, lang]) => { const s = kdbStreef(p) || {ec: [], ph: []}, v = x => x == null ? '' : x;
+    const inv = (k, ph, w) => `<input class="veld" style="min-width:0;flex:1;padding:8px" data-k="${p}_${k}" type="number" inputmode="decimal" step="any" placeholder="${ph}" value="${esc(v(w))}">`;
+    return `<div style="margin-bottom:8px"><b>${kort}</b> <small class="grijs">${lang}</small>
+      <div class="rij" style="gap:6px;margin-top:3px"><span class="hint" style="margin:0;flex:0 0 28px">EC</span>${inv('ec_min', 'van', s.ec[0])}${inv('ec_max', 'tot', s.ec[1])}</div>
+      <div class="rij" style="gap:6px;margin-top:3px"><span class="hint" style="margin:0;flex:0 0 28px">pH</span>${inv('ph_min', 'van', s.ph[0])}${inv('ph_max', 'tot', s.ph[1])}</div></div>`; };
+  const w = await formulier('⚙️ Streefwaarden EC en pH', [
+    {type: 'html', waarde: KDB_PLEKKEN.map(rij).join('')},
+    {type: 'uitleg', waarde: 'Het bereik waarbinnen een meting goed is, per meetplek en voor alle kassen. Een leeg vak betekent: geen grens aan die kant. De standaard komt uit de Excel (Ec pH afd 1 tot 5).'}],
+    'Opslaan', v => { for (const [p, kort] of KDB_PLEKKEN) for (const veld of ['ec', 'ph']) {
+      const a = kdbGetal(v[`${p}_${veld}_min`]), b = kdbGetal(v[`${p}_${veld}_max`]);
+      if (a != null && b != null && a > b) return [`${kort} ${veld === 'ec' ? 'EC' : 'pH'}: "van" is hoger dan "tot"`, `${p}_${veld}_min`]; } return ''; });
+  if (!w) return;
+  const nu = new Date().toISOString(), door = naamMe();
+  const rijen = KDB_PLEKKEN.map(([p]) => ({plek: p, ec_min: kdbGetal(w[p + '_ec_min']), ec_max: kdbGetal(w[p + '_ec_max']), ph_min: kdbGetal(w[p + '_ph_min']), ph_max: kdbGetal(w[p + '_ph_max']), door, updated_at: nu}));
+  const {error} = await sb.from('kas_streefwaarden').upsert(rijen, {onConflict: 'plek'});
+  if (error) { toast('Opslaan lukte niet: ' + foutTekst(error), 1); return; }
+  toast('✓ Streefwaarden opgeslagen'); await kdbLaad(true);
+}
+async function kdbWeg(tabel, id) {
+  if (!kdbMagInvoer() || !['kas_metingen', 'kas_dagboek', 'kas_drainmonsters'].includes(tabel)) return;
+  if (!await bevestig('Verwijderen?', 'Dit kun je niet terugzetten.')) return;
+  const oud = tabel === 'kas_dagboek' ? (KDB.dg || []).find(r => r.id === id) : null;
+  const {error} = await sb.from(tabel).delete().eq('id', id);
+  if (error) { toast('Verwijderen lukte niet: ' + foutTekst(error), 1); return; }
+  if (oud) fotosOpruimen(oud.fotos, []);
+  toast('🗑️ Verwijderd'); await kdbLaad(true);
+}
+
+// ---- dagboek ----
+function kdbHtmlDagboek(inv) {
+  const l = kdbKies(KDB.dg).slice().sort((a, b) => b.datum.localeCompare(a.datum) || String(b.created_at).localeCompare(String(a.created_at)));
+  if (!l.length) return `<section class="kaartje"><p class="hint">Nog geen notities in deze periode${KDB.kas ? ' voor deze kas' : ''}.${inv ? ' Tik op "Notitie".' : ''}</p></section>`;
+  const regel = r => `<div style="padding:8px 0;border-bottom:1px solid #0000001a;${inv ? 'cursor:pointer' : ''}" ${inv ? `onclick="kdbNotitie('${esc(r.id)}')"` : ''}>
+    <div class="rij" style="justify-content:space-between;align-items:flex-start"><div><b>${esc(sorDatum(r.datum))}</b> · ${esc(kdbKasVan(r.kas)?.naam || r.kas)}${r.afdeling ? ' · afd ' + esc(r.afdeling) : ''}</div>
+      ${inv ? `<button class="knop licht klein" title="Verwijderen" onclick="event.stopPropagation();kdbWeg('kas_dagboek','${esc(r.id)}')">🗑</button>` : ''}</div>
+    <div style="white-space:pre-wrap;margin-top:2px">${esc(r.tekst)}</div>
+    ${r.uren != null || r.personen != null ? `<small class="grijs">⏱ ${r.uren != null ? fmt(+r.uren, 1) + ' uur' : ''}${r.uren != null && r.personen != null ? ' · ' : ''}${r.personen != null ? r.personen + ' ' + (+r.personen === 1 ? 'persoon' : 'personen') : ''}</small>` : ''}
+    ${typeof fotoRij === 'function' ? fotoRij(r.fotos) : ''}</div>`;
+  return `<section class="kaartje"><p class="hint" style="margin:0 0 4px">${l.length} ${l.length === 1 ? 'notitie' : 'notities'}${inv ? ' · tik op een notitie om hem aan te passen' : ''}</p>${l.map(regel).join('')}</section>`;
+}
+async function kdbNotitie(id) {
+  if (!kdbMagInvoer()) { toast('Je mag geen notities schrijven', 1); return; }
+  const oud = id ? (KDB.dg || []).find(r => r.id === id) : null, L = KDB.laatste, kas0 = oud ? kdbSleutel(oud.kas) : L.kas || KDB.kas || kdbKasLijst()[0]?.k;
+  const w = await formulier(oud ? '📒 Notitie aanpassen' : '📒 Nieuwe notitie', [
+    ...kdbKasVelden(kas0),
+    {k: 'afdeling', label: 'Afdeling / Dział', waarde: oud ? oud.afdeling : L.afd || '', lijst: kdbAfdelingen(kas0), placeholder: 'mag leeg blijven'},
+    {k: 'datum', label: 'Datum / Data', type: 'date', waarde: oud?.datum || vandaag()},
+    {k: 'tekst', label: 'Observatie / Obserwacja', type: 'textarea', rows: 5, waarde: oud?.tekst || '', placeholder: 'Wat is er gezien of gedaan?'},
+    {k: 'uren', label: 'Uren totaal / Godziny', type: 'number', waarde: oud?.uren ?? ''},
+    {k: 'personen', label: 'Aantal personen / Osoby', type: 'number', waarde: oud?.personen ?? ''},
+    fotoVeld(oud?.fotos || [])],
+    'Opslaan', v => v.kas === '__nieuw' && !v.kas_nieuw ? ['Vul de naam van de kas in', 'kas_nieuw'] : !v.datum ? ['Kies een datum', 'datum'] : !v.tekst ? ['Schrijf wat je zag of deed', 'tekst'] : '');
+  if (!w) return;
+  const {kas, perceel_id} = kdbKasUitFormulier(w), personen = kdbGetal(w.personen);
+  const rij = {perceel_id, kas, afdeling: (w.afdeling || '').trim(), datum: w.datum, tekst: w.tekst, uren: kdbGetal(w.uren), personen: personen == null ? null : Math.round(personen), fotos: w.fotos || [], door: oud?.door || naamMe()};
+  const {error} = oud ? await sb.from('kas_dagboek').update(rij).eq('id', oud.id) : await sb.from('kas_dagboek').insert(rij);
+  if (error) { toast('Opslaan lukte niet: ' + foutTekst(error), 1); return; }
+  if (oud) fotosOpruimen(oud.fotos, rij.fotos);
+  KDB.laatste = {...KDB.laatste, kas: kdbSleutel(kas), afd: rij.afdeling};
+  toast('✓ Notitie opgeslagen'); await kdbLaad(true);
+}
+
+// ---- drainmonsters ----
+function kdbHtmlDrain(inv) {
+  const l = kdbKies(KDB.dr).slice().sort((a, b) => b.datum.localeCompare(a.datum) || kdbNaarKolom(a.kas, b.kas));
+  if (!l.length) return `<section class="kaartje"><p class="hint">Nog geen drainmonsters in deze periode${KDB.kas ? ' voor deze kas' : ''}.${inv ? ' Voeg er een toe of lees het lab-bestand in.' : ''}</p></section>`;
+  const dr = kdbStreef('drain'), w = (r, k) => kdbGetal((r.waarden || {})[k]);
+  const rij = r => `<tr class="klik" onclick="kdbMonster('${esc(r.id)}')"><td>${esc(sorDatum(r.datum))}</td><td><b>${esc(kdbKasVan(r.kas)?.naam || r.kas)}</b>${r.afdeling ? ' <small>afd ' + esc(r.afdeling) + '</small>' : ''}</td>
+    <td>${esc(r.teelt || r.ras || '')}</td><td class="r ${kdbBuiten(kdbGetal(r.ec), dr?.ec) ? 'rood' : ''}">${kdbFmt(kdbGetal(r.ec))}</td><td class="r ${kdbBuiten(kdbGetal(r.ph), dr?.ph) ? 'rood' : ''}">${kdbFmt(kdbGetal(r.ph))}</td>
+    ${KDB_TABEL_ELEMENTEN.map(k => `<td class="r">${kdbFmt(w(r, k))}</td>`).join('')}</tr>`;
+  return `<section class="kaartje"><p class="hint" style="margin:0 0 8px">${l.length} monsters · EC en pH rood als ze buiten het streefbereik van de meetplek Drain vallen (${esc(kdbBereik(dr?.ec))} en ${esc(kdbBereik(dr?.ph))}). Elementen in mmol/l. Tik op een regel voor alle elementen.</p>
+    <div style="overflow-x:auto"><table class="prTabel"><tr><th>Dag</th><th>Kas</th><th>Teelt</th><th class="r">EC</th><th class="r">pH</th>${KDB_TABEL_ELEMENTEN.map(k => `<th class="r">${k}</th>`).join('')}</tr>${l.map(rij).join('')}</table></div></section>`;
+}
+async function kdbMonster(id) {
+  const oud = id ? (KDB.dr || []).find(r => r.id === id) : null, inv = kdbMagInvoer(), L = KDB.laatste, kas0 = oud ? kdbSleutel(oud.kas) : L.kas || KDB.kas || kdbKasLijst()[0]?.k;
+  const ow = oud?.waarden || {};
+  if (!inv) { if (oud) toast(`${oud.kas}${oud.afdeling ? ' ' + oud.afdeling : ''}: ` + Object.entries(ow).map(([k, v]) => `${k} ${kdbFmt(kdbGetal(v))}`).join(' · ')); return; }
+  const w = await formulier(oud ? '🧫 Drainmonster' : '🧫 Nieuw drainmonster', [
+    ...kdbKasVelden(kas0),
+    {k: 'afdeling', label: 'Afdeling', waarde: oud?.afdeling || '', lijst: kdbAfdelingen(kas0), placeholder: 'mag leeg blijven'},
+    {k: 'datum', label: 'Datum van de monstername', type: 'date', waarde: oud?.datum || vandaag()},
+    {k: 'monsternaam', label: 'Monsternummer van het lab', waarde: oud?.monsternaam || ''},
+    {k: 'teelt', label: 'Teelt', waarde: oud?.teelt || '', placeholder: 'bijv. 2026 H Stek Opera'},
+    {k: 'ras', label: 'Ras', waarde: oud?.ras || ''},
+    {k: 'lab', label: 'Lab of adviseur', waarde: oud?.lab || ''},
+    {k: 'ec', label: 'EC (mS/cm)', type: 'number', waarde: oud?.ec ?? ''},
+    {k: 'ph', label: 'pH', type: 'number', waarde: oud?.ph ?? ''},
+    ...KDB_ELEMENTEN.map(([s, n, e]) => ({k: 'el_' + s, label: `${s} · ${n} (${e})`, type: 'number', waarde: ow[s] ?? ''})),
+    {k: 'opmerking', label: 'Opmerking', type: 'textarea', waarde: oud?.opmerking || ''}],
+    'Opslaan', v => v.kas === '__nieuw' && !v.kas_nieuw ? ['Vul de naam van de kas in', 'kas_nieuw'] : !v.datum ? ['Kies een datum', 'datum'] : '');
+  if (!w) return;
+  const {kas, perceel_id} = kdbKasUitFormulier(w), waarden = {};
+  KDB_ELEMENTEN.forEach(([s]) => { const x = kdbGetal(w['el_' + s]); if (x != null) waarden[s] = x; });
+  const rij = {perceel_id, kas, afdeling: (w.afdeling || '').trim(), datum: w.datum, monsternaam: w.monsternaam || null, teelt: w.teelt || null, ras: w.ras || null, lab: w.lab || null,
+    ec: kdbGetal(w.ec), ph: kdbGetal(w.ph), waarden, opmerking: w.opmerking || null, door: oud?.door || naamMe()};
+  const {error} = oud ? await sb.from('kas_drainmonsters').update(rij).eq('id', oud.id) : await sb.from('kas_drainmonsters').insert(rij);
+  if (error) { toast(/duplicate|unique/i.test(error.message || '') ? 'Dit monsternummer is al ingevoerd' : 'Opslaan lukte niet: ' + foutTekst(error), 1); return; }
+  KDB.laatste = {...KDB.laatste, kas: kdbSleutel(kas)};
+  toast('✓ Monster opgeslagen'); await kdbLaad(true);
+}
+
+// ---- de lab-uitslag (Drain monsters.xlsx van het lab) inlezen ----
+// kop van een kolom: zonder de verborgen regeleinden van Excel ("pH_x000D_"), hoofdletters en leestekens
+const kdbKop = v => normTekst(String(v ?? '').replace(/_x000d_/gi, ' '));
+const kdbDatum = v => {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return v > 20000 && v < 80000 ? new Date(Math.round((Math.floor(v) - 25569) * 864e5)).toISOString().slice(0, 10) : null;
+  const t = String(v).trim(), m = t.match(/^(\d{4})-(\d{2})-(\d{2})/) || t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  if (!m) return null; return m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}` : `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+};
+// geeft de regels, of null als dit geen lab-uitslag lijkt (kolommen tijdstip, locatie en pH/EC of elementen moeten er zijn)
+function kdbLeesLab(bladen) {
+  const uit = []; let gevonden = false, overgeslagen = 0;
+  for (const b of bladen) {
+    const h = b.rijen.slice(0, 10).findIndex(r => (r || []).some(v => /^(tijdstip|datum)/.test(kdbKop(v))) && (r || []).some(v => /^(locatie|kas)$/.test(kdbKop(v))));
+    if (h < 0) continue;
+    const K = (b.rijen[h] || []).map(kdbKop), kol = re => K.findIndex(k => k && re.test(k));
+    const c = {datum: kol(/^(tijdstip|datum)/), naam: kol(/^monsternaam/), kas: kol(/^(locatie|kas)$/), teelt: kol(/^teelt$/), ras: kol(/^ras$/), lab: kol(/^adviseur/), type: kol(/^monstertype/), opm: kol(/^opmerking/), ph: kol(/^ph$/), ec: kol(/^ec( |$)/)};
+    const el = KDB_ELEMENTEN.map(([s, n]) => [s, kol(new RegExp('^' + s.toLowerCase() + ' ' + n.toLowerCase()))]).filter(x => x[1] >= 0);
+    if (c.datum < 0 || c.kas < 0 || (c.ph < 0 && c.ec < 0 && !el.length)) continue;
+    gevonden = true;
+    const t = (r, i) => { const x = i >= 0 ? r[i] : null; return x == null || String(x).trim() === '' ? null : String(x).trim(); };
+    for (const r of b.rijen.slice(h + 1)) {
+      if (!r) continue; const datum = kdbDatum(r[c.datum]), kasTxt = t(r, c.kas); if (!datum || !kasTxt) continue;
+      const type = t(r, c.type); if (type && !/drain/i.test(type)) { overgeslagen++; continue; }
+      const waarden = {}; el.forEach(([s, i]) => { const x = kdbGetal(r[i]); if (x != null) waarden[s] = x; });
+      uit.push({datum, kasTxt, monsternaam: t(r, c.naam), teelt: t(r, c.teelt), ras: t(r, c.ras), lab: t(r, c.lab), ec: kdbGetal(r[c.ec]), ph: kdbGetal(r[c.ph]), waarden, opmerking: t(r, c.opm)});
+    }
+  }
+  return gevonden ? {rijen: uit, overgeslagen} : null;
+}
+const kdbMonsterSleutel = r => r.monsternaam ? 'n:' + r.monsternaam : ['d', r.datum, kdbSleutel(r.kas || r.kasTxt), r.teelt || '', r.ec ?? '', r.ph ?? ''].join('|');
+async function kdbLabInlezen() {
+  if (!kdbMagInvoer()) { toast('Je mag geen monsters inlezen', 1); return; }
+  const f = await kiesBestand('.xlsx'); if (!f) return;
+  let gelezen;
+  try { if (/\.xls$/i.test(f.name)) throw new Error('Oude .xls-bestanden kan ik niet lezen. Sla het op als .xlsx.'); gelezen = kdbLeesLab(await leesXlsx(await f.arrayBuffer(), false)); }
+  catch (e) { toast(e.message || String(e), 1); return; }
+  if (!gelezen || !gelezen.rijen.length) { toast(`In ${f.name} herken ik geen labuitslag. Ik zoek kolommen als Tijdstip monstername, Locatie, pH, EC en K - Kalium.`, 1); return; }
+  const rijen = gelezen.rijen, van = rijen.reduce((a, r) => r.datum < a ? r.datum : a, '9999'), tot = rijen.reduce((a, r) => r.datum > a ? r.datum : a, '0000');
+  let bestaand; try { bestaand = await kdbHaal('kas_drainmonsters', van, tot); } catch (e) { toast(foutTekst(e), 1); return; }
+  const al = new Set(bestaand.map(kdbMonsterSleutel)), nieuw = [], gezien = new Set();
+  rijen.forEach(r => { const k = kdbMonsterSleutel(r); if (al.has(k) || gezien.has(k)) return; gezien.add(k); nieuw.push(r); });
+  const perKas = Object.entries(nieuw.reduce((a, r) => { const n = kdbKasVan(r.kasTxt)?.naam || r.kasTxt.replace(/^kas\s+/i, ''); a[n] = (a[n] || 0) + 1; return a; }, {})).map(([k, n]) => `${esc(k)}: ${n}`).join(', ');
+  const ok = await formulier('Lab-bestand inlezen', [{type: 'uitleg', waarde: `<b>${rijen.length}</b> monsters gevonden van ${esc(sorDatum(van))} t/m ${esc(sorDatum(tot))}; <b>${nieuw.length}</b> zijn nieuw${perKas ? ` (${perKas})` : ''}, de rest staat er al.
+    ${gelezen.overgeslagen ? `<br>${gelezen.overgeslagen} regels zijn geen drainwater en sla ik over.` : ''}<br><br>Bedrijf, plantendeel, barcode en label lees ik niet in. De afdeling staat niet in het lab-bestand: die kun je later bij het monster invullen.`}], nieuw.length ? 'Inlezen' : 'Sluiten');
+  if (!ok || !nieuw.length) return;
+  const door = naamMe(), fouten = [];
+  const rows = nieuw.map(r => { const x = kdbKasVan(r.kasTxt); return {perceel_id: x?.id || null, kas: x?.naam || r.kasTxt.replace(/^kas\s+/i, '').trim(), afdeling: '', datum: r.datum, monsternaam: r.monsternaam, teelt: r.teelt, ras: r.ras, lab: r.lab, ec: r.ec, ph: r.ph, waarden: r.waarden, opmerking: r.opmerking, door}; });
+  for (let i = 0; i < rows.length; i += 200) { const {error} = await sb.from('kas_drainmonsters').insert(rows.slice(i, i + 200)); if (error) fouten.push(error.message); }
+  toast(fouten.length ? 'Niet alles is ingelezen: ' + fouten[0] : `✓ ${rows.length} monsters ingelezen`, fouten.length ? 1 : 0);
+  if (van < kdbVan()) { KDB.weken = Math.min(52, Math.ceil((Date.now() - new Date(van + 'T12:00:00')) / 6048e5) + 1); }
+  await kdbLaad(true);
+}
+/* ============ VERKOOPVERWACHTING NAAR TEELTPLAN (omgekeerde planning) ============
+   Dit stuk vult de bestaande teeltplanning (450) aan en vervangt niets:
+   - 450 rekent al terug van verwachte verkoop (per ras en planttype, in één teeltjaar) naar ha veld, moederplanten,
+     kas en PBM, met de kengetallen uit "Kengetallen" en de Excel-import van "Planning basismateriaal".
+   - Nieuw hier: de verwachting per VERKOOPJAAR, ras en type (Tray, Minitray, Stek, ...), meerdere jaren naast elkaar,
+     in te voeren of uit de forecast-Excel (Ras | Type | aantallen per jaar) in te lezen, zonder verkopers;
+   - een koppeling van elk type naar een plek in de teeltplanning (opkweekdoel of verkoop van een planttype), met één knop
+     die de verwachting daar invult, waarna 450 het doorrekent (dezelfde kengetallen, rassen en regels);
+   - een overzicht per ras: verwacht, wat er in het plan staat, nodig (ha, PBM), wat al ingedeeld/gepland/geplant is,
+     en het tekort of overschot.
+   Eigen tabel: verkoop_verwachting (sql/2026-12-12-verkoopverwachting.sql). De koppeling type -> doel wordt bewaard in de
+   standaardrij van de teeltplanning (data.vtpMap), dus daar is geen aparte tabel voor nodig.
+   Alle namen beginnen met vtp / VTP. Gebruikt uit 450: TP, tpRassen, tpReken, tpData, tpRij, tpBewaarRij, tpStdWijzig, tpIndeling,
+   tpIndHa, tpVoorraad, tpG, tpN, tpImpRas, tpImpOpkKey, tpImpKop, tpImpGetal, tpImpRasOk, tpRasSoort, laadTeeltplan, TP_PROD, TP_OPK, TP_BM. */
+const VTP = {geladen: false, laadt: false, fout: null, rijen: [], jaar: null, blad: 'overzicht', extra: []};
+// wie mag aanpassen: hetzelfde als bij de teeltplanning (en de tabel laat dat ook alleen die mensen doen)
+const vtpMag = () => !archief && !isApparaat() && (isBeheerder() || mag('taken_toevoegen') || mag('resultaten_beheren'));
+const vtpZiet = () => !isApparaat();
+const vtpJaarVan = id => { const m = String(seizoenNaam(id) || '').match(/20\d\d/); return m ? +m[0] : null; };
+const vtpJaar = () => VTP.jaar || vtpJaarVan(bekeken) || new Date().getFullYear();
+const vtpJaren = () => { const nu = vtpJaarVan(bekeken) || new Date().getFullYear(); return [...new Set([nu - 1, nu, nu + 1, nu + 2, nu + 3, vtpJaar(), ...VTP.rijen.map(x => +x.jaar)])].sort((a, b) => a - b); };
+const vtpTypen = () => [...new Set([...VTP.rijen.map(x => x.type), ...VTP.extra])].sort((a, b) => a.localeCompare(b, 'nl'));
+const vtpSl = t => normTekst(t).replace(/\s+/g, '');
+const vtpAantal = (jaar, rid, type) => VTP.rijen.find(x => +x.jaar === +jaar && x.ras_id === rid && x.type === type)?.aantal;
+const vtpSom = (jaar, rid) => vtpTypen().reduce((a, t) => a + (+vtpAantal(jaar, rid, t) || 0), 0);
+
+async function vtpLaad() {
+  if (VTP.laadt) return; VTP.laadt = true;
+  const uit = []; let fout = null;
+  for (let van = 0; van < 200000; van += 1000) {   // de database geeft er nooit meer dan 1000 per keer
+    const {data, error} = await sb.from('verkoop_verwachting').select('*').range(van, van + 999);
+    if (error) { fout = error; break; } uit.push(...(data || [])); if ((data || []).length < 1000) break;
+  }
+  VTP.laadt = false; VTP.geladen = true; VTP.rijen = fout ? [] : uit;
+  VTP.fout = fout ? (/verkoop_verwachting|schema cache|does not exist|Could not find/i.test(fout.message || '') ? 'sql' : foutTekst(fout)) : null;
+  VTP.extra = VTP.extra.filter(t => !VTP.rijen.some(x => x.type === t)); render(true);
+}
+function vtpHerlaad() { VTP.geladen = false; render(true); }
+
+// ---------- koppeling type -> plek in de teeltplanning ----------
+// 'opk:tray' = opkweekdoel Tray, 'verk:HS' = verkoop A-planten stek hangend, '' = telt niet mee
+const vtpDoelen = () => [...TP_OPK.map(o => ['opk:' + o.k, 'Opkweek: ' + o.naam]), ...[...TP_PROD, ...TP_BM].map(p => ['verk:' + p.k, 'Verkoop: ' + (p.naam || p.kort)])];
+const vtpDoelOk = d => (vtpDoelen().some(x => x[0] === d) ? d : '');
+function vtpAuto(t) {   // voorstel op de naam, met dezelfde herkenning als de Excel-import van de teeltplanning
+  const o = tpImpOpkKey(t); if (o && o[0] !== '?') return 'opk:' + o;
+  const v = tpImpKop(t, false); return v.length === 1 ? 'verk:' + v[0] : '';
+}
+const vtpDoel = t => { const m = tpData(null).vtpMap || {}; return vtpDoelOk(t in m ? m[t] : vtpAuto(t)); };
+const vtpDoelNaam = d => vtpDoelen().find(x => x[0] === d)?.[1] || 'telt niet mee';
+async function vtpZetDoel(t, d) { if (!vtpMag()) return; if (await tpStdWijzig(x => ({...x, vtpMap: {...(x.vtpMap || {}), [t]: d}}))) toast(`✓ ${t}: ${vtpDoelNaam(d)}`); }
+// verwachting van één ras in één jaar, per doel in de teeltplanning
+function vtpPerDoel(rid, jaar) {
+  const uit = {}; vtpTypen().forEach(t => { const n = +vtpAantal(jaar, rid, t) || 0, d = vtpDoel(t); if (n && d) uit[d] = (uit[d] || 0) + n; });
+  return uit;
+}
+// wat er nu in de teeltplanning (van het bekeken teeltjaar) voor dat doel staat; een "actueel" getal gaat voor, net als in tpReken
+const vtpInPlan = (rid, d) => { const [s, k] = d.split(':'), dd = tpData(rid); return s === 'opk' ? tpN(dd.opkweek?.[k]) : tpN(dd.act?.[k]) || tpN(dd.verkoop?.[k]); };
+
+// ---------- invoer ----------
+async function vtpZet(rid, type, waarde) {
+  if (!vtpMag()) return; const jaar = vtpJaar(), n = tpN(waarde), oud = VTP.rijen.find(x => +x.jaar === jaar && x.ras_id === rid && x.type === type);
+  if (!n) {   // leeg of 0 = geen verwachting
+    if (!oud) return;
+    const {error} = await sb.from('verkoop_verwachting').delete().eq('id', oud.id);
+    if (error) { toast(foutTekst(error), 1); render(true); return; }
+    VTP.rijen = VTP.rijen.filter(x => x !== oud); vtpSommen(); return;
+  }
+  const {data, error} = await sb.from('verkoop_verwachting').upsert({jaar, ras_id: rid, type, aantal: Math.round(n), bijgewerkt: new Date().toISOString(), door: naamMe()}, {onConflict: 'jaar,ras_id,type'}).select().single();
+  if (error) { toast((/verkoop_verwachting|schema cache/i.test(error.message) ? 'Draai eerst 2026-12-12-verkoopverwachting.sql in Supabase. ' : '') + foutTekst(error), 1); render(true); return; }
+  VTP.rijen = [...VTP.rijen.filter(x => x !== oud), data]; vtpSommen();
+}
+// alleen de totalen bijwerken, zodat je in de vakjes kunt blijven typen
+function vtpSommen() {
+  const jaar = vtpJaar(), rs = tpRassen(), zet = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = tpG(v); };
+  vtpTypen().forEach((t, i) => zet('vtpT' + i, rs.reduce((a, r) => a + (+vtpAantal(jaar, r.id, t) || 0), 0)));
+  rs.forEach(r => zet('vtpR' + r.id, vtpSom(jaar, r.id))); zet('vtpAlles', rs.reduce((a, r) => a + vtpSom(jaar, r.id), 0));
+}
+async function vtpTypeErbij() {
+  const w = await formulier('＋ Type verwachting', [{k: 't', label: 'Naam (zoals in de forecast)', lijst: [...new Set([...TP_OPK.map(o => o.naam), ...TP_PROD.map(p => p.naam)])], placeholder: 'bijv. Tray'}], 'Toevoegen', r => r.t.trim() ? '' : ['Geef het type een naam', 't']);
+  const t = w?.t?.trim(); if (!t) return;
+  if (vtpTypen().some(x => vtpSl(x) === vtpSl(t))) { toast('Dat type staat er al', 1); return; }
+  VTP.extra.push(t); VTP.blad = 'invoer'; render(true);
+}
+async function vtpTypeWeg(t) {
+  if (!vtpMag() || !await bevestig(`Type ${t} weghalen?`, 'Alle ingevulde aantallen van dit type, van alle jaren, worden verwijderd.')) return;
+  const {error} = await sb.from('verkoop_verwachting').delete().eq('type', t); if (error) { toast(foutTekst(error), 1); return; }
+  VTP.rijen = VTP.rijen.filter(x => x.type !== t); VTP.extra = VTP.extra.filter(x => x !== t); render(true);
+}
+
+// ---------- doorzetten naar de teeltplanning ----------
+async function vtpNaarPlan() {
+  if (!vtpMag() || !TP.geladen || !VTP.geladen) return;
+  const jaar = vtpJaar(), lijst = tpRassen().map(r => ({r, per: vtpPerDoel(r.id, jaar)})).filter(x => Object.keys(x.per).length);
+  if (!lijst.length) { toast('Er is niets door te zetten: vul een verwachting in en koppel de types aan een doel', 1); return; }
+  const perDoel = {}; lijst.forEach(x => Object.entries(x.per).forEach(([d, n]) => { perDoel[d] = (perDoel[d] || 0) + n; }));
+  const tekst = `<b>${lijst.length}</b> ${lijst.length === 1 ? 'ras krijgt' : 'rassen krijgen'} de verwachting voor <b>${jaar}</b> in de teeltplanning van teeltjaar <b>${esc(seizoenNaam(bekeken))}</b>:<br>${Object.entries(perDoel).map(([d, n]) => `${esc(vtpDoelNaam(d))}: <b>${tpG(n)}</b>`).join('<br>')}<br><br>Wat er nu voor die doelen en rassen in staat, wordt vervangen. Andere getallen (en rassen zonder verwachting) blijven zoals ze zijn.`;
+  if (!await bevestigJa('Verwachting in de teeltplanning zetten?', tekst, '➡️ Doorzetten')) return;
+  let nR = 0, act = 0;
+  for (const {r, per} of lijst) {
+    const rij = tpRij(r.id) || (TP.rijen.push({seizoen_id: bekeken, ras_id: r.id, data: {}}), tpRij(r.id)), voor = JSON.stringify(rij.data || {}), d = JSON.parse(voor);
+    Object.entries(per).forEach(([doel, n]) => { const [s, k] = doel.split(':'), w = Math.round(n);
+      if (s === 'opk') (d.opkweek ||= {})[k] = w; else { (d.verkoop ||= {})[k] = w; if (tpN(d.act?.[k])) act++; } });
+    if (JSON.stringify(d) === voor) continue;
+    rij.data = d; if (!(await tpBewaarRij(rij))) { rij.data = JSON.parse(voor); render(true); return; } nR++;
+  }
+  VTP.blad = 'overzicht'; render(true);
+  toast(`➡️ Verwachting ${jaar}: ${nR ? `${nR} ${nR === 1 ? 'ras' : 'rassen'} bijgewerkt in de teeltplanning` : 'stond er al zo in'}${act ? ` · bij ${act} staat een "actueel" getal, dat blijft voorgaan` : ''}`);
+}
+
+// ---------- overzicht per ras ----------
+function vtpRegel(r) {
+  const jaar = vtpJaar(), tot = vtpSom(jaar, r.id), per = vtpPerDoel(r.id, jaar), mee = Object.values(per).reduce((a, v) => a + v, 0), inPlan = Object.keys(per).reduce((a, d) => a + vtpInPlan(r.id, d), 0);
+  const u = tpReken(r.id), ing = tpIndeling().filter(x => x.ras_id === r.id).reduce((a, x) => a + tpIndHa(x), 0);
+  const geplantM = (S.plantplanning || []).filter(x => x.ras_id === r.id && x.status === 'geplant' && (!bekeken || !x.seizoen_id || x.seizoen_id === bekeken)).reduce((a, x) => a + (+x.meters_doel || 0), 0);
+  const geplantHa = u.geplandM ? u.gepland * geplantM / u.geplandM : 0, klaar = Math.max(ing, u.gepland), pb = u.pb + u.pbLaat, pbV = tpVoorraad(r.id, 'PBM').n;
+  return {r, tot, mee, inPlan, u, ing, geplantHa, klaar, nog: u.ha - klaar, pb, pbV, pbBest: Math.max(0, pb - pbV)};
+}
+function vtpOverzichtHtml() {
+  const jaar = vtpJaar(), regels = tpRassen().map(vtpRegel).filter(x => x.tot || x.u.prod.length || x.u.verkBM3 || x.u.verkBM1 || x.ing || x.u.gepland);
+  const nietGekoppeld = vtpTypen().filter(t => !vtpDoel(t) && tpRassen().some(r => +vtpAantal(jaar, r.id, t)));
+  if (!regels.length) return `<p class="hint">Nog niets om te vergelijken. Vul bij <b>✏️ Verwachting</b> de aantallen voor ${jaar} in (of lees de forecast uit Excel in), koppel de types bij <b>🔗 Koppeling</b> en zet ze in de teeltplanning.</p>`;
+  const s = f => regels.reduce((a, x) => a + f(x), 0), nog = s(x => x.u.ha ? x.nog : 0);
+  const tegels = `<div class="tpTot"><div><b>${tpG(s(x => x.tot))}</b><small>verwacht ${jaar} (planten)</small></div><div><b>${tpG(s(x => x.u.ha), 2)} ha</b><small>veld nodig</small></div><div><b>${tpG(s(x => x.klaar), 2)} ha</b><small>ingedeeld of gepland</small></div>
+    <div><b class="${nog > .005 ? 'nogT' : 'okT'}">${nog > .005 ? tpG(nog, 2) + ' ha' : nog < -.005 ? tpG(-nog, 2) + ' ha over' : '✓ rond'}</b><small>${nog > .005 ? 'nog te plannen' : 'veld'}</small></div><div><b>${tpG(s(x => x.pb), 1)}</b><small>PBM nodig</small></div><div><b>${tpG(s(x => x.pbBest), 1)}</b><small>PBM bestellen</small></div></div>`;
+  const nogTxt = x => !x.u.ha ? '–' : x.nog > .005 ? `<b class="nogT">${tpG(x.nog, 2)}</b> tekort` : x.nog < -.005 ? `<span class="okT">${tpG(-x.nog, 2)} over</span>` : '<span class="okT">✓ rond</span>';
+  const planTxt = x => !x.mee ? (x.tot ? '<small class="nogT" title="Geen enkel type van dit ras is aan een doel gekoppeld">niet gekoppeld</small>' : '–')
+    : Math.abs(x.mee - x.inPlan) > .5 ? `${tpG(x.inPlan)} <span class="nogT" title="Het plan wijkt af van de verwachting. Gebruik ➡️ bij Koppeling om het gelijk te zetten.">⚠️ ${tpG(x.inPlan - x.mee)}</span>` : `${tpG(x.inPlan)} <span class="okT">✓</span>`;
+  return `${tegels}
+    ${nietGekoppeld.length ? `<small class="tpMist">⚠️ Nog niet gekoppeld aan de teeltplanning (telt dus niet mee): ${nietGekoppeld.map(esc).join(', ')}. <button class="link klein" onclick="VTP.blad='koppeling';render(true)">Koppel ze</button></small>` : ''}
+    <div class="tpScroll"><table class="tpTab"><thead><tr><th>Ras</th><th>Verwacht ${jaar}</th><th>In teeltplan</th><th>Veld nodig (ha)</th><th>Ingedeeld (ha)</th><th>Gepland / geplant (ha)</th><th>Tekort / overschot (ha)</th><th>PBM nodig</th><th>PBM op voorraad</th><th>PBM bestellen</th></tr></thead><tbody>
+    ${regels.map(x => `<tr><td><b>${esc(x.r.naam)}</b></td><td>${x.tot ? tpG(x.tot) : '–'}</td><td>${planTxt(x)}</td><td>${x.u.ha ? tpG(x.u.ha, 2) : '–'}${x.u.m1 ? `<small style="display:block">+ ${tpG(x.u.m1)} m1 kas</small>` : ''}</td><td>${x.ing ? tpG(x.ing, 2) : '–'}</td>
+      <td>${x.u.gepland ? `${tpG(x.u.gepland, 2)}${x.geplantHa ? ` / <b>${tpG(x.geplantHa, 2)}</b>` : ''}` : '–'}</td><td>${nogTxt(x)}</td><td>${x.pb ? tpG(x.pb, 1) : '–'}</td><td>${x.pbV ? tpG(x.pbV) : '–'}</td>
+      <td>${x.pb ? (x.pbBest > .05 ? `<b class="nogT">${tpG(x.pbBest, 1)}</b>` : '<span class="okT">✓ genoeg</span>') : '–'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint">Tekort of overschot telt wat het verst is: het aantal ha dat bij Indeling percelen is ingedeeld, of dat al op de kaart is gepland (het hoogste van de twee). "Gepland / geplant" is wat op de kaart staat gepland, met daarachter wat daarvan al geplant is. Alleen veld (ha) wordt vergeleken; de kas staat bij PBM. PBM op voorraad komt uit de koelcel (partijen met klasse PBM) of is zelf ingevuld bij Indeling percelen.</p>`;
+}
+
+// ---------- scherm ----------
+function htmlVerkoopverwachting() {
+  if (!TP.geladen) { laadTeeltplan(); return '<section class="kaartje"><p class="hint">Laden…</p></section>'; }
+  if (!VTP.geladen) { vtpLaad(); return '<section class="kaartje"><p class="hint">Laden…</p></section>'; }
+  if (TP.fout) return `<section class="kaartje"><p class="hint">${/teeltplanning/.test(TP.fout) ? 'Draai eerst beheer.sql opnieuw in Supabase.' : esc(TP.fout)}</p></section>`;
+  if (VTP.fout) return `<section class="kaartje"><h4>🔮 Verkoopverwachting</h4><p class="hint">${VTP.fout === 'sql' ? 'De database heeft de verkoopverwachting nog niet. Plak eerst het SQL-bestand 2026-12-12-verkoopverwachting.sql in Supabase.' : esc(VTP.fout)}</p><button class="knop licht klein" onclick="vtpHerlaad()">Opnieuw proberen</button></section>`;
+  const beh = vtpMag(), dis = beh ? '' : 'disabled', jaar = vtpJaar(), rs = tpRassen(), typen = vtpTypen();
+  const bladen = [['overzicht', '📊 Overzicht'], ['invoer', '✏️ Verwachting'], ['koppeling', '🔗 Koppeling']];
+  let inhoud = '';
+  if (VTP.blad === 'invoer') {
+    inhoud = `<p class="hint">Verwachte verkoop in <b>planten</b> voor verkoopjaar <b>${jaar}</b>, per ras en type. Zet de verkoper er niet bij: alleen het totaal per ras en type. Een leeg vakje is geen verwachting.</p>
+      <div class="rij" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${beh ? `<button class="knop licht klein" style="width:auto" onclick="vtpTypeErbij()">＋ Type</button><button class="knop licht klein" style="width:auto" onclick="vtpExcelInlezen()">📥 Forecast uit Excel inlezen</button>` : ''}</div>
+      ${typen.length ? `<div class="tpScroll"><table class="tpTab"><thead><tr><th>Ras</th>${typen.map(t => `<th>${esc(t)}${beh ? `<button class="weg" title="Type weghalen" onclick="vtpTypeWeg(${esc(JSON.stringify(t))})">✕</button>` : ''}</th>`).join('')}<th>Totaal</th></tr></thead><tbody>
+        ${rs.map(r => `<tr><td><b>${esc(r.naam)}</b></td>${typen.map(t => { const v = vtpAantal(jaar, r.id, t); return `<td><input class="tpIn" type="text" inputmode="numeric" ${dis} value="${v ? esc(tpG(v)) : ''}" onchange="vtpZet('${r.id}',${esc(JSON.stringify(t))},this.value);this.value=this.value?tpG(tpN(this.value)):''"></td>`; }).join('')}<td><b id="vtpR${r.id}">${tpG(vtpSom(jaar, r.id))}</b></td></tr>`).join('')}
+        <tr class="som"><td><b>Totaal</b></td>${typen.map((t, i) => `<td><b id="vtpT${i}">${tpG(rs.reduce((a, r) => a + (+vtpAantal(jaar, r.id, t) || 0), 0))}</b></td>`).join('')}<td><b id="vtpAlles">${tpG(rs.reduce((a, r) => a + vtpSom(jaar, r.id), 0))}</b></td></tr></tbody></table></div>`
+        : `<p class="hint">Nog geen types. Tik op <b>＋ Type</b> (bijv. Tray, Minitray, Stek) of lees de forecast uit Excel in.</p>`}`;
+  } else if (VTP.blad === 'koppeling') {
+    const opties = [['', '— telt niet mee —'], ...vtpDoelen()], perDoel = {};
+    rs.forEach(r => Object.entries(vtpPerDoel(r.id, jaar)).forEach(([d, n]) => { perDoel[d] = (perDoel[d] || 0) + n; }));
+    inhoud = `<p class="hint">Elk type gaat naar één plek in de teeltplanning. Een <b>opkweekdoel</b> (Tray, Minitray, Wachtbed, ...) rekent de app met de correctie voor uitval terug naar de sortering waaruit het komt. <b>Verkoop</b> is de verkoop van A-planten per planttype (stek, vers, frigo). Daarna rekent de teeltplanning met zijn eigen kengetallen door naar ha, moederplanten en PBM.</p>
+      ${typen.length ? `<div class="tpScroll"><table class="tpTab"><thead><tr><th>Type</th><th>Verwacht ${jaar}</th><th>Gaat naar in de teeltplanning</th></tr></thead><tbody>
+        ${typen.map(t => { const d = vtpDoel(t), n = rs.reduce((a, r) => a + (+vtpAantal(jaar, r.id, t) || 0), 0);
+          return `<tr><td><b>${esc(t)}</b></td><td>${tpG(n)}</td><td><select class="tpIn" ${dis} onchange="vtpZetDoel(${esc(JSON.stringify(t))},this.value)">${opties.map(([k, l]) => `<option value="${esc(k)}" ${k === d ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table></div>
+        <small class="hint">De koppeling is een voorstel op basis van de naam. Pas hem aan waar hij niet klopt; hij geldt voor alle jaren.</small>
+        ${Object.keys(perDoel).length ? `<p style="margin:10px 0 4px"><b>Zo komt het in de teeltplanning van teeltjaar ${esc(seizoenNaam(bekeken))}:</b></p><div class="tpChips">${Object.entries(perDoel).map(([d, n]) => `<span class="tpChip">${esc(vtpDoelNaam(d))}<small>${tpG(n)}</small></span>`).join('')}</div>` : ''}
+        ${beh ? `<div class="rij" style="gap:6px;margin-top:10px"><button class="knop" style="width:auto" onclick="vtpNaarPlan()">➡️ Zet verwachting ${jaar} in de teeltplanning (${esc(seizoenNaam(bekeken))})</button></div>
+        <small class="hint">Alleen rassen met een verwachting worden bijgewerkt, en alleen de gekoppelde doelen. Staat er bij Teeltplanning, Verwachte verkoop een "actueel" getal, dan gaat dat nog steeds voor.</small>` : ''}`
+        : '<p class="hint">Nog geen types. Voeg ze toe bij <b>✏️ Verwachting</b>.</p>'}`;
+  } else inhoud = vtpOverzichtHtml();
+  return `<section class="kaartje"><h4>🔮 Verkoopverwachting naar teeltplan ${esc(seizoenNaam(bekeken))}</h4>
+    <p class="hint" style="margin-top:0">Van wat je verwacht te verkopen terug naar wat je moet telen: ha veld, moederplanten en PBM, naast wat er al ingedeeld en gepland is. Het rekenwerk doet de <b>Teeltplanning</b>; hier voer je de verwachting per jaar in en zie je het verschil.</p>
+    <div class="raster2" style="max-width:640px"><div><label>Verkoopjaar</label><select class="veld" onchange="VTP.jaar=+this.value;render(true)">${vtpJaren().map(j => `<option value="${j}" ${j === jaar ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
+      <div><label>Gewas</label><select class="veld" onchange="TP.soort=this.value;render(true)">${S.soorten.filter(x => S.rassen.some(r => r.soort_id === x.id)).map(x => `<option value="${x.id}" ${tpRasSoort() === x.id ? 'selected' : ''}>${esc(x.naam)}</option>`).join('')}</select></div></div>
+    <div class="schakel" style="flex-wrap:wrap">${bladen.map(([k, t]) => `<button class="${VTP.blad === k ? 'aan' : ''}" onclick="VTP.blad='${k}';render(true)">${t}</button>`).join('')}</div></section>
+    <section class="kaartje">${inhoud}</section>`;
+}
+
+/* ============ FORECAST UIT EXCEL INLEZEN ============
+   Verwacht: een tabblad met in een kopregel "Ras" en "Type", daarna per jaar kolommen. Staan er totaalkolommen
+   ("Totaal 2026", "Prognose 2028"), dan worden die genomen; anders worden de kolommen van dat jaar opgeteld.
+   Namen boven de kolommen (verkopers) worden niet gelezen of bewaard. Waarden zoals Excel ze het laatst uitrekende. */
+function vtpImpLees(bladen) {
+  const uit = {regels: [], jaren: {}, blad: null};
+  for (const b of bladen) {
+    const h = b.rijen.findIndex((r, i) => i < 25 && /^ras$/i.test(String(r?.[0] ?? '').trim()) && /^type$/i.test(String(r?.[1] ?? '').trim())); if (h < 0) continue;
+    const kop = b.rijen[h] || [], jr = b.rijen[h + 1] || [], tot = {}, kol = {};
+    kop.forEach((t, c) => { if (c < 2) return; const s = String(t ?? '').trim(), m = /^(?:totaal|prognose)\b.*?(20\d\d)/i.exec(s);
+      if (m) { tot[m[1]] = c; return; } if (/totaal|prognose/i.test(s)) return;
+      const j = String(jr[c] ?? '').match(/^\s*(20\d\d)\s*$/); if (j) (kol[j[1]] ||= []).push(c); });
+    const jaren = [...new Set([...Object.keys(tot), ...Object.keys(kol)])].sort();
+    if (!jaren.length) continue; uit.blad = b.naam;
+    let ras = null;
+    for (let i = h + 2; i < b.rijen.length; i++) {
+      const r = b.rijen[i] || [], a = String(r[0] ?? '').trim(), type = String(r[1] ?? '').trim();
+      if (a) { if (!tpImpRasOk(a)) { ras = null; continue; } ras = a; } if (!ras || !type) continue;
+      jaren.forEach(j => { const t = tot[j] != null ? tpImpGetal(r[tot[j]]) : 0, v = Math.round(t || (kol[j] || []).reduce((s, c) => s + tpImpGetal(r[c]), 0));
+        if (v > 0) { uit.regels.push({ras, type, jaar: +j, aantal: v}); uit.jaren[j] = (uit.jaren[j] || 0) + v; } });
+    }
+    break;   // het eerste tabblad dat past
+  }
+  return uit;
+}
+let VTPI = null;
+async function vtpExcelInlezen() {
+  if (!vtpMag()) { toast('Je mag de verkoopverwachting niet aanpassen', 1); return; }
+  const f = await kiesBestand('.xlsx'); if (!f) return;
+  let bladen; try { if (!/\.xlsx$/i.test(f.name)) throw new Error('Kies het Excel-bestand (.xlsx). Een oud .xls-bestand eerst in Excel opslaan als .xlsx.'); toast('📥 Bestand lezen…'); bladen = await leesXlsx(await f.arrayBuffer(), true); }
+  catch (e) { toast(e.message || String(e), 1); return; }
+  const uit = vtpImpLees(bladen);
+  if (!uit.regels.length) { toast('Ik vind geen forecast in dit bestand. Er moet een tabblad zijn met de kolommen "Ras" en "Type" en daarnaast de jaren (bijv. Totaal 2026).', 1); return; }
+  const rassen = {}; [...new Set(uit.regels.map(x => x.ras))].forEach(n => { rassen[n] = tpImpRas(n)?.id || ''; });
+  VTPI = {bestand: f.name, uit, rassen, jaren: Object.fromEntries(Object.keys(uit.jaren).map(j => [j, true]))};
+  vtpImpVoorbeeld();
+}
+function vtpImpTel() {
+  const {uit, rassen, jaren} = VTPI, ok = uit.regels.filter(x => jaren[x.jaar] && rassen[x.ras] !== '-'), nieuw = new Set(ok.filter(x => !rassen[x.ras]).map(x => x.ras)).size;
+  return `<b>${ok.length}</b> aantallen · ${tpG(ok.reduce((a, x) => a + x.aantal, 0))} planten · ${new Set(ok.map(x => x.type)).size} types${nieuw ? ` · <b>${nieuw}</b> nieuwe ${nieuw === 1 ? 'ras wordt' : 'rassen worden'} aangemaakt` : ''}`;
+}
+function vtpImpVoorbeeld() {
+  const {uit, rassen, jaren} = VTPI, rn = Object.keys(rassen).sort((a, b) => (!!rassen[a] - !!rassen[b]) || a.localeCompare(b, 'nl'));
+  const rOpt = (n, sel) => `<option value="">＋ nieuw ras "${esc(String(n).replace(/\s*\(.*?\)\s*/g, ' ').trim())}"</option><option value="-" ${sel === '-' ? 'selected' : ''}>— overslaan —</option>` + tpRassen().map(r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.naam)}</option>`).join('');
+  $('#modal').innerHTML = `<div class="dialoog breed"><h3>📥 Forecast inlezen</h3>
+    <p class="hint">${esc(VTPI.bestand)} · tabblad ${esc(uit.blad)}. Wat in het bestand staat vervangt wat er voor dat jaar, ras en type al in de app stond.</p>
+    <h4 style="margin:12px 0 4px">1. Jaren</h4><div class="tpImpLijst" style="max-height:none">${Object.keys(jaren).map(j => `<label class="vinkje" style="margin:0"><input type="checkbox" ${jaren[j] ? 'checked' : ''} onchange="VTPI.jaren['${j}']=this.checked;vtpImpVoorbeeld()"> ${j} <small>(${tpG(uit.jaren[j])} planten)</small></label>`).join('')}</div>
+    <h4 style="margin:12px 0 4px">2. Rassen (${rn.length})</h4>
+    <div class="tpImpLijst">${rn.map(n => `<div class="tpImpRij ${rassen[n] && rassen[n] !== '-' ? '' : 'nieuw'}"><span><b>${esc(n)}</b><small>${uit.regels.filter(x => x.ras === n).length} aantallen</small></span><select class="veld" onchange="VTPI.rassen[${esc(JSON.stringify(n))}]=this.value;vtpImpVoorbeeld()">${rOpt(n, rassen[n])}</select></div>`).join('')}</div>
+    <div class="fgStatus" style="margin-top:12px">${vtpImpTel()}</div>
+    <button class="knop" id="mJa">📥 Inlezen</button><button class="knop licht" id="mNee">Annuleren</button></div>`;
+  const m = $('#modal'); m.classList.add('open'); $('#mNee').onclick = () => { m.classList.remove('open'); VTPI = null; }; $('#mJa').onclick = vtpImpOpslaan;
+}
+async function vtpImpOpslaan() {
+  const {uit, rassen, jaren} = VTPI, b = $('#mJa'), ok = uit.regels.filter(x => jaren[x.jaar] && rassen[x.ras] !== '-');
+  if (!ok.length) { toast('Er is niets om in te lezen: kies minstens één jaar', 1); return; }
+  b.disabled = true; b.textContent = 'Bezig…';
+  const af = t => { b.disabled = false; b.textContent = '📥 Inlezen'; if (t) toast(t, 1); };
+  // nieuwe rassen aanmaken (alleen die echt gebruikt worden)
+  const sid = tpRasSoort();
+  for (const n of [...new Set(ok.filter(x => !rassen[x.ras]).map(x => x.ras))]) {
+    const naam = String(n).replace(/\s*\(.*?\)\s*/g, ' ').trim() || n;
+    const {data, error} = await sb.from('rassen').insert({soort_id: sid, naam, kleur: tint(soort(sid)?.kleur || '#8bc34a', rassenVan(sid).length)}).select().single();
+    if (error) { af(`Ras ${naam} aanmaken lukte niet: ${foutTekst(error)}`); return; } S.rassen.push(data); rassen[n] = data.id;
+  }
+  // dezelfde combinatie samentellen (twee schrijfwijzen van één ras), want één opdracht mag een regel maar één keer raken
+  const samen = new Map(); ok.forEach(x => { const k = x.jaar + '|' + rassen[x.ras] + '|' + x.type, o = samen.get(k) || {jaar: x.jaar, ras_id: rassen[x.ras], type: x.type, aantal: 0, bijgewerkt: new Date().toISOString(), door: naamMe()}; o.aantal += x.aantal; samen.set(k, o); });
+  const rijen = [...samen.values()];
+  for (let i = 0; i < rijen.length; i += 400) {
+    const {error} = await sb.from('verkoop_verwachting').upsert(rijen.slice(i, i + 400), {onConflict: 'jaar,ras_id,type'});
+    if (error) { af((/verkoop_verwachting|schema cache/i.test(error.message) ? 'Draai eerst 2026-12-12-verkoopverwachting.sql in Supabase. ' : '') + foutTekst(error)); return; }
+  }
+  const js = [...new Set(rijen.map(x => x.jaar))].sort(); if (!js.includes(vtpJaar())) VTP.jaar = js[0];
+  $('#modal').classList.remove('open'); VTPI = null; VTP.blad = 'overzicht'; VTP.geladen = false; render(true);
+  toast(`📥 Forecast ingelezen: ${rijen.length} aantallen voor ${js.join(', ')}. Koppel de types nog aan de teeltplanning.`);
+}
+/* ============ STEKTELLINGEN MET PROGNOSE, EN UITVALTELLINGEN TRAY/MINITRAY ============
+   Vervangt de Excel-bestanden "tellingen kassen - analyse", "tellingen strostek - analyse" en "Tellingen uitval tray en minitray".
+   Waarom een eigen tabel (stek_tellingen) en niet res_invoer of waarnemingen: res_invoer 'telling' is het tellen van planten in de koelcel
+   (aantal planten per partij) en waarnemingen zijn ziektes/scouting. Een stektelling heeft andere getallen (growing points, stekken per plant,
+   percentage goed, oogstverlies) en moet per week vergeleken worden met de vorige telling.
+   Eén tabel, twee soorten regels:
+   - soort 'stek'  : telling in de kas of op het strostekveld. Je telt een aantal planten en geeft de totalen van de ranken (growing points,
+                     GP hoofdranken en GP zijranken) en de stekken; de app rekent per plant. Meerdere tellingen (herhalingen) op dezelfde dag
+                     voor dezelfde partij worden bij elkaar opgeteld en gewogen gemiddeld.
+   - soort 'uitval': telling van een trayveld-vak: gaten geteld, uitval, B-planten; goed = gaten min uitval min B (zoals in de Excel).
+   Rekenregels zoals in de Excel (Basisbestand, tabel Tabel1):
+     stekken klaar        = moederplanten x stekken per plant x % goed x (1 + oogstverlies)
+     prognose over 1 week = GP per plant x moederplanten / 5 x 2 x % goed x (1 + oogstverlies) + stekken klaar      (kas)
+     prognose over 2 weken= GP per plant x moederplanten / 5 x 4 x % goed x (1 + oogstverlies) + stekken klaar      (kas)
+     strostek             = hetzelfde, maar /3 x 1 en /3 x 2
+   In de Excel staat het oogstverlies als negatief getal (-0,06); hier typ je 6 (= 6 % minder stekken dan geteld) en de app rekent met 1 - 6/100.
+   GP per plant = GP hoofdranken + GP zijranken per plant. Moederplanten = totaal geplant van de partij, tenzij je ze zelf invult.
+   Lege waarden (moederplanten, % goed, oogstverlies, oorspronkelijke prognose) nemen de waarde van de vorige telling van dezelfde partij over, zoals de
+   Basislijst in de Excel dat per partij vasthoudt. Tabel en rechten: sql/2026-12-12-stektellingen.sql. */
+const STT = {deel: 'prognose', jaar: null, teelt: 'alles', ras: 'alle', tray: 'alles', rijen: null, laadt: false, fout: null, sleutel: ''};
+const STT_DELEN = [['prognose', '📈 Prognose'], ['tellingen', '🔢 Tellingen'], ['uitval', '🌱 Uitval tray']];
+// aandeel van de growing points dat binnen 1 en 2 weken stek is: kas /5 x 2 en /5 x 4, strostek /3 x 1 en /3 x 2
+const STT_TEELT = {kas: {naam: 'Kas', f1: 2 / 5, f2: 4 / 5}, strostek: {naam: 'Strostek', f1: 1 / 3, f2: 2 / 3}};
+const STT_OUD_DAGEN = 10;   // een telling ouder dan dit krijgt een rode datum: de prognose is dan verouderd
+
+// tellen mag ook op een gedeelde kas-tablet; er staan geen persoonsgegevens in
+const sttMag = () => recht('stektellingen_invoeren') || ziet('resultaten_bekijken') || mag('resultaten_beheren');
+const sttMagInvoer = () => mag('stektellingen_invoeren') || mag('resultaten_beheren');
+
+const sttGetal = v => { if (v == null || v === '') return null; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
+const sttNorm = t => String(t ?? '').toLowerCase().replace(/\s+/g, '');
+const sttDatum = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return m ? `${+m[3]}-${+m[2]}` : '–'; };
+const sttPct = v => v == null || !isFinite(v) ? '–' : fmt(v * 100, 1) + '%';
+function sttWeek(iso) {   // ISO-week, zoals WEEKNUM(datum; 21) in de Excel
+  const d = new Date(String(iso).slice(0, 10) + 'T12:00:00'), t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), dag = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - dag);
+  const wk = Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 864e5 + 1) / 7);
+  return {jaar: t.getUTCFullYear(), wk, sl: t.getUTCFullYear() * 100 + wk};
+}
+const sttDagenGeleden = iso => Math.round((new Date(vandaag() + 'T12:00:00') - new Date(String(iso).slice(0, 10) + 'T12:00:00')) / 864e5);
+const sttJaar = () => STT.jaar || +vandaag().slice(0, 4);
+
+// ---------- de partij bij een getypte batch of NAK ----------
+function sttPartijVan(t) {
+  const ps = S.partijen || [], zoek = n => {
+    if (!n) return null;
+    const exact = ps.find(p => sttNorm(p.batch) === n || sttNorm(p.nak) === n); if (exact) return exact;
+    const basis = n.replace(/-\d+$/, ''), m = ps.filter(p => sttNorm(p.batch).replace(/-\d+$/, '') === basis || sttNorm(p.nak).replace(/-\d+$/, '') === basis);
+    return m.length === 1 ? m[0] : null;
+  };
+  return zoek(sttNorm(t)) || zoek(String(t ?? '').match(/\d{6}(?:-\d+)?/)?.[0] || '');   // "Florice 266034-1" werkt ook
+}
+const sttBatchLijst = () => [...new Set(resPartijen().map(x => x.batch || x.nak).filter(Boolean))].sort((a, b) => String(b).localeCompare(String(a), 'nl', {numeric: true}));
+const sttSleutel = r => r.partij_id || (sttNorm(r.batch) ? 'b:' + sttNorm(r.batch) : 'l:' + sttNorm(r.locatie) + '|' + sttNorm(r.ras));
+function sttTeeltVan(p) {
+  const pc = p && perceel(p.perceel_id);
+  if (/stro/.test(p ? partijTeelt(p) : '')) return 'strostek';
+  return pc && pc.type !== 'kas' ? 'strostek' : 'kas';
+}
+
+// ---------- rekenen ----------
+// g: {planten, gpH, gpZ, stekken, mp, goed (0-100), verlies (0-100), teelt}; geeft null zolang planten of moederplanten ontbreken
+function sttRekenStek(g) {
+  if (!(g.planten > 0) || !(g.mp > 0)) return null;
+  const hp = g.gpH / g.planten, zp = g.gpZ / g.planten, gp = hp + zp, sp = g.stekken / g.planten, t = STT_TEELT[g.teelt] || STT_TEELT.kas;
+  const fac = (g.goed / 100) * (1 - g.verlies / 100);           // % goed x (1 + oogstverlies), met het verlies als positief getal
+  const klaar = g.mp * sp * fac, prog1 = gp * g.mp * t.f1 * fac + klaar, prog2 = gp * g.mp * t.f2 * fac + klaar;
+  return {hp, zp, gp, sp, klaar, prog1, prog2, klaarPP: klaar / g.mp, prog2PP: prog2 / g.mp};
+}
+// alle stektellingen van het jaar, per partij ("reeks") gegroepeerd per dag; Map: sleutel → groepen van oud naar nieuw
+function sttStekReeksen() {
+  const m = new Map(), reeksen = new Map();
+  (STT.rijen || []).filter(r => r.soort === 'stek').forEach(r => {
+    const sl = sttSleutel(r), k = sl + '|' + r.datum; let g = m.get(k);
+    if (!g) { g = {k, sl, datum: r.datum, rijen: [], planten: 0, gpH: 0, gpZ: 0, stekken: 0}; m.set(k, g); if (!reeksen.has(sl)) reeksen.set(sl, []); reeksen.get(sl).push(g); }
+    g.rijen.push(r); g.planten += n0(r.planten_geteld); g.gpH += n0(r.gp_hoofd); g.gpZ += n0(r.gp_zij); g.stekken += n0(r.stekken);
+  });
+  const eerste = (g, k) => g.rijen.map(r => r[k]).find(v => v != null && v !== '');
+  reeksen.forEach(lijst => {
+    lijst.sort((a, b) => a.datum.localeCompare(b.datum)); const erf = {};
+    lijst.forEach((g, i) => {
+      const r0 = g.rijen[0], p = (r0.partij_id && (S.partijen || []).find(x => x.id === r0.partij_id)) || sttPartijVan(r0.batch);
+      ['moederplanten', 'pct_goed', 'oogstverlies', 'oorspr_prognose'].forEach(k => { const v = eerste(g, k); if (v != null) erf[k] = +v; });
+      g.p = p; g.batch = r0.batch || p?.batch || p?.nak || ''; g.ras = eerste(g, 'ras') || (p && partijRas(p)) || '';
+      g.locatie = eerste(g, 'locatie') || (p && perceel(p.perceel_id)?.naam) || ''; g.teelt = eerste(g, 'teelt') || sttTeeltVan(p);
+      g.mp = erf.moederplanten ?? (p && +p.gepoot > 0 ? +p.gepoot : null); g.goed = erf.pct_goed ?? 100; g.verlies = erf.oogstverlies ?? 0; g.orig = erf.oorspr_prognose ?? null;
+      g.rek = sttRekenStek(g); g.vorige = i > 0 ? lijst[i - 1] : null;
+    });
+  });
+  return reeksen;
+}
+// bij het invullen: kent de app de moederplanten al (partij, of een eerdere telling van deze partij)?
+function sttMpBekend(batch) {
+  const p = sttPartijVan(batch); if (p && +p.gepoot > 0) return true;
+  const sl = p ? p.id : 'b:' + sttNorm(batch);
+  return (STT.rijen || []).some(r => r.soort === 'stek' && sttSleutel(r) === sl && +r.moederplanten > 0);
+}
+function sttRekenUitval(r) {   // zoals de Excel: % verlies = uitval / gaten, totaal verlies = totaal gaten x % verlies
+  const g = n0(r.gaten_geteld); if (!(g > 0)) return null;
+  const u = n0(r.uitval), b = n0(r.b_planten), goed = g - u - b, tg = r.totaal_gaten == null || r.totaal_gaten === '' ? null : +r.totaal_gaten;
+  return {goed, pU: u / g, pB: b / g, pGoed: goed / g, verlies: tg == null ? null : tg * u / g, tg};
+}
+
+// ---------- laden ----------
+async function sttLaad(vers) {
+  const jaar = sttJaar(), k = String(jaar); if (STT.laadt || (!vers && STT.rijen && STT.sleutel === k)) return;
+  STT.laadt = true;
+  try {
+    let alle = [];
+    for (let van = 0; van < 50000; van += 1000) {
+      const {data, error} = await sb.from('stek_tellingen').select('*').gte('datum', `${jaar}-01-01`).lte('datum', `${jaar}-12-31`)
+        .order('datum', {ascending: false}).order('created_at', {ascending: false}).range(van, van + 999);
+      if (error) throw error; alle = alle.concat(data || []); if ((data || []).length < 1000) break;
+    }
+    STT.rijen = alle; STT.fout = null;
+  } catch (e) { STT.fout = /exist|schema cache|Could not find/i.test(e.message || '') ? 'De database heeft de stektellingen nog niet. Plak eerst het SQL-bestand 2026-12-12-stektellingen.sql in Supabase.' : foutTekst(e); STT.rijen = []; }
+  STT.sleutel = k;   // ook bij een fout: anders blijft het scherm opnieuw proberen
+  STT.laadt = false; if (tab === 'stektellingen') render(true);
+}
+
+// ---------- het scherm ----------
+function htmlStektellingen() {
+  if (!sttMag()) return '<p class="hint">Je hebt geen recht om de stektellingen te zien.</p>';
+  setTimeout(() => sttLaad(), 0);
+  const inv = sttMagInvoer(), jaar = sttJaar(), nu = +vandaag().slice(0, 4);
+  const kop = `<section class="kaartje"><h4>🍓 Stektellingen <small>prognose stekken en uitval tray</small></h4>
+    <p class="hint" style="margin-top:0">Tel in de kas of op het strostekveld, en zie meteen hoeveel stekken er klaar zijn en hoeveel er over 1 en 2 weken bijkomen. Daaronder staat de uitval van tray en minitray.</p>
+    <div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <div class="pnoSeg">${STT_DELEN.map(([k, l]) => `<button class="${STT.deel === k ? 'aan' : ''}" onclick="STT.deel='${k}';render(true)">${l}</button>`).join('')}</div>
+      <select class="veld" style="width:auto" onchange="STT.jaar=+this.value;STT.rijen=null;render(true)">${[nu, nu - 1, nu - 2].map(j => `<option value="${j}" ${j === jaar ? 'selected' : ''}>${j}</option>`).join('')}</select>
+    </div>
+    ${inv ? `<div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px"><button class="knop" onclick="sttStekInvoer()">＋ Stektelling</button><button class="knop licht" onclick="sttUitvalInvoer()">＋ Uitvaltelling</button></div>` : ''}</section>`;
+  if (STT.fout) return kop + `<section class="kaartje"><p class="hint">${esc(STT.fout)}</p><button class="knop licht" onclick="STT.rijen=null;STT.sleutel='';render(true)">Opnieuw proberen</button></section>`;
+  if (!STT.rijen) return kop + '<section class="kaartje"><p class="hint">Laden…</p></section>';
+  return kop + (STT.deel === 'uitval' ? sttHtmlUitval() : STT.deel === 'tellingen' ? sttHtmlTellingen() : sttHtmlPrognose());
+}
+
+function sttHtmlPrognose() {
+  const reeksen = sttStekReeksen(), alle = [...reeksen.values()].map(l => l[l.length - 1]);
+  if (!alle.length) return '<section class="kaartje"><p class="hint">Nog geen stektellingen dit jaar. Tik op “＋ Stektelling”.</p></section>';
+  const rassen = [...new Set(alle.map(g => g.ras).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nl'));
+  const lijst = alle.filter(g => (STT.teelt === 'alles' || g.teelt === STT.teelt) && (STT.ras === 'alle' || g.ras === STT.ras))
+    .sort((a, b) => (a.ras || '￿').localeCompare(b.ras || '￿', 'nl') || String(a.batch).localeCompare(String(b.batch), 'nl', {numeric: true}));
+  const filter = `<section class="kaartje"><div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center">
+    <select class="veld" style="width:auto" onchange="STT.teelt=this.value;render(true)">${[['alles', 'Kas en strostek'], ['kas', 'Alleen kas'], ['strostek', 'Alleen strostek']].map(([k, l]) => `<option value="${k}" ${STT.teelt === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select class="veld" style="width:auto" onchange="STT.ras=this.value;render(true)"><option value="alle">Alle rassen</option>${rassen.map(r => `<option ${STT.ras === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div></section>`;
+  const som = (l, f) => l.reduce((a, g) => a + (g.rek ? f(g) : 0), 0), vorigRek = g => g.vorige?.rek;
+  const getal = (v, d = 0) => v == null ? '<span class="grijs">—</span>' : fmt(v, d);
+  const rij = g => { const r = g.rek, v = vorigRek(g), oud = sttDagenGeleden(g.datum) > STT_OUD_DAGEN, w = sttWeek(g.datum);
+    const vorig = x => v ? `<br><small class="grijs">vorige ${fmt(x)}</small>` : '';
+    return `<tr class="${sttMagInvoer() ? 'klik' : ''}" ${sttMagInvoer() ? `onclick="sttStekInvoer('${g.rijen[0].id}')"` : ''}>
+      <td><b>${esc(g.batch || '?')}</b><br><small class="grijs">${esc([g.ras, g.locatie, STT_TEELT[g.teelt]?.naam].filter(Boolean).join(' · '))}</small></td>
+      <td class="${oud ? 'rood' : ''}">${esc(sttDatum(g.datum))}<br><small class="grijs">wk ${w.wk}</small></td>
+      <td class="r">${g.mp ? fmt(g.mp) : '<span class="rood">?</span>'}</td>
+      <td class="r">${r ? `<b>${fmt(r.klaar)}</b>${vorig(v?.klaar)}${g.orig > 0 ? `<br><small class="grijs">${sttPct(r.klaar / g.orig)} van ${fmt(g.orig)}</small>` : ''}` : '<span class="grijs">—</span>'}</td>
+      <td class="r">${r ? fmt(r.prog1) + vorig(v?.prog1) : '<span class="grijs">—</span>'}</td>
+      <td class="r">${r ? `<b>${fmt(r.prog2)}</b>${vorig(v?.prog2)}` : '<span class="grijs">—</span>'}</td>
+      <td class="r">${r ? `${fmt(r.gp, 1)}<br><small class="grijs">${fmt(r.sp, 1)} stek</small>` : ''}</td></tr>`; };
+  const tot = `<tr><td colspan="3"><b>Totaal ${lijst.length} partijen</b></td><td class="r"><b>${fmt(som(lijst, g => g.rek.klaar))}</b></td><td class="r"><b>${fmt(som(lijst, g => g.rek.prog1))}</b></td><td class="r"><b>${fmt(som(lijst, g => g.rek.prog2))}</b></td><td></td></tr>`;
+  const stand = `<section class="kaartje"><h4>Laatste stand per partij</h4><div style="overflow-x:auto"><table class="prTabel">
+    <tr><th>Partij</th><th>Telling</th><th class="r">Moeder-<br>planten</th><th class="r">Stekken klaar</th><th class="r">Over 1 week</th><th class="r">Over 2 weken</th><th class="r">GP en stek<br>per plant</th></tr>
+    ${lijst.map(rij).join('') || '<tr><td colspan="7" class="hint">Niets met dit filter.</td></tr>'}${lijst.length ? tot : ''}</table></div>
+    <p class="hint">Stekken klaar = moederplanten × stekken per plant × % goed × oogstverlies. Over 1 en 2 weken komt daar het deel van de growing points (GP) bij dat stek wordt: kas 2/5 en 4/5, strostek 1/3 en 2/3. In grijs staat de vorige telling van dezelfde partij. Een rode datum is ouder dan ${STT_OUD_DAGEN} dagen. Tik op een regel om de telling aan te passen.</p></section>`;
+  // per ras: de laatste stand opgeteld, en de vorige telling van dezelfde partijen ernaast
+  const perRas = new Map(); lijst.forEach(g => { if (!g.rek) return; const k = g.ras || '(geen ras)'; if (!perRas.has(k)) perRas.set(k, []); perRas.get(k).push(g); });
+  const rasRij = ([naam, l]) => { const mv = l.filter(g => vorigRek(g)), nu = som(mv, g => g.rek.prog2), voor = som(mv, g => g.vorige.rek.prog2);
+    return `<tr><td><b>${esc(naam)}</b><br><small class="grijs">${l.length} partijen</small></td><td class="r">${fmt(som(l, g => g.rek.klaar))}</td><td class="r">${fmt(som(l, g => g.rek.prog1))}</td><td class="r"><b>${fmt(som(l, g => g.rek.prog2))}</b></td>
+      <td class="r">${mv.length ? `${fmt(voor)}<br><small class="${nu - voor < 0 ? 'rood' : 'grijs'}">${nu - voor > 0 ? '+' : ''}${fmt(nu - voor)}</small>` : '<span class="grijs">—</span>'}</td></tr>`; };
+  const rassenTabel = `<section class="kaartje"><h4>Per ras</h4><div style="overflow-x:auto"><table class="prTabel">
+    <tr><th>Ras</th><th class="r">Klaar</th><th class="r">Over 1 week</th><th class="r">Over 2 weken</th><th class="r">Vorige telling<br>(over 2 weken)</th></tr>
+    ${[...perRas.entries()].sort((a, b) => a[0].localeCompare(b[0], 'nl')).map(rasRij).join('') || '<tr><td colspan="5" class="hint">Niets met dit filter.</td></tr>'}</table></div>
+    <p class="hint">De vorige telling telt alleen partijen mee die al eerder geteld zijn; het getal eronder is het verschil met de nieuwe telling van diezelfde partijen.</p></section>`;
+  // per week: per partij de laatste telling van die week, opgeteld
+  const perWeek = new Map();
+  [...reeksen.values()].flat().filter(g => g.rek && (STT.teelt === 'alles' || g.teelt === STT.teelt) && (STT.ras === 'alle' || g.ras === STT.ras)).forEach(g => {
+    const w = sttWeek(g.datum); let x = perWeek.get(w.sl); if (!x) { x = {w, per: new Map()}; perWeek.set(w.sl, x); }
+    const o = x.per.get(g.sl); if (!o || o.datum < g.datum) x.per.set(g.sl, g); });
+  const weken = [...perWeek.values()].sort((a, b) => b.w.sl - a.w.sl).map(x => { const l = [...x.per.values()];
+    return {w: x.w, n: l.length, klaar: som(l, g => g.rek.klaar), p1: som(l, g => g.rek.prog1), p2: som(l, g => g.rek.prog2)}; });
+  const weekTabel = `<section class="kaartje"><h4>Per week</h4><div style="overflow-x:auto"><table class="prTabel">
+    <tr><th>Week</th><th class="r">Partijen<br>geteld</th><th class="r">Klaar</th><th class="r">Over 1 week</th><th class="r">Over 2 weken</th><th class="r">Vorige week<br>(over 2 weken)</th></tr>
+    ${weken.slice(0, 14).map((x, i) => { const v = weken[i + 1]; return `<tr><td><b>wk ${x.w.wk}</b></td><td class="r">${x.n}</td><td class="r">${fmt(x.klaar)}</td><td class="r">${fmt(x.p1)}</td><td class="r"><b>${fmt(x.p2)}</b></td><td class="r">${v ? fmt(v.p2) : '<span class="grijs">—</span>'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="hint">Niets met dit filter.</td></tr>'}</table></div>
+    <p class="hint">Per partij telt de laatste telling van die week. Weken waarin een partij niet geteld is, tellen die partij dus niet mee: vergelijk weken alleen als ongeveer dezelfde partijen geteld zijn.</p></section>`;
+  return filter + stand + rassenTabel + weekTabel;
+}
+
+function sttHtmlTellingen() {
+  const l = (STT.rijen || []).filter(r => r.soort === 'stek').slice(0, 150), inv = sttMagInvoer();
+  const rij = r => { const p = (r.partij_id && (S.partijen || []).find(x => x.id === r.partij_id)) || sttPartijVan(r.batch), pl = n0(r.planten_geteld);
+    return `<tr class="${inv ? 'klik' : ''}" ${inv ? `onclick="sttStekInvoer('${r.id}')"` : ''}><td>${esc(sttDatum(r.datum))}<br><small class="grijs">wk ${sttWeek(r.datum).wk}</small></td>
+      <td><b>${esc(r.batch || p?.batch || '?')}</b><br><small class="grijs">${esc([r.ras || (p && partijRas(p)), r.locatie].filter(Boolean).join(' · '))}</small></td>
+      <td class="r">${fmt(pl)}</td><td class="r">${r.gp_hoofd == null ? '–' : fmt(r.gp_hoofd, 1)}</td><td class="r">${r.gp_zij == null ? '–' : fmt(r.gp_zij, 1)}</td><td class="r">${r.stekken == null ? '–' : fmt(r.stekken, 1)}</td>
+      <td class="r">${pl > 0 ? fmt((n0(r.gp_hoofd) + n0(r.gp_zij)) / pl, 1) + ' GP<br><small class="grijs">' + fmt(n0(r.stekken) / pl, 1) + ' stek</small>' : ''}</td><td><small>${esc(r.opmerking || '')}</small></td></tr>`; };
+  return `<section class="kaartje"><h4>Stektellingen <small>laatste ${l.length}</small></h4><div style="overflow-x:auto"><table class="prTabel">
+    <tr><th>Dag</th><th>Partij</th><th class="r">Planten<br>geteld</th><th class="r">GP hoofd</th><th class="r">GP zij</th><th class="r">Stekken</th><th class="r">Per plant</th><th>Opmerking</th></tr>
+    ${l.map(rij).join('') || '<tr><td colspan="8" class="hint">Nog geen tellingen dit jaar.</td></tr>'}</table></div>
+    <p class="hint">Dit zijn de getelde totalen. Per plant rekent de app: totaal gedeeld door het aantal geteld${inv ? '. Tik op een regel om aan te passen' : ''}.</p></section>`;
+}
+
+function sttHtmlUitval() {
+  const alle = (STT.rijen || []).filter(r => r.soort === 'uitval'), l = alle.filter(r => STT.tray === 'alles' || r.tray_type === STT.tray), inv = sttMagInvoer();
+  const rek = l.map(r => ({r, c: sttRekenUitval(r)})).filter(x => x.c);
+  const gaten = rek.reduce((a, x) => a + x.r.gaten_geteld * 1, 0), uit = rek.reduce((a, x) => a + n0(x.r.uitval), 0), bp = rek.reduce((a, x) => a + n0(x.r.b_planten), 0);
+  const metTg = rek.filter(x => x.c.tg != null), tgSom = metTg.reduce((a, x) => a + x.c.tg, 0), verlies = metTg.reduce((a, x) => a + x.c.verlies, 0);
+  const kop = `<section class="kaartje"><div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center">
+    <select class="veld" style="width:auto" onchange="STT.tray=this.value;render(true)">${[['alles', 'Tray en minitray'], ['tray', 'Alleen tray'], ['minitray', 'Alleen minitray']].map(([k, a]) => `<option value="${k}" ${STT.tray === k ? 'selected' : ''}>${a}</option>`).join('')}</select>
+    <span class="hint" style="margin:0">${rek.length} tellingen · gemiddeld ${sttPct(gaten ? uit / gaten : null)} uitval, ${sttPct(gaten ? bp / gaten : null)} B-planten
+    ${metTg.length ? ` · totaal verlies <b>${fmt(verlies)}</b> van ${fmt(tgSom)} gaten (${sttPct(tgSom ? verlies / tgSom : null)})` : ''}</span></div></section>`;
+  const rij = ({r, c}) => { const p = (r.partij_id && (S.partijen || []).find(x => x.id === r.partij_id)) || sttPartijVan(r.batch);
+    return `<tr class="${inv ? 'klik' : ''}" ${inv ? `onclick="sttUitvalInvoer('${r.id}')"` : ''}><td>${esc(sttDatum(r.datum))}</td><td><b>${esc(r.locatie || '?')}</b><br><small class="grijs">${esc(r.tray_type || '')}</small></td>
+      <td>${esc(r.batch || p?.batch || '')}<br><small class="grijs">${esc(r.ras || (p && partijRas(p)) || '')}</small></td>
+      <td class="r">${fmt(r.gaten_geteld)}</td><td class="r">${fmt(c.goed)}</td><td class="r">${fmt(n0(r.uitval))}</td><td class="r">${fmt(n0(r.b_planten))}</td>
+      <td class="r"><b>${sttPct(c.pU)}</b></td><td class="r">${sttPct(c.pB)}</td><td class="r">${sttPct(c.pGoed)}</td>
+      <td class="r">${c.tg == null ? '<span class="grijs">—</span>' : fmt(c.tg)}</td><td class="r">${c.verlies == null ? '<span class="grijs">—</span>' : '<b>' + fmt(c.verlies) + '</b>'}</td></tr>`; };
+  return kop + `<section class="kaartje"><div style="overflow-x:auto"><table class="prTabel">
+    <tr><th>Dag</th><th>Trayveld</th><th>Partij</th><th class="r">Gaten<br>geteld</th><th class="r">Goed</th><th class="r">Uitval</th><th class="r">B</th><th class="r">% uitval</th><th class="r">% B</th><th class="r">% goed</th><th class="r">Totaal<br>gaten</th><th class="r">Totaal<br>verlies</th></tr>
+    ${rek.map(rij).join('') || '<tr><td colspan="12" class="hint">Nog geen uitvaltellingen dit jaar.</td></tr>'}</table></div>
+    <p class="hint">Goed = gaten geteld min uitval min B-planten. % uitval = uitval gedeeld door gaten geteld. Totaal verlies = totaal gaten van het vak × % uitval.${inv ? ' Tik op een regel om aan te passen.' : ''}</p></section>`;
+}
+
+// ---------- invoeren ----------
+async function sttBewaar(oud, rij) {
+  rij.updated_at = new Date().toISOString();
+  const {error} = oud ? await sb.from('stek_tellingen').update(rij).eq('id', oud.id) : await sb.from('stek_tellingen').insert({...rij, door: naamMe()});
+  if (error) { toast(/stek_tellingen/.test(error.message || '') && /exist|schema/i.test(error.message || '') ? 'De database kent dit nog niet. Plak eerst het SQL-bestand 2026-12-12-stektellingen.sql in Supabase.' : 'Opslaan lukte niet: ' + foutTekst(error), 1); return false; }
+  await sttLaad(true); return true;
+}
+async function sttStekInvoer(id) {
+  if (!sttMagInvoer()) { toast('Je mag geen stektellingen invoeren', 1); return; }
+  const oud = id ? (STT.rijen || []).find(r => r.id === id) : null;
+  const w = await formulier(oud ? '🔢 Stektelling aanpassen' : '🔢 Stektelling', [
+    {type: 'uitleg', waarde: 'Tel een aantal planten (bijvoorbeeld 10) en tel daarbij alle growing points (GP) van de hoofdranken, de GP van de zijranken en de stekken. Typ de totalen; ik reken per plant. Meerdere tellingen van dezelfde partij op één dag worden samengenomen.'},
+    {k: 'datum', label: 'Dag van de telling', type: 'date', waarde: oud?.datum || vandaag()},
+    {k: 'batch', label: 'Partij (batch of NAK)', waarde: oud?.batch || '', lijst: sttBatchLijst()},
+    {k: 'locatie', label: 'Kas en afdeling (leeg = van de partij)', waarde: oud?.locatie || ''},
+    {k: 'ras', label: 'Ras (leeg = van de partij)', waarde: oud?.ras || ''},
+    {k: 'teelt', label: 'Teelt', type: 'select', waarde: oud?.teelt || '', opties: [['', 'Automatisch (kas of strostek)'], ['kas', 'Kas'], ['strostek', 'Strostek buiten']]},
+    {k: 'planten_geteld', label: 'Aantal planten geteld', type: 'number', waarde: oud?.planten_geteld ?? ''},
+    {k: 'gp_hoofd', label: 'GP hoofdranken (totaal)', type: 'number', waarde: oud?.gp_hoofd ?? ''},
+    {k: 'gp_zij', label: 'GP zijranken (totaal)', type: 'number', waarde: oud?.gp_zij ?? ''},
+    {k: 'stekken', label: 'Stekken geteld (totaal)', type: 'number', waarde: oud?.stekken ?? ''},
+    {k: 'moederplanten', label: 'Moederplanten (leeg = van de partij of de vorige telling)', type: 'number', waarde: oud?.moederplanten ?? ''},
+    {k: 'pct_goed', label: '% planten goed (leeg = vorige telling, anders 100)', type: 'number', waarde: oud?.pct_goed ?? ''},
+    {k: 'oogstverlies', label: '% oogstverlies (6 = 6% minder stekken; leeg = vorige telling, anders 0)', type: 'number', waarde: oud?.oogstverlies ?? ''},
+    {k: 'oorspr_prognose', label: 'Oorspronkelijke prognose stekken (leeg = vorige telling)', type: 'number', waarde: oud?.oorspr_prognose ?? ''},
+    {k: 'opmerking', label: 'Opmerking', type: 'textarea', waarde: oud?.opmerking || ''}],
+    'Opslaan', v => {
+      if (!v.datum) return ['Kies een dag', 'datum'];
+      if (!v.batch.trim() && !v.locatie.trim()) return ['Vul de partij of de kas in', 'batch'];
+      if (!(sttGetal(v.planten_geteld) > 0)) return ['Vul in hoeveel planten je geteld hebt', 'planten_geteld'];
+      if ([v.gp_hoofd, v.gp_zij, v.stekken].every(x => sttGetal(x) == null)) return ['Vul minstens één aantal in (GP of stekken)', 'gp_hoofd'];
+      if ([v.gp_hoofd, v.gp_zij, v.stekken, v.moederplanten, v.pct_goed, v.oogstverlies, v.oorspr_prognose].some(x => (sttGetal(x) ?? 0) < 0)) return 'Een aantal kan niet negatief zijn';
+      if ((sttGetal(v.pct_goed) ?? 0) > 100 || (sttGetal(v.oogstverlies) ?? 0) > 100) return 'Een percentage kan niet boven de 100 zijn';
+      if (!(sttGetal(v.moederplanten) > 0) && !sttMpBekend(v.batch)) return ['Ik ken de moederplanten van deze partij nog niet: vul ze in', 'moederplanten'];
+      return '';
+    });
+  if (!w) return;
+  const p = sttPartijVan(w.batch), teelt = w.teelt || sttTeeltVan(p);
+  const rij = {soort: 'stek', datum: w.datum, partij_id: p?.id || null, batch: w.batch.trim() || p?.batch || null, nak: p?.nak || null, ras: w.ras.trim() || (p && partijRas(p)) || null,
+    locatie: w.locatie.trim() || (p && perceel(p.perceel_id)?.naam) || null, teelt, planten_geteld: sttGetal(w.planten_geteld), gp_hoofd: sttGetal(w.gp_hoofd), gp_zij: sttGetal(w.gp_zij),
+    stekken: sttGetal(w.stekken), moederplanten: sttGetal(w.moederplanten), pct_goed: sttGetal(w.pct_goed), oogstverlies: sttGetal(w.oogstverlies), oorspr_prognose: sttGetal(w.oorspr_prognose),
+    opmerking: w.opmerking.trim() || null};
+  if (!await sttBewaar(oud, rij)) return;
+  const g = [...sttStekReeksen().values()].flat().find(x => x.datum === w.datum && x.rijen.some(r => rij.partij_id ? r.partij_id === rij.partij_id : sttNorm(r.batch) === sttNorm(rij.batch))), r = g?.rek;
+  toast(r ? `✓ Opgeslagen · klaar ${fmt(r.klaar)} · over 1 week ${fmt(r.prog1)} · over 2 weken ${fmt(r.prog2)}` : '✓ Opgeslagen');
+}
+async function sttUitvalInvoer(id) {
+  if (!sttMagInvoer()) { toast('Je mag geen uitvaltellingen invoeren', 1); return; }
+  const oud = id ? (STT.rijen || []).find(r => r.id === id) : null;
+  const w = await formulier(oud ? '🌱 Uitvaltelling aanpassen' : '🌱 Uitvaltelling tray', [
+    {type: 'uitleg', waarde: 'Tel op één trayveld-vak hoeveel gaten je geteld hebt, hoeveel daarvan uitval of niet geplant zijn en hoeveel B-planten. Het aantal goed rekent de app uit.'},
+    {k: 'datum', label: 'Dag van de telling', type: 'date', waarde: oud?.datum || vandaag()},
+    {k: 'locatie', label: 'Trayveld en vak (bijvoorbeeld SW1 vak A1)', waarde: oud?.locatie || ''},
+    {k: 'batch', label: 'Partij (batch of NAK)', waarde: oud?.batch || '', lijst: sttBatchLijst()},
+    {k: 'ras', label: 'Ras (leeg = van de partij)', waarde: oud?.ras || ''},
+    {k: 'tray_type', label: 'Soort', type: 'select', waarde: oud?.tray_type || 'tray', opties: [['tray', 'Tray'], ['minitray', 'Minitray']]},
+    {k: 'gaten_geteld', label: 'Aantal gaten geteld', type: 'number', waarde: oud?.gaten_geteld ?? ''},
+    {k: 'uitval', label: 'Uitval of niet geplant', type: 'number', waarde: oud?.uitval ?? ''},
+    {k: 'b_planten', label: 'B-planten', type: 'number', waarde: oud?.b_planten ?? ''},
+    {k: 'totaal_gaten', label: 'Totaal aantal gaten in het vak (voor het totaal verlies)', type: 'number', waarde: oud?.totaal_gaten ?? ''},
+    {k: 'opmerking', label: 'Opmerking', type: 'textarea', waarde: oud?.opmerking || ''}],
+    'Opslaan', v => {
+      const g = sttGetal(v.gaten_geteld), u = sttGetal(v.uitval) ?? 0, b = sttGetal(v.b_planten) ?? 0;
+      if (!v.datum) return ['Kies een dag', 'datum'];
+      if (!v.locatie.trim() && !v.batch.trim()) return ['Vul het trayveld of de partij in', 'locatie'];
+      if (!(g > 0)) return ['Vul in hoeveel gaten je geteld hebt', 'gaten_geteld'];
+      if (u < 0 || b < 0 || (sttGetal(v.totaal_gaten) ?? 0) < 0) return 'Een aantal kan niet negatief zijn';
+      if (u + b > g) return ['Uitval en B-planten samen zijn meer dan het aantal gaten', 'uitval'];
+      return '';
+    });
+  if (!w) return;
+  const p = sttPartijVan(w.batch);
+  const rij = {soort: 'uitval', datum: w.datum, partij_id: p?.id || null, batch: w.batch.trim() || null, nak: p?.nak || null, ras: w.ras.trim() || (p && partijRas(p)) || null, locatie: w.locatie.trim() || null,
+    tray_type: w.tray_type, gaten_geteld: sttGetal(w.gaten_geteld), uitval: sttGetal(w.uitval) ?? 0, b_planten: sttGetal(w.b_planten) ?? 0, totaal_gaten: sttGetal(w.totaal_gaten), opmerking: w.opmerking.trim() || null};
+  if (!await sttBewaar(oud, rij)) return;
+  const c = sttRekenUitval(rij);
+  toast(`✓ Opgeslagen · uitval ${sttPct(c.pU)} · B ${sttPct(c.pB)}${c.verlies != null ? ` · totaal verlies ${fmt(c.verlies)}` : ''}`);
 }
 // lichte modus: geen 3D-trekkers op de kaart (minder geheugen). Aan op iPad/iPhone, en vanzelf na een vastloper bij het opstarten
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
