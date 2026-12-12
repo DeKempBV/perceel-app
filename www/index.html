@@ -1460,6 +1460,9 @@ body.metVpBalk{padding-bottom:140px}
 .kopKnop{width:auto!important;margin:0 0 0 8px!important;padding:3px 10px!important;font-size:12.5px!important;display:inline-block}.kopKnop.aan{background:var(--groen)!important;color:#fff!important}
 .plantInfo{pointer-events:none}.plantInfo div{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;text-align:center;font-size:12px;line-height:1.25;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;font-weight:600}
 .plantInfo b{display:block;font-size:13.5px;font-weight:800}.plantInfo span{display:block;font-size:11.5px;opacity:.95}
+/* percelenregister */
+.prTabel{width:100%;border-collapse:collapse;font-size:.9em}.prTabel th,.prTabel td{padding:6px 8px;border-bottom:1px solid #0000001a;text-align:left;white-space:nowrap;vertical-align:top}
+.prTabel th{font-weight:600;opacity:.75}.prTabel tr.klik{cursor:pointer}.prTabel tr.klik:hover{background:#0000000a}.prTabel .r{text-align:right}.prTabel .rood{color:#c62828;font-weight:600}.prTabel .grijs,.prTabel small.grijs{opacity:.55}
 </style>
 </head>
 <body>
@@ -1650,6 +1653,8 @@ const RECHTEN = [
   ['machines_beheren', 'Machines en onderhoud beheren', 'Bedrijf'],
   ['kosten_bekijken', 'Kosten bekijken en invoeren', 'Bedrijf'],
   ['monsters_beheren', 'Grondmonsters en keuringen invoeren', 'Bedrijf'],
+  ['register_beheren', 'Percelenregister aanpassen en inlezen uit Excel', 'Bedrijf'],
+  ['pacht_bekijken', 'Pachtprijzen in het percelenregister zien (en aanpassen met Percelenregister aanpassen)', 'Bedrijf'],
   ['beregening_invoeren', 'Beregening en wateronttrekking registreren', 'Bedrijf'],
   ['voorraad_bekijken', 'Koelcel, leveringen en terugzoeken bekijken', 'Bedrijf'],
   ['voorraad_beheren', 'Inslag, leveringen en uitval boeken', 'Bedrijf'],
@@ -1678,7 +1683,7 @@ const STANDAARD = {uitgebreide_app: false, percelen_tekenen: true, percelen_bewe
   middelen_beheren: false, oogst_registreren: true, oogst_bekijken: true, machines_beheren: false, kosten_bekijken: false,
   percelen_aanpassen: false, kopeinden_bewerken: true, gerooid_aangeven: true,
   plattegrond_beheren: false, ai_gebruiken: false, film_bekijken: true, film_beheren: false, exporteren: true, instellingen_beheren: false, team_beheren: false,
-  monsters_beheren: false, beregening_invoeren: true, voorraad_bekijken: true, voorraad_beheren: false, etiketten_printen: false, bestellen: true, bestellingen_goedkeuren: false, pno_bekijken: false, pno_beheren: false, resultaten_invoeren: true, resultaten_bekijken: false, resultaten_beheren: false,
+  monsters_beheren: false, register_beheren: false, pacht_bekijken: false, beregening_invoeren: true, voorraad_bekijken: true, voorraad_beheren: false, etiketten_printen: false, bestellen: true, bestellingen_goedkeuren: false, pno_bekijken: false, pno_beheren: false, resultaten_invoeren: true, resultaten_bekijken: false, resultaten_beheren: false,
   blok_vandaag: true, blok_velden: true, blok_werk: true, blok_oogst: true, blok_voorraad: true, blok_mensen: true, blok_instellingen: true, blok_trekkers: true, blok_bussen: true};
 const PERCEEL_RECHTEN = ['percelen_tekenen', 'percelen_bewerken', 'spuitsporen_bewerken', 'deelvelden_bewerken', 'percelen_uitschakelen', 'percelen_verwijderen', 'soorten_indelen', 'kopeinden_bewerken', 'plattegrond_beheren'];
 const recht = r => { if (isBeheerder()) return true; if (String(r).startsWith('scherm_')) return mijnProfiel()?.rechten?.[r] !== false; const x = {...STANDAARD, ...(mijnProfiel()?.rechten || {})}; return !!x[r] && (!PERCEEL_RECHTEN.includes(r) || !!x.percelen_aanpassen); };
@@ -1686,7 +1691,7 @@ const ziet = recht;                                  // bekijk-rechten (ook in h
 // Eenvoudige weergave (telefoon): alleen kijken, aantekeningen, taken en werk. Aanpassen gebeurt op de computer.
 const PC_RECHTEN = new Set(['percelen_aanpassen', 'percelen_tekenen', 'percelen_bewerken', 'spuitsporen_bewerken', 'deelvelden_bewerken', 'percelen_uitschakelen',
   'percelen_verwijderen', 'kopeinden_bewerken', 'soorten_indelen', 'soorten_beheren', 'seizoen_starten', 'tractoren_beheren', 'voertuigen_beheren',
-  'uren_beheren', 'uren_mailen', 'middelen_beheren', 'partijen_beheren', 'machines_beheren', 'plattegrond_beheren', 'ai_gebruiken', 'film_beheren', 'team_beheren', 'instellingen_beheren']);
+  'uren_beheren', 'uren_mailen', 'middelen_beheren', 'partijen_beheren', 'machines_beheren', 'register_beheren', 'plattegrond_beheren', 'ai_gebruiken', 'film_beheren', 'team_beheren', 'instellingen_beheren']);
 function eenvoudig() {
   let k = null; try { k = localStorage.getItem('weergave_eenvoudig'); } catch {}
   // telefoon = korte kant van het scherm kleiner dan 600 px; zo verandert de weergave niet als je een tablet draait
@@ -5766,7 +5771,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v398';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v399';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -5877,6 +5882,7 @@ function renderPaneel() {
   else if (tab === 'exact') h = htmlExact();
   else if (tab === 'waarnemingen') h = htmlWaarnemingen();
   else if (tab === 'monsters') h = htmlMonstersAlle();
+  else if (tab === 'percelenregister') h = htmlRegister();
   else if (tab === 'trekkeruren') h = htmlWagenUren('trekker');
   else if (tab === 'busuren') h = htmlWagenUren('bus');
   else if (tab === 'water') h = htmlWater();
@@ -8438,7 +8444,7 @@ function sectieTabsBasis(s) {
   const resBek = ziet('resultaten_bekijken') || mag('resultaten_beheren'), resIn = mag('resultaten_invoeren') || mag('resultaten_beheren') || resBek;
   return ({
     vandaag: [['vandaag', '☀️', 'Vandaag'], ...(ziet('historie_bekijken') ? [['gebeurtenissen', '🔔', 'Gebeurtenissen']] : []), ...(ziet('historie_bekijken') || isBeheerder() ? [['wijzigingen', '↶', 'Wijzigingen']] : [])],
-    velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(ziet('weer_bekijken') ? [['water', '💧', 'Beregening']] : [])],
+    velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(!isApparaat() ? [['percelenregister', '📋', 'Register']] : []), ...(ziet('weer_bekijken') ? [['water', '💧', 'Beregening']] : [])],
     werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning']],
     poten: [['plantzaai', '🌱', 'Planten en zaaien'], ...(resIn ? [['respoten', '🌱', 'Gepoot']] : []), ...(resBek || mag('partijen_beheren') ? [['bmplan', '🧮', 'Basismateriaal']] : [])],
     sorteren: resBek && sorMagOogst() ? [['ressorteren', '🗂️', 'Sorteren']] : [],
@@ -12435,7 +12441,7 @@ const TAB_INFO = {
   percelen: ['🗺️', 'Kaart', 'Alle percelen, sporen en wat er staat'], watstaatwaar: ['🌱', 'Wat staat waar', 'Waar we echt planten hebben staan'], partijen: ['🏷️', 'Partijen', 'NAK-nummers en batches per perceel'],
   prognose: ['📈', 'Prognose', 'Hoeveel planten per partij'], plantplan: ['🧮', 'Plantplan', 'Voorstel hoe te planten'],
   vruchtwisseling: ['🔄', 'Vruchtwisseling', 'Wat stond waar, over de jaren'], waarnemingen: ['🐛', 'Ziektes en plagen', 'Waarnemingen per spoor'],
-  monsters: ['🧪', 'Monsters', 'Grondmonsters en keuringen'], trekkeruren: ['📊', 'Uren en diesel', 'Werken, rijden, stationair en diesel per trekker'], busuren: ['📊', 'Uren en km', 'Rijden en stationair per bus'], water: ['💧', 'Beregening', 'Planning, haspels, droogte per perceel en registratie'], taken: ['📋', 'Dagtaken', 'Alle taken en wie wat doet'], rooihist: ['📈', 'Rooigeschiedenis', 'Meters, bakken en tijd per wagen, per dag en per veld'],
+  monsters: ['🧪', 'Monsters', 'Grondmonsters en keuringen'], percelenregister: ['📋', 'Percelenregister', 'Alle percelen met pacht, planning en LX-monsters'], trekkeruren: ['📊', 'Uren en diesel', 'Werken, rijden, stationair en diesel per trekker'], busuren: ['📊', 'Uren en km', 'Rijden en stationair per bus'], water: ['💧', 'Beregening', 'Planning, haspels, droogte per perceel en registratie'], taken: ['📋', 'Dagtaken', 'Alle taken en wie wat doet'], rooihist: ['📈', 'Rooigeschiedenis', 'Meters, bakken en tijd per wagen, per dag en per veld'],
   weekplanning: ['👥', 'Weekoverzicht', 'Wie doet wat deze week'], rooiplanning: ['🚜', 'Rooiplanning', 'Welke dag, wat, hoeveel en wie'], plantzaai: ['🌱', 'Planten en zaaien', 'Wat waar de grond in gaat (batch komt later)'], teeltplan: ['📊', 'Teeltplanning', 'Van verwachte verkoop naar hectares, moederplanten en PBM'],
   spuiten: ['🧪', 'Spuiten', 'Planning en spuitregister'], bemesten: ['🌱', 'Bemesten', 'Planning en bemestingsregister'],
   tractoren: ['🚜', 'Trekkers', 'Waar de trekkers nu zijn'], logboek: ['📒', 'Logboek', 'Alles wat er onder dit kopje gebeurd is, met ongedaan maken'],
@@ -26592,6 +26598,302 @@ function vlootLicht(T, sc) {
 /* ---------- 2D-kaart: alle trekkers rijden altijd mee ---------- */
 const V2 = {cv: null, r: null, sc: null, cam: null, wg: null, items: new Map(), raf: 0, laatst: 0, fout: false, ctx: null, leeg: true};
 const SCHUIN = 58 * Math.PI / 180;   // hoek waaronder we op de 2D-kaart naar de trekkers kijken
+
+/* ============ PERCELENREGISTER: alle percelen uit de Excel-lijsten, ook die niet op de kaart staan ============
+   Bronnen: "Basisregistratie percelen algemeen" (tabblad Percelenlijst), "planning percelen teelt JJJJ"
+   (tabblad percelen vollegrond) en het LX-register. Een registerperceel kan aan een getekend perceel gekoppeld worden.
+   Geen persoonsgegevens: van de verpachter alleen de naam; telefoon, adres en "gebruiker" worden nooit ingelezen.
+   Pachtprijzen staan in een eigen tabel die alleen zichtbaar is met het recht pacht_bekijken. */
+const PR = {geladen: false, laadt: false, fout: null, rijen: [], jaren: [], pacht: [], zoek: '', filter: 'actief', jaar: null};
+const PR_PLANNING = [['', '—'], ['DEF', 'DEF'], ['Optie', 'Optie'], ['Voorlopig', 'Voorlopig']];
+const PR_TEELTWIJZE = [['', '—'], ['GB', 'GB (gangbaar)'], ['BIO', 'BIO'], ['OMS', 'OMS (omschakeling)']];
+const prNrSort = (a, b) => String(a.nr).localeCompare(String(b.nr), 'nl', {numeric: true});
+const prJaarVan = (r, j) => PR.jaren.find(x => x.register_id === r.id && x.jaar === j);
+const prPachtVan = (r, j) => PR.pacht.find(x => x.register_id === r.id && x.jaar === j);
+const prLxNodig = (r, j) => !r.lx_jaar || j - r.lx_jaar >= 3;   // een LX-monster is 3 jaar geldig
+const prHa = v => v == null || v === '' ? '' : (+v).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+const prGetal = v => { if (v == null || v === '') return null; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
+const prTekst = v => { const t = v == null ? '' : String(v).trim(); return t === '' ? null : t; };
+const prNr = v => { const t = prTekst(typeof v === 'number' ? String(v) : v); return t && /^\d/.test(t) ? t.replace(/\.0+$/, '') : null; };
+
+async function prLaad() {
+  if (PR.laadt) return; PR.laadt = true;
+  try {
+    const [r, j, p] = await Promise.all([
+      sb.from('perceel_register').select('*'),
+      sb.from('perceel_register_jaren').select('*'),
+      ziet('pacht_bekijken') ? sb.from('perceel_pacht').select('*') : Promise.resolve({data: []})]);
+    if (r.error) throw r.error; if (j.error) throw j.error;
+    PR.rijen = (r.data || []).sort(prNrSort); PR.jaren = j.data || []; PR.pacht = p.data || [];
+    if (!PR.jaar) PR.jaar = Math.max(new Date().getFullYear(), ...PR.jaren.map(x => x.jaar));
+    PR.geladen = true; PR.fout = null;
+  } catch (e) { PR.fout = e.message || String(e); }
+  PR.laadt = false;
+  if (tab === 'percelenregister') render(true);
+}
+
+function htmlRegister() {
+  if (isApparaat()) return '<p class="hint">Het percelenregister is niet te zien op een gedeelde tablet.</p>';
+  if (!PR.geladen) {
+    if (PR.fout) return `<section class="kaartje"><h4>📋 Percelenregister</h4><p class="hint">${/exist|relation|schema cache/i.test(PR.fout)
+      ? 'De database heeft het register nog niet. Plak eerst het SQL-bestand 2026-12-12-percelenregister.sql in Supabase.' : 'Laden lukte niet: ' + esc(PR.fout)}</p>
+      <button class="knop licht" onclick="PR.fout=null;prLaad()">Opnieuw proberen</button></section>`;
+    prLaad(); return '<p class="hint">Laden…</p>';
+  }
+  const beh = mag('register_beheren'), J = PR.jaar, z = normTekst(PR.zoek);
+  const jaren = [...new Set([...PR.jaren.map(x => x.jaar), J, new Date().getFullYear(), new Date().getFullYear() + 1])].sort((a, b) => b - a);
+  const isPacht = r => !!r.verpachter || /^(LP|KP|GGV|DT)$/i.test(r.grondgebruik || '');
+  let l = PR.rijen.filter(r => ({alle: true, actief: r.actief, pacht: r.actief && isPacht(r), lx: r.actief && prLxNodig(r, J),
+    kaart: r.actief && !r.perceel_id, teelt: !!prJaarVan(r, J)})[PR.filter] ?? true);
+  if (z) l = l.filter(r => normTekst([r.nr, r.naam, r.oude_naam, r.verpachter, r.geschikt_voor, r.gemeente].join(' ')).includes(z));
+  const som = k => l.reduce((s, r) => s + (+r[k] || 0), 0);
+  const rij = r => {
+    const jr = prJaarVan(r, J), p = r.perceel_id && perceel(r.perceel_id), lx = prLxNodig(r, J);
+    const teelt = [jr?.teelt1, jr?.teelt2, jr?.teelt3].filter(Boolean).join(' + ');
+    return `<tr class="klik ${r.actief ? '' : 'grijs'}" onclick="prBewerk('${r.id}')">
+      <td><b>${esc(r.nr)}</b></td><td>${esc(r.naam)}${r.oude_naam ? `<br><small class="grijs">${esc(r.oude_naam)}</small>` : ''}</td>
+      <td>${p ? `<span title="${esc(p.naam)}">🗺️</span>` : ''}</td><td>${esc(r.geschikt_voor || '')}</td>
+      <td>${esc(r.grondgebruik || '')}</td><td>${esc(r.verpachter || '')}</td><td class="r">${prHa(r.netto_ha ?? r.bruto_ha)}</td>
+      <td>${esc(teelt)}${jr?.teeltwijze && jr.teeltwijze !== 'GB' ? ` <small>${esc(jr.teeltwijze)}</small>` : ''}</td><td>${esc(jr?.status_planning || '')}</td>
+      <td class="${lx && r.actief ? 'rood' : ''}">${r.lx_jaar || '—'}</td><td>${r.in_dacom ? '✓' : ''}</td></tr>`;
+  };
+  return `<section class="kaartje"><h4>📋 Percelenregister</h4>
+    <p class="hint" style="margin-top:0">Alle percelen uit de percelenlijst en de perceelplanning, ook die niet op de kaart staan. Tik op een perceel om het te bekijken${beh ? ' of aan te passen' : ''}.</p>
+    <div class="rij" style="flex-wrap:wrap;gap:6px">
+      <input class="veld" style="flex:1;min-width:160px" placeholder="Zoek op nummer, naam, verpachter…" value="${esc(PR.zoek)}" onchange="PR.zoek=this.value;render(true)">
+      <select class="veld" style="width:auto" onchange="PR.filter=this.value;render(true)">${[['actief', 'Actuele percelen'], ['alle', 'Alle percelen'], ['pacht', 'Gepacht'], ['teelt', `Met planning ${J}`], ['lx', `LX-monster nodig voor ${J}`], ['kaart', 'Nog niet op de kaart']]
+        .map(([k, t]) => `<option value="${k}" ${PR.filter === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select class="veld" style="width:auto" onchange="PR.jaar=+this.value;render(true)">${jaren.map(j => `<option value="${j}" ${j === J ? 'selected' : ''}>Teeltjaar ${j}</option>`).join('')}</select>
+    </div>
+    <p class="hint">${l.length} percelen · netto ${prHa(som('netto_ha'))} ha · pacht ${prHa(som('ha_pacht'))} ha</p>
+    ${beh ? `<div class="rij" style="flex-wrap:wrap;gap:6px"><button class="knop licht" onclick="prInlezen('lijst')">📥 Percelenlijst inlezen</button>
+      <button class="knop licht" onclick="prInlezen('planning')">📥 Perceelplanning inlezen</button><button class="knop licht" onclick="prInlezen('lx')">📥 LX-register inlezen</button>
+      <button class="knop" onclick="prBewerk()">＋ Perceel</button></div>` : ''}</section>
+  <section class="kaartje"><div style="overflow-x:auto"><table class="prTabel">
+    <tr><th>Nr</th><th>Naam</th><th>Kaart</th><th>Geschikt voor</th><th>Grond</th><th>Verpachter</th><th class="r">Netto ha</th><th>Teelt ${J}</th><th>Status</th><th>LX</th><th>Dacom</th></tr>
+    ${l.map(rij).join('') || `<tr><td colspan="11" class="hint">${PR.rijen.length ? 'Geen percelen bij dit filter.' : 'Het register is nog leeg. Lees de percelenlijst in met de knop hierboven.'}</td></tr>`}
+  </table></div></section>`;
+}
+
+// ---- bekijken en aanpassen ----
+async function prBewerk(id) {
+  const r = PR.rijen.find(x => x.id === id) || {actief: true}, J = PR.jaar, jr = (r.id && prJaarVan(r, J)) || {}, pa = (r.id && prPachtVan(r, J)) || {};
+  const beh = mag('register_beheren'), pacht = ziet('pacht_bekijken');
+  if (!beh) {
+    const p = r.perceel_id && perceel(r.perceel_id);
+    const regel = (k, v) => v || v === 0 ? `<tr><td>${k}</td><td><b>${esc(String(v))}</b></td></tr>` : '';
+    await formulier(`📋 ${r.nr} ${r.naam}`, [{type: 'html', waarde: `<table class="prTabel">
+      ${regel('Andere naam', r.oude_naam)}${regel('Op de kaart', p?.naam)}${regel('Geschikt voor', r.geschikt_voor)}${regel('Grondgebruik', r.grondgebruik)}
+      ${regel('Verpachter', r.verpachter)}${regel('Gemeente', r.gemeente)}${regel('Netto ha', prHa(r.netto_ha))}${regel('Bruto ha', prHa(r.bruto_ha))}${regel('Ha pacht', prHa(r.ha_pacht))}
+      ${regel('Laatste LX-monster', r.lx_jaar)}${regel('Laatste watermonster', r.watermonster_jaar)}${regel(`Teelt ${J}`, [jr.teelt1, jr.teelt2, jr.teelt3].filter(Boolean).join(' + '))}
+      ${regel('Status planning', jr.status_planning)}${regel('GB / BIO', jr.teeltwijze)}${pacht ? regel('Pacht De Kemp per ha', pa.prijs_de_kemp) + regel('Pacht derden per ha', pa.prijs_derden) : ''}
+      ${regel('Opmerking', r.opmerking)}</table>`}], 'Sluiten');
+    return;
+  }
+  const uniek = k => [...new Set(PR.rijen.map(x => x[k]).filter(Boolean))].sort();
+  const teelten = [...new Set(PR.jaren.flatMap(x => [x.teelt1, x.teelt2, x.teelt3]).filter(Boolean))].sort();
+  const kaart = S.percelen.filter(p => p.type !== 'pand').sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+  const w = await formulier(r.id ? `📋 ${r.nr} ${r.naam}` : '📋 Nieuw perceel in het register', [
+    {k: 'nr', label: 'Perceelnummer', waarde: r.nr || ''},
+    {k: 'naam', label: 'Naam', waarde: r.naam || ''},
+    {k: 'oude_naam', label: 'Andere of oude naam', waarde: r.oude_naam || ''},
+    {k: 'perceel_id', label: 'Op de kaart', type: 'select', waarde: r.perceel_id || '', opties: [['', '— niet op de kaart —'], ...kaart.map(p => [p.id, p.naam])]},
+    {k: 'actief', label: 'Op de actuele lijst', type: 'select', waarde: r.actief === false ? 'nee' : 'ja', opties: [['ja', 'Ja'], ['nee', 'Nee']]},
+    {k: 'hoofd_sub', label: 'Hoofd- of subperceel', type: 'select', waarde: r.hoofd_sub || '', opties: [['', '—'], ['Hoofd', 'Hoofd'], ['Sub', 'Sub']]},
+    {k: 'geschikt_voor', label: 'Geschikt voor', waarde: r.geschikt_voor || '', lijst: uniek('geschikt_voor')},
+    {k: 'grondgebruik', label: 'Grondgebruik (EIGEN, LP, KP, GGV, DT …)', waarde: r.grondgebruik || '', lijst: uniek('grondgebruik')},
+    {k: 'verpachter', label: 'Verpachter (alleen de naam)', waarde: r.verpachter || '', lijst: uniek('verpachter')},
+    {k: 'gemeente', label: 'Gemeente', waarde: r.gemeente || '', lijst: uniek('gemeente')},
+    {k: 'netto_ha', label: 'Netto ha', type: 'number', waarde: r.netto_ha ?? ''},
+    {k: 'bruto_ha', label: 'Bruto ha', type: 'number', waarde: r.bruto_ha ?? ''},
+    {k: 'ha_pacht', label: 'Ha pacht', type: 'number', waarde: r.ha_pacht ?? ''},
+    {k: 'in_dacom', label: 'In Dacom', type: 'select', waarde: r.in_dacom ? 'ja' : 'nee', opties: [['ja', 'Ja'], ['nee', 'Nee']]},
+    {k: 'lx_jaar', label: 'Jaar laatste LX-monster (3 jaar geldig)', type: 'number', waarde: r.lx_jaar ?? ''},
+    {k: 'watermonster_jaar', label: 'Jaar laatste watermonster', type: 'number', waarde: r.watermonster_jaar ?? ''},
+    {k: 'opmerking', label: 'Opmerking', type: 'textarea', waarde: r.opmerking || ''},
+    {type: 'uitleg', waarde: `<b>Teeltjaar ${J}</b>`},
+    {k: 'status_planning', label: 'Status planning', type: 'select', waarde: jr.status_planning || '', opties: PR_PLANNING},
+    {k: 'teeltwijze', label: 'Gangbaar of bio', type: 'select', waarde: jr.teeltwijze || '', opties: PR_TEELTWIJZE},
+    {k: 'teelt1', label: '1e teelt', waarde: jr.teelt1 || '', lijst: teelten},
+    {k: 'teelt2', label: '2e teelt', waarde: jr.teelt2 || '', lijst: teelten},
+    {k: 'teelt3', label: '3e teelt', waarde: jr.teelt3 || '', lijst: teelten},
+    ...(pacht ? [{k: 'prijs_de_kemp', label: 'Pachtprijs die De Kemp betaalt (per ha)', type: 'number', waarde: pa.prijs_de_kemp ?? ''},
+      {k: 'prijs_derden', label: 'Pachtprijs die derden betalen (per ha)', type: 'number', waarde: pa.prijs_derden ?? ''}] : [])],
+    'Opslaan', v => !v.nr ? ['Vul een perceelnummer in', 'nr'] : !v.naam ? ['Vul een naam in', 'naam']
+      : PR.rijen.some(x => x.nr === v.nr && x.id !== r.id) ? ['Dit nummer bestaat al in het register', 'nr'] : '');
+  if (!w) return;
+  const rijPatch = {nr: w.nr, naam: w.naam, oude_naam: w.oude_naam || null, perceel_id: w.perceel_id || null, actief: w.actief === 'ja', hoofd_sub: w.hoofd_sub || null,
+    geschikt_voor: w.geschikt_voor || null, grondgebruik: w.grondgebruik || null, verpachter: w.verpachter || null, gemeente: w.gemeente || null,
+    netto_ha: prGetal(w.netto_ha), bruto_ha: prGetal(w.bruto_ha), ha_pacht: prGetal(w.ha_pacht), in_dacom: w.in_dacom === 'ja',
+    lx_jaar: prGetal(w.lx_jaar), watermonster_jaar: prGetal(w.watermonster_jaar), opmerking: w.opmerking || null, gewijzigd_door: naamMe(), updated_at: new Date().toISOString()};
+  const q = r.id ? sb.from('perceel_register').update(rijPatch).eq('id', r.id).select() : sb.from('perceel_register').insert(rijPatch).select();
+  const {data, error} = await q;
+  if (error) { toast('Opslaan lukte niet: ' + error.message, 1); return; }
+  const rid = data[0].id, jaarRij = {register_id: rid, jaar: J, status_planning: w.status_planning || null, teeltwijze: w.teeltwijze || null,
+    teelt1: w.teelt1 || null, teelt2: w.teelt2 || null, teelt3: w.teelt3 || null, updated_at: new Date().toISOString()};
+  if (prJaarVan({id: rid}, J) || [jaarRij.status_planning, jaarRij.teeltwijze, jaarRij.teelt1, jaarRij.teelt2, jaarRij.teelt3].some(Boolean)) {
+    const e2 = (await sb.from('perceel_register_jaren').upsert(jaarRij, {onConflict: 'register_id,jaar'})).error;
+    if (e2) toast('De planning van ' + J + ' opslaan lukte niet: ' + e2.message, 1);
+  }
+  if (pacht && (prPachtVan({id: rid}, J) || prGetal(w.prijs_de_kemp) != null || prGetal(w.prijs_derden) != null)) {
+    const e3 = (await sb.from('perceel_pacht').upsert({register_id: rid, jaar: J, prijs_de_kemp: prGetal(w.prijs_de_kemp), prijs_derden: prGetal(w.prijs_derden),
+      updated_at: new Date().toISOString()}, {onConflict: 'register_id,jaar'})).error;
+    if (e3) toast('De pachtprijs opslaan lukte niet: ' + e3.message, 1);
+  }
+  toast('✓ Opgeslagen'); await prLaad();
+}
+
+// ---- inlezen uit Excel ----
+// Zoekt de kopregels (alles boven de eerste regel met een perceelnummer) en geeft per kolom de samengevoegde koptekst.
+function prKoppen(rijen, nrRe) {
+  for (let h = 0; h < Math.min(12, rijen.length); h++) {
+    const kolom = (rijen[h] || []).findIndex(v => nrRe.test(normTekst(v)));
+    if (kolom < 0) continue;
+    let start = h + 1; while (start < rijen.length && start < h + 8 && !prNr((rijen[start] || [])[kolom])) start++;
+    const breed = Math.max(...rijen.slice(0, start).map(r => (r || []).length), 0), koppen = [];
+    for (let c = 0; c < breed; c++) koppen[c] = normTekst(rijen.slice(0, start).map(r => (r || [])[c]).filter(v => v != null && String(v).trim() !== '').join(' '));
+    return {start, kolom, koppen};
+  }
+  return null;
+}
+const prKol = (koppen, re, niet) => koppen.findIndex(k => k && re.test(k) && !(niet && niet.test(k)));
+// nooit inlezen, ook niet per ongeluk: persoonsgegevens
+const PR_NOOIT = /telefoon|mobiel|straat|dorp|adres|mail|rekening|iban|gebruiker|haspel|buize/;
+
+function prLeesLijst(bladen) {
+  const blad = bladen.find(b => /percelenlijst/i.test(b.naam)) || bladen.find(b => prKoppen(b.rijen, /perceels nr/));
+  const k = blad && prKoppen(blad.rijen, /perceels nr|^nr$|^nummer$/); if (!k) return null;
+  const K = k.koppen, c = {
+    naam: prKol(K, /naam perceel|perceelsnaam/), dacom: prKol(K, /in dacom/), actueel: prKol(K, /actuele lijst/), hs: prKol(K, /hoofd sub/),
+    geschikt: prKol(K, /geschikt voor/), opm: prKol(K, /opmerking/), verp: prKol(K, /eigenaar|verpachter/, PR_NOOIT), gem: prKol(K, /gemeente/),
+    hapacht: prKol(K, /ha pacht/), bruto: prKol(K, /bruto/), netto: prKol(K, /netto/), coord: prKol(K, /coordinaten/)};
+  const jaarKol = K.map((t, i) => { const m = (t || '').match(/(?:^|\s)((?:19|20)\d\d)$/); return m ? [i, +m[1]] : null; }).filter(Boolean);
+  const uit = [];
+  for (const r of blad.rijen.slice(k.start)) {
+    const nr = prNr(r?.[k.kolom]), naam = prTekst(r?.[c.naam]); if (!nr || !naam) continue;
+    const v = i => i >= 0 ? r[i] : null, hs = prTekst(v(c.hs));
+    uit.push({nr, naam, in_dacom: !!prTekst(v(c.dacom)), actief: c.actueel < 0 || !!prTekst(v(c.actueel)),
+      hoofd_sub: /^hoofd/i.test(hs || '') ? 'Hoofd' : /^sub/i.test(hs || '') ? 'Sub' : null, geschikt_voor: prTekst(v(c.geschikt)), opmerking: prTekst(v(c.opm)),
+      verpachter: prTekst(v(c.verp)), gemeente: prTekst(v(c.gem)), ha_pacht: prGetal(v(c.hapacht)), bruto_ha: prGetal(v(c.bruto)), netto_ha: prGetal(v(c.netto)),
+      coordinaten: prTekst(v(c.coord)), gebruikt_jaren: [...new Set(jaarKol.filter(([i]) => prTekst(r[i])).map(([, j]) => j))].sort()});
+  }
+  return {soort: 'lijst', rijen: uit};
+}
+
+function prLeesPlanning(bladen) {
+  const blad = bladen.find(b => /percelen vollegrond/i.test(b.naam)) || bladen.find(b => prKoppen(b.rijen, /^nr$/));
+  const k = blad && prKoppen(blad.rijen, /^nr$/); if (!k) return null;
+  const K = k.koppen, c = {
+    naam: prKol(K, /perceelsnaam/), oud: prKol(K, /extra omschrijving|oude naam|eigen naam/), verp: prKol(K, /eigenaar|verpachter/, PR_NOOIT), dacom: prKol(K, /in dacom/),
+    sgebr: prKol(K, /^status gebruik/), besch: prKol(K, /^beschikbaar$/), beschtot: prKol(K, /^beschikbaar jaar/), grond: prKol(K, /grondgebruik/),
+    toep: prKol(K, /^toepassing/), splan: prKol(K, /^status planning/), gebruik: prKol(K, /^gebruik$/), wijze: prKol(K, /^gb bio/),
+    t1: prKol(K, /^1e teelt/), t2: prKol(K, /^2e teelt/), t3: prKol(K, /^3e teelt/), hapacht: prKol(K, /grootte bruto pacht/),
+    gpsbruto: prKol(K, /gps bruto/), gpsnetto: prKol(K, /gps netto/), pderden: prKol(K, /pachtprijs.*derden/), pkemp: prKol(K, /pachtprijs.*kemp/), opgave: prKol(K, /gecombineerde opgave/)};
+  const uit = [];
+  for (const r of blad.rijen.slice(k.start)) {
+    const nr = prNr(r?.[k.kolom]), naam = prTekst(r?.[c.naam]); if (!nr || !naam) continue;
+    const v = i => i >= 0 ? r[i] : null, opg = prTekst(v(c.opgave));
+    uit.push({nr, naam, oude_naam: prTekst(v(c.oud)), verpachter: prTekst(v(c.verp)), grondgebruik: prTekst(v(c.grond)), ha_pacht: prGetal(v(c.hapacht)),
+      bruto_ha: prGetal(v(c.gpsbruto)), netto_ha: prGetal(v(c.gpsnetto)), ...(c.dacom >= 0 && prTekst(v(c.dacom)) ? {in_dacom: true} : {}),
+      jaar: {status_gebruik: prTekst(v(c.sgebr)), beschikbaar: prTekst(v(c.besch)), beschikbaar_tot: prTekst(v(c.beschtot)), toepassing: prTekst(v(c.toep)),
+        status_planning: prTekst(v(c.splan)), gebruik: prTekst(v(c.gebruik)), teeltwijze: prTekst(v(c.wijze)), teelt1: prTekst(v(c.t1)), teelt2: prTekst(v(c.t2)),
+        teelt3: prTekst(v(c.t3)), opgave_de_kemp: opg ? normTekst(opg) === 'de kemp' : null},
+      pacht: {prijs_de_kemp: prGetal(v(c.pkemp)), prijs_derden: prGetal(v(c.pderden))}});
+  }
+  return {soort: 'planning', rijen: uit};
+}
+
+function prLeesLx(bladen) {
+  const lx = {};   // nr -> hoogste jaar
+  for (const b of bladen) {
+    const k = prKoppen(b.rijen, /^nr$/); if (!k) continue;
+    const kol = prKol(k.koppen, /laatste lx|^lx/); if (kol < 0) continue;
+    for (const r of b.rijen.slice(k.start)) {
+      const nr = prNr(r?.[k.kolom]), m = String(r?.[kol] ?? '').match(/(19|20)\d\d/); if (!nr || !m) continue;
+      lx[nr] = Math.max(lx[nr] || 0, +m[0]);
+    }
+  }
+  const rijen = Object.entries(lx).map(([nr, jaar]) => ({nr, lx_jaar: jaar}));
+  return rijen.length ? {soort: 'lx', rijen} : null;
+}
+
+// Een nummer kan meer dan eens in een lijst staan (delen van een perceel, bijv. 218 vier keer in de planning).
+// Dan krijgt elk deel een eigen sleutel: het nummer zelf, of "218 (2)", "218 (3)" …; bij een volgende keer inlezen
+// wordt een deel op nummer én naam teruggevonden. Dezelfde regel twee keer in één bestand telt één keer.
+const prBasisNr = nr => String(nr).replace(/ \(\d+\)$/, '');
+function prSleutels(rijen) {
+  const aantal = {}; rijen.forEach(g => aantal[g.nr] = (aantal[g.nr] || 0) + 1);
+  const gebruikt = new Set(), uit = [];
+  for (const g of rijen) {
+    if (aantal[g.nr] > 1) {
+      const zelfde = PR.rijen.find(r => prBasisNr(r.nr) === g.nr && normTekst(r.naam) === normTekst(g.naam) && !gebruikt.has(r.nr));
+      if (zelfde) g.nr = zelfde.nr;
+      else { const basis = g.nr, bezet = n => gebruikt.has(n) || PR.rijen.some(r => r.nr === n && normTekst(r.naam) !== normTekst(g.naam));
+        let n = basis, k = 1; while (bezet(n)) n = `${basis} (${++k})`; g.nr = n; }
+    }
+    if (gebruikt.has(g.nr)) continue;
+    gebruikt.add(g.nr); uit.push(g);
+  }
+  return uit;
+}
+
+async function prInlezen(soort) {
+  if (!mag('register_beheren')) { toast('Je mag het register niet aanpassen', 1); return; }
+  const f = await kiesBestand('.xlsx'); if (!f) return;
+  let bladen;
+  try {
+    if (/\.xls$/i.test(f.name)) throw new Error('Oude .xls-bestanden kan ik niet lezen. Open het in Excel en kies Opslaan als → Excel-werkmap (.xlsx).');
+    bladen = await leesXlsx(await f.arrayBuffer(), true);
+  } catch (e) { toast(e.message || String(e), 1); return; }
+  const gelezen = soort === 'lijst' ? prLeesLijst(bladen) : soort === 'planning' ? prLeesPlanning(bladen) : prLeesLx(bladen);
+  if (!gelezen || !gelezen.rijen.length) { toast(`In ${f.name} vond ik geen perceelnummers. Is dit het goede bestand?`, 1); return; }
+  if (soort !== 'lx') gelezen.rijen = prSleutels(gelezen.rijen);
+  let jaar = null;
+  if (soort === 'planning') {
+    const m = f.name.match(/(20\d\d)/), w = await formulier('Voor welk teeltjaar is deze planning?', [{k: 'jaar', label: 'Teeltjaar', type: 'number', waarde: m ? m[1] : PR.jaar}], 'Verder');
+    jaar = prGetal(w?.jaar); if (!jaar) return;
+  }
+  const bestaand = new Map(PR.rijen.map(r => [r.nr, r]));
+  const nieuw = gelezen.rijen.filter(r => !bestaand.has(r.nr));
+  if (soort === 'lx') { const onbekend = nieuw.length; gelezen.rijen = gelezen.rijen.filter(r => bestaand.has(r.nr) && (bestaand.get(r.nr).lx_jaar || 0) < r.lx_jaar);
+    if (!await formulier('LX-register inlezen', [{type: 'uitleg', waarde: `${gelezen.rijen.length} percelen krijgen een nieuwer LX-jaar.${onbekend ? ` ${onbekend} nummers staan niet in het register en sla ik over.` : ''}`}], 'Opslaan')) return; }
+  else {
+    const kaartTel = gelezen.rijen.filter(r => !bestaand.get(r.nr)?.perceel_id && perceelZoeken(r.naam).score >= 90).length;
+    const ok = await formulier(soort === 'lijst' ? 'Percelenlijst inlezen' : `Perceelplanning ${jaar} inlezen`, [{type: 'uitleg', waarde:
+      `<b>${gelezen.rijen.length}</b> percelen gevonden: ${nieuw.length} nieuw, ${gelezen.rijen.length - nieuw.length} bijgewerkt. ${kaartTel ? `${kaartTel} koppel ik aan een perceel op de kaart (op naam).` : ''}<br><br>
+      Lege cellen overschrijven niets. Van de verpachter neem ik alleen de naam over; telefoon, adres en gebruikers lees ik niet in.${soort === 'planning' && !ziet('pacht_bekijken') ? ' Pachtprijzen sla ik over (daar heb je geen recht voor).' : ''}`}], 'Opslaan');
+    if (!ok) return;
+  }
+  toast('Bezig met opslaan…');
+  const nu = new Date().toISOString(), door = naamMe(), VELDEN = ['nr', 'naam', 'oude_naam', 'perceel_id', 'hoofd_sub', 'actief', 'in_dacom', 'geschikt_voor', 'grondgebruik',
+    'verpachter', 'gemeente', 'ha_pacht', 'bruto_ha', 'netto_ha', 'coordinaten', 'lx_jaar', 'watermonster_jaar', 'gebruikt_jaren', 'opmerking'];
+  const updates = [], inserts = [];
+  for (const g of gelezen.rijen) {
+    const oud = bestaand.get(g.nr), samen = {};
+    VELDEN.forEach(k => { samen[k] = oud ? oud[k] ?? null : null; });
+    VELDEN.forEach(k => { if (g[k] != null && !(Array.isArray(g[k]) && !g[k].length)) samen[k] = g[k]; });
+    if (!oud) { samen.actief = g.actief ?? true; samen.in_dacom = !!g.in_dacom; samen.gebruikt_jaren = g.gebruikt_jaren || []; }
+    if (!samen.perceel_id && samen.naam) { const z = perceelZoeken(samen.naam); if (z.score >= 90) samen.perceel_id = z.p.id; }
+    samen.gewijzigd_door = door; samen.updated_at = nu;
+    if (oud) updates.push({id: oud.id, ...samen}); else inserts.push(samen);
+  }
+  const fouten = [];
+  for (let i = 0; i < updates.length; i += 200) { const {error} = await sb.from('perceel_register').upsert(updates.slice(i, i + 200), {onConflict: 'id'}); if (error) fouten.push(error.message); }
+  for (let i = 0; i < inserts.length; i += 200) { const {error} = await sb.from('perceel_register').insert(inserts.slice(i, i + 200)); if (error) fouten.push(error.message); }
+  if (soort === 'planning' && !fouten.length) {
+    const {data} = await sb.from('perceel_register').select('id,nr'); const idVan = new Map((data || []).map(r => [r.nr, r.id]));
+    const jr = gelezen.rijen.filter(g => idVan.has(g.nr)).map(g => ({register_id: idVan.get(g.nr), jaar, ...g.jaar, updated_at: nu}));
+    for (let i = 0; i < jr.length; i += 200) { const {error} = await sb.from('perceel_register_jaren').upsert(jr.slice(i, i + 200), {onConflict: 'register_id,jaar'}); if (error) fouten.push(error.message); }
+    if (ziet('pacht_bekijken')) {
+      const pr = gelezen.rijen.filter(g => idVan.has(g.nr) && (g.pacht.prijs_de_kemp != null || g.pacht.prijs_derden != null))
+        .map(g => ({register_id: idVan.get(g.nr), jaar, ...g.pacht, updated_at: nu}));
+      for (let i = 0; i < pr.length; i += 200) { const {error} = await sb.from('perceel_pacht').upsert(pr.slice(i, i + 200), {onConflict: 'register_id,jaar'}); if (error) fouten.push(error.message); }
+    }
+    PR.jaar = jaar;
+  }
+  if (fouten.length) toast('Niet alles is opgeslagen: ' + fouten[0], 1); else toast(`✓ ${gelezen.rijen.length} percelen ingelezen`);
+  await prLaad();
+}
 // lichte modus: geen 3D-trekkers op de kaart (minder geheugen). Aan op iPad/iPhone, en vanzelf na een vastloper bij het opstarten
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let lichtModus = (() => { try { return localStorage.getItem('licht') === '1'; } catch { return false; } })() || isIOS();
