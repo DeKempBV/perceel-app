@@ -1194,7 +1194,7 @@ body.mwKaart.mwWijs #mwScherm,body.mwAan.mwWijs #mwScherm{display:none}
 .kiepKnop:active{transform:scale(.98);background:#1b5e20}
 .kiepNaam{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.kiepNaam b{font-size:28px;line-height:1.1}.kiepNaam big{font-size:26px;font-weight:800;color:#ffe082;letter-spacing:.02em}.kiepNaam small{font-size:14px;opacity:.85}
 .kiepNog{display:flex;flex-direction:column;align-items:center;background:rgba(0,0,0,.22);border-radius:14px;padding:8px 12px;font-size:14px;min-width:84px}.kiepNog b{font-size:34px;line-height:1}
-.kiepTerug{display:block;width:100%;min-height:70px;border:0;border-radius:16px;background:#6d4c41;color:#fff;font-size:22px;font-weight:800;margin-bottom:6px;cursor:pointer}.kiepTerug small{display:block;font-size:14px;font-weight:600;opacity:.85}
+.kiepTerug.kiepRest{background:#1565c0;min-height:60px;font-size:20px;margin-top:10px}.kiepTerug{display:block;width:100%;min-height:70px;border:0;border-radius:16px;background:#6d4c41;color:#fff;font-size:22px;font-weight:800;margin-bottom:6px;cursor:pointer}.kiepTerug small{display:block;font-size:14px;font-weight:600;opacity:.85}
 .kiepLeeg{font-size:20px;padding:30px 10px;text-align:center;opacity:.85}
 #taalKiezer{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 8px);z-index:99999;opacity:.85;display:flex;gap:2px;background:rgba(255,255,255,.92);border:1px solid #c9d4cc;border-radius:999px;padding:3px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 #taalKiezer button{border:0;background:transparent;border-radius:999px;padding:5px 9px;font:700 12px/1 system-ui,sans-serif;color:#40524a;cursor:pointer}#taalKiezer button.aan{background:#2e7d32;color:#fff}
@@ -5766,7 +5766,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v396';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v398';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11546,7 +11546,7 @@ function kiepOepsKnop() {
   clearTimeout(kiepOepsKnop.t); kiepOepsKnop.t = setTimeout(() => { try { kiepVerversen(); } catch {} }, over + 50);
   return lt;
 }
-function kiepLaatste() { return (S.res_invoer || []).filter(i => i.soort === 'kiepen' && !String(i.opmerking || '').startsWith('🌙') && i.user_id === me?.id && Date.now() - new Date(i.created_at) < 30 * 60e3).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]; }
+function kiepLaatste() { return (S.res_invoer || []).filter(i => i.soort === 'kiepen' && !/^(🌙|📦)/u.test(String(i.opmerking || '')) && i.user_id === me?.id && Date.now() - new Date(i.created_at) < 30 * 60e3).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]; }
 // kieplijst: handmatig tikken of scannen
 let kiepModus = (() => { try { return localStorage.getItem('kiepModus') || 'hand'; } catch { return 'hand'; } })();
 const KSL = {log: [], bezig: false, laatst: '', t: 0};
@@ -11923,7 +11923,7 @@ function kiepModusKnoppen() {
 }
 function kiepScanInhoud() {
   const lt = kiepOepsKnop(), vandaag_ = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === vandaag()).reduce((a, i) => a + n0(i.bakken), 0);
-  return `${kiepModusKnoppen()}${kiepLijnHtml()}${kiepPlanHtml()}${lt ? `<button class="kiepTerug" onclick="kiepTerug()">↶ Oeps, laatste terug <small>${esc(lt.bron === 'scan' ? lt.opmerking || '' : ((S.partijen || []).find(x => x.id === lt.partij_id)?.batch || ''))} · ${tijdKort(lt.created_at)}</small></button>` : ''}
+  return `${kiepModusKnoppen()}${kiepLijnHtml()}${kiepPlanHtml()}${lt ? `<button class="kiepTerug" onclick="kiepTerug()">↶ Oeps, laatste terug <small>${esc(lt.bron === 'scan' ? lt.opmerking || '' : ((S.partijen || []).find(x => x.id === lt.partij_id)?.batch || ''))} · ${tijdKort(lt.created_at)}</small></button>` : ''}${kiepRestKnop()}
     <div class="kiepUitleg">Scan de bakken (of een pallet), dan op 🧺 Gekiept tikken. <b>Vandaag ${fmt(vandaag_)} gekiept (alle tablets samen).</b></div>
     <div id="kiepHand">${kiepHandBinnen()}</div>${kiepVandaagHtml()}`;
 }
@@ -18787,12 +18787,40 @@ function lpStandNu() {
   (c?.data?.regels || []).forEach(r => { const lijn = r.lijn || lijnVan(r.partij_id) || '❓ Lijn onbekend'; const pid = r.partij_id || null, sl = pid || 'nak:' + (r.nak || '?');
     const k = lijn + '|' + sl + '|' + (r.sortering || '');
     const o = m.get(k) || {lijn, pid, nak: r.nak || '', ras: r.ras || '', sort: r.sortering || '', planten: 0, kist: 0, metKist: false}; o.planten += n0(r.planten); if (r.kistjes != null) { o.kist += n0(r.kistjes); o.metKist = true; } m.set(k, o); });
-  return [...m.values()].map(o => { o.per = lpPerKist(o.sort, o.pid); o.sleutel = o.pid || 'nak:' + (o.nak || '?'); o.kistjes = o.metKist ? Math.round(o.kist) : o.per ? Math.round(o.planten / o.per) : 0; o.hoog = palletHoogte(o.sort, o.pid); o.nodig = o.kistjes ? Math.ceil(o.kistjes / o.hoog) : 0;
+  const lijst = [...m.values()].map(o => { o.per = lpPerKist(o.sort, o.pid); o.sleutel = o.pid || 'nak:' + (o.nak || '?'); o.kistjes = o.metKist ? Math.round(o.kist) : o.per ? Math.round(o.planten / o.per) : 0; o.hoog = palletHoogte(o.sort, o.pid); o.nodig = o.kistjes ? Math.ceil(o.kistjes / o.hoog) : 0;
     o.pallets = (S.lijn_pallets || []).filter(p => p.datum === d && p.lijn === o.lijn && (p.partij_id || null) === (o.pid || null) && (p.sortering || '') === (o.pid ? o.sort : o.sort + ' · NAK ' + o.nak)).sort((a, b) => a.volgnr - b.volgnr).map(p => {
       const nr = p.etiket_code ? String(p.etiket_code).replace(/^P/i, '') : null, kp = nr && palMap.get(nr);
       const inhoud = Math.max(0, Math.min(o.hoog, o.kistjes - (p.volgnr - 1) * o.hoog));
       return {...p, nr, cel: kp?.cel && kp.cel !== '—' ? kp.cel : null, inhoud, vol: inhoud >= o.hoog}; });
     return o; }).sort((a, b) => a.lijn.localeCompare(b.lijn, 'nl', {numeric: true}));
+  return lpLosseKaarten(lijst, d, palMap);
+}
+// palletkaarten die vandaag al op een andere manier gemaakt zijn (bij Etiketten, met de hand) voor dezelfde partij en sortering:
+// die tellen ook mee, zodat er geen tweede kaart voor dezelfde pallet komt. Staat er een lijn op de kaart, dan alleen bij die lijn.
+function lpLosseKaarten(lijst, d, palMap) {
+  const bekend = new Set((S.lijn_pallets || []).map(p => p.etiket_code).filter(Boolean));
+  const sn = t => { const a = kwN(t); let b = a; try { b = kwN(kkSortSplits(t).sort || t); } catch {} return [a, b]; };
+  const kaart = new Map();
+  (S.etiketten || []).filter(e => e.soort === 'pallet' && e.partij_id && (e.data?.datum === d || dKey(new Date(e.created_at)) === d))
+    .forEach(e => kaart.set(e.code, {code: e.code, nr: e.nr, partij_id: e.partij_id, data: e.data || {}}));
+  // ook pallets die vandaag in een koelcel zijn ingeslagen (kaart eerder of met de hand gemaakt)
+  (S.partij_mutaties || []).filter(m => m.pallet && m.soort === 'in' && m.datum === d && m.partij_id).forEach(m => {
+    const code = 'P' + m.pallet; if (kaart.has(code)) return;
+    const e = (S.etiketten || []).find(x => x.code === code);
+    kaart.set(code, {code, nr: +m.pallet || m.pallet, partij_id: m.partij_id, data: e?.data || {}}); });
+  const kaarten = [...kaart.values()].filter(e => !bekend.has(e.code)).sort((a, b) => (+a.nr || 0) - (+b.nr || 0));
+  for (const e of kaarten) {
+    const es = sn(e.data?.sortering || ''), heeftSort = !!es[0];
+    const past = lijst.filter(o => o.pid === e.partij_id && (!e.data?.lijn || e.data.lijn === o.lijn) && (!heeftSort || sn(o.sort).some(x => x && es.includes(x))));
+    // de lijn waar nog de meeste pallets zonder kaart zijn
+    const o = past.map(x => ({x, vrij: x.nodig - x.pallets.length})).filter(z => z.vrij > 0).sort((p, q) => q.vrij - p.vrij)[0]?.x;
+    if (!o) continue;
+    const bezet = new Set(o.pallets.map(p => p.volgnr)); let v = 1; while (bezet.has(v)) v++;
+    const nr = String(e.nr), kp = palMap.get(nr), inhoud = Math.max(0, Math.min(o.hoog, o.kistjes - (v - 1) * o.hoog));
+    o.pallets = [...o.pallets, {id: 'los-' + e.code, datum: d, lijn: o.lijn, partij_id: o.pid, volgnr: v, etiket_code: e.code, los: true, nr, cel: kp?.cel && kp.cel !== '—' ? kp.cel : null, inhoud, vol: inhoud >= o.hoog}]
+      .sort((p, q) => p.volgnr - q.volgnr);
+  }
+  return lijst;
 }
 // op welke lijn wordt deze partij gesorteerd? SSOR geeft geen lijn mee: dan de lijn waar hij vandaag gekiept is, of waar hij nu ligt
 function lpLijnVan(pid) {
@@ -20759,6 +20787,56 @@ let KP_ZONDER = false;
 // kieplijsten van vandaag als kaarten; tik = de lijst over het hele scherm (lijnknoppen + bakken in volgorde), ✕ = dicht
 let KP_OPEN = (() => { try { return localStorage.getItem('kpOpen') || null; } catch { return null; } })();
 function kpOpenZet(s) { KP_OPEN = s; try { s ? localStorage.setItem('kpOpen', s) : localStorage.removeItem('kpOpen'); } catch {} kiepVerversen(); }
+/* ---------- 📦 RESTANT TERUG IN BAKKEN: wat op de lijn overblijft weer in bakken → nieuwe boxkaarten, kiep telt minder, in een koelcel ---------- */
+const kiepRestKnop = () => `<button class="kiepTerug kiepRest" onclick="kiepRestant()">📦 Restant terug in bakken<small>Bleef er iets over op de lijn? Nieuwe boxkaarten en terug de koelcel in</small></button>`;
+function kiesCel(titel, tekst) {
+  return new Promise(klaar => {
+    const l = kcLijst().filter(c => c.soort !== 'extern'), ontv = kcOntvangst();
+    if (!l.length) { toast('Er zijn nog geen koelcellen; voeg ze toe bij Koelcellen', 1); klaar(null); return; }
+    l.sort((a, b) => (a.soort === 'laden' ? 1 : 0) - (b.soort === 'laden' ? 1 : 0) || a.naam.localeCompare(b.naam, 'nl', {numeric: true}));
+    const m = $('#modal'); m.style.zIndex = '6500';
+    window.__celKies = c => { m.classList.remove('open'); m.style.zIndex = ''; window.__celKies = null; klaar(c); };
+    m.innerHTML = `<div class="dialoog"><h3>${titel}</h3><p class="hint">${tekst}</p>
+      <div class="wagenPlekken">${l.map(c => `<button onclick='__celKies(${esc(JSON.stringify(c.naam))})'>${kcIcoon(c)} ${esc(c.naam)}${c.naam === ontv ? ' <small>(laden & lossen)</small>' : ''}</button>`).join('')}</div>
+      <div class="rij"><button class="knop licht" onclick="__celKies(null)">Annuleren</button></div></div>`;
+    m.classList.add('open');
+  });
+}
+async function kiepRestant() {
+  const d = vandaag(), lijn = kiepLijnNu() || '';
+  // welke partij: wat er vandaag op deze lijn gekiept is (nieuwste eerst), anders wat er volgens de lijn op ligt, anders alles van vandaag
+  const netto = (filter) => { const m = new Map(); (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === d && filter(i)).forEach(i => {
+      const o = m.get(i.partij_id) || {pid: i.partij_id, n: 0, t: ''}; o.n += n0(i.bakken); if (String(i.created_at) > o.t) o.t = String(i.created_at); m.set(i.partij_id, o); });
+    return [...m.values()].filter(o => o.n > 0).sort((a, b) => b.t.localeCompare(a.t)); };
+  let l = lijn ? netto(i => i.lijn === lijn) : [];
+  const st = lijn && (S.lijnStand || {})[lijn];
+  if (st?.partij_id && !l.some(o => o.pid === st.partij_id)) l.unshift({pid: st.partij_id, n: 0});
+  if (!l.length) l = netto(() => true);
+  const ps = l.map(o => ({...o, y: (S.partijen || []).find(z => z.id === o.pid)})).filter(o => o.y);
+  if (!ps.length) { toast('Er is vandaag nog niets gekiept', 1); return; }
+  const m = $('#modal'); m.style.zIndex = '6500';
+  let w; try {
+    w = await formulier('📦 Restant terug in bakken', [
+      {type: 'uitleg', waarde: `${lijn ? `🏭 <b>${esc(lijnKort(lijn))}</b> · ` : ''}Wat er op de lijn over is, gaat weer in bakken. Elke bak krijgt een nieuwe boxkaart en de kiep telt zoveel bakken minder.`},
+      ps.length > 1 ? {k: 'pid', label: 'Welke partij?', type: 'select', waarde: ps[0].pid, opties: ps.map(o => [o.pid, `${partijKort(o.y)}${o.n ? ` · vandaag ${getal(o.n)} gekiept` : ''}`])}
+        : {type: 'uitleg', waarde: `Partij: <b>${esc(partijKort(ps[0].y))}</b>`},
+      {k: 'n', label: 'Hoeveel bakken?', type: 'number', waarde: 1}], 'Volgende: welke koelcel? ▶',
+      r => !(parseInt(r.n, 10) >= 1 && parseInt(r.n, 10) <= 50) ? ['Vul in hoeveel bakken (1 tot 50)', 'n'] : '');
+  } finally { m.style.zIndex = ''; }
+  if (!w) return;
+  const o = ps.find(x => x.pid === (w.pid || ps[0].pid)) || ps[0], y = o.y, n = parseInt(w.n, 10);
+  const cel = await kiesCel('❄️ In welke koelcel zetten jullie het terug?', `${n} ${n === 1 ? 'bak' : 'bakken'} ${esc(partijKort(y))}`); if (!cel) return;
+  const data = {datum: d, ras: partijRas(y) || soort(y.soort_id)?.naam || '', batch: y.batch || y.nak || '', klasse: y.klasse || '', perceel: partijPerceelNaam(y) || y.perceel_tekst || '',
+    bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), opmerking: 'Restant van de lijn'};
+  const {data: rijen, error} = await sb.rpc('kiep_restant', {p_partij: y.id, p_bakken: n, p_lijn: lijn || null, p_data: data, p_cel: cel});
+  if (error) { toast(/kiep_restant|schema cache|Could not find/i.test(error.message || '') ? 'Draai eerst kiep-restant.sql in Supabase' : foutTekst(error), 1); return; }
+  const l2 = rijen || [];
+  S.etiketten = [...l2, ...(S.etiketten || []).filter(e => !l2.some(x => x.id === e.id))];
+  toast(`📦 ${n} ${n === 1 ? 'bak' : 'bakken'} terug in ${cel}: ${l2.map(e => e.code).join(', ')}`);
+  try { const {data: ri} = await sb.from('res_invoer').select('*').eq('partij_id', y.id); if (ri) S.res_invoer = [...(S.res_invoer || []).filter(i => i.partij_id !== y.id), ...ri]; } catch {}
+  if (l2.length) etPrintVenster(etBladen(l2), false, 'Boxkaarten restant');   // tablet: naar een printstation sturen
+  try { await voorraadVerversen(); } catch {} kiepVerversen();
+}
 function kiepPlanHtml(groot) {
   const d = vandaag(), lijsten = kpLijsten(d).filter(o => o.datum === d);
   if (!lijsten.length) return groot ? '<div class="kiepLeeg">📋 Er staat voor vandaag niks gepland.<br><small>Kijk bij 📦 Wat staat er voor alles wat gekiept kan worden.</small></div>' : '';
@@ -20771,7 +20849,7 @@ function kiepPlanHtml(groot) {
     + (open ? `<div id="kpVol"><div class="kpVolKop"><div><b>📋 ${open.naam ? esc(open.naam) : 'Kieplijst van vandaag'}</b><small>Vandaag ${fmt((S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === d).reduce((a, i) => a + n0(i.bakken), 0))} gekiept (alle tablets samen)</small></div>
         <button class="kpVolX" onclick="kpOpenZet(null)" aria-label="Sluiten">✕</button></div>
         ${(() => { const lt = kiepOepsKnop(), lx = lt && (S.partijen || []).find(x => x.id === lt.partij_id); return lt ? `<button class="kiepTerug" onclick="kiepTerug()">↶ Oeps, laatste terug<small>${esc(lx ? partijKort(lx) : '')} · ${tijdKort(lt.created_at)}</small></button>` : ''; })()}
-        <div class="kiepUitleg">Dit moet er vandaag gekiept worden. Tik op een regel om te kiepen.</div>${kiepPlanLijst(open.rijen, true)}</div>` : '');
+        <div class="kiepUitleg">Dit moet er vandaag gekiept worden. Tik op een regel om te kiepen.</div>${kiepPlanLijst(open.rijen, true)}${kiepRestKnop()}</div>` : '');
 }
 function kiepPlanLijst(alle, groot) {
   const d = vandaag();
