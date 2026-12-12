@@ -5766,7 +5766,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v389';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v390';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18671,7 +18671,7 @@ async function palletHoogteZet(sort, n) {
 async function palletHoogteForm(sort) {
   const w = await formulier(`🧱 Hoe hoog stapelen?`, [{type: 'uitleg', waarde: `Sortering <b>${esc(sort || 'alle')}</b>. Na zoveel kistjes is een pallet vol en begint er een nieuwe (en print het printstation de volgende palletkaart).`},
     {k: 'n', label: 'Kistjes per pallet', type: 'number', waarde: palletHoogte(sort)}], 'Opslaan');
-  if (w && await palletHoogteZet(sort, leesGetal(w.n, 0))) { toast(`🧱 ${sort}: ${Math.round(leesGetal(w.n, 0))} kistjes per pallet`); if ($('#lpBlok')) lpOpenTeken(); }
+  if (w && await palletHoogteZet(sort, leesGetal(w.n, 0))) { toast(`🧱 ${sort}: ${Math.round(leesGetal(w.n, 0))} kistjes per pallet`); if ($('#modal.open #lpBlok')) lpOpenTeken(); }
 }
 let LP_LADEN = false;
 async function lpLaad() {
@@ -18694,8 +18694,8 @@ function lpStand() {
 function lpStandNu() {
   const d = vandaag(), c = sorCache[d + '|' + d], palMap = new Map(kcPallets().map(p => [String(p.nr), p])), lijnMap = new Map();
   const lijnVan = pid => { if (!lijnMap.has(pid)) lijnMap.set(pid, lpLijnVan(pid)); return lijnMap.get(pid); };
-  if (sorMag() && (!c || (!c.laden && Date.now() - c.t > 120000))) sorLaad(d, d).then(() => { if ($('#lpBlok')) lpOpenTeken(); if (tab === 'voorraad') render(true); });
-  if (!S.lijn_palletsT || Date.now() - S.lijn_palletsT > 60000) lpLaad().then(() => { if ($('#lpBlok')) lpOpenTeken(); });
+  if (sorMag() && (!c || (!c.laden && Date.now() - c.t > 120000))) sorLaad(d, d).then(() => { if ($('#modal.open #lpBlok')) lpOpenTeken(); if (tab === 'voorraad') render(true); });
+  if (!S.lijn_palletsT || Date.now() - S.lijn_palletsT > 60000) lpLaad().then(() => { if ($('#modal.open #lpBlok')) lpOpenTeken(); });
   const m = new Map();
   // ook regels zonder gekoppelde partij (NAK nog niet in de app): dan op NAK + ras; lijn uit SSOR (of locatie)
   (c?.data?.regels || []).forEach(r => { const lijn = r.lijn || lijnVan(r.partij_id) || '❓ Lijn onbekend'; const pid = r.partij_id || null, sl = pid || 'nak:' + (r.nak || '?');
@@ -18743,12 +18743,12 @@ function lpInhoud(pagina) {
 `;
 }
 function lpOpenTeken(nieuw) {
-  const m = $('#modal'); if (!nieuw && !m.querySelector('#lpBlok')) return;
+  const m = $('#modal'); if (!nieuw && !(m.classList.contains('open') && m.querySelector('#lpBlok'))) return;   // dicht = dicht laten
   const was = m.querySelector('#lpBlok')?.scrollTop;
   m.innerHTML = `<div class="dialoog groot kcPop" id="lpBlok">${lpInhoud(false)}
     <div class="rij">${isBeheerder() ? `<button class="knop licht" onclick="lpOpnieuw()">↻ Vandaag opnieuw indelen en alles printen</button>` : ''}<button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button></div></div>`;
   m.classList.add('open'); if (was != null) m.querySelector('#lpBlok').scrollTop = was;
-  clearTimeout(lpOpenTeken.t); lpOpenTeken.t = setTimeout(() => { if ($('#lpBlok')) lpOpenTeken(); }, 30000);
+  clearTimeout(lpOpenTeken.t); lpOpenTeken.t = setTimeout(() => { if ($('#modal.open #lpBlok')) lpOpenTeken(); }, 30000);
 }
 // palletkaart maken + printen voor een lijn-pallet (claim is de rij in lijn_pallets)
 // wachtrij: palletkaarten samen printen (4 vol, of na 2 minuten wachten wat er dan is)
@@ -18807,7 +18807,7 @@ function htmlPrintlijst() {
 async function lpPrintNu(id) {
   const st = lpStand(), o = st.find(x => x.pallets.some(p => p.id === id)), rij = (S.lijn_pallets || []).find(p => p.id === id); if (!o || !rij) return;
   try { const e = await lpKaartMaken(o, rij); toast(`🖨️ Palletkaart ${e.code} geprint`); } catch (e) { toast(foutTekst(e), 1); }
-  if ($('#lpBlok')) lpOpenTeken(); else paneelVerversen();
+  if ($('#modal.open #lpBlok')) lpOpenTeken(); else paneelVerversen();
 }
 // pallet-printstation: elke minuut kijken of er op een lijn een nieuwe pallet begonnen is
 let PS_PAL_STATUS = '', PS_PAL_GEVRAAGD = '';
@@ -19553,7 +19553,7 @@ function vpOpenDicht() { $('#modal').classList.remove('open'); if (!isKoelcelPle
 // de opdracht-pop-up (opnieuw) tekenen: per regel wat er al staat en wat je nu afrondt
 function vpOpenTeken(v, nieuw) {
   const m = $('#modal'), klaar = v.status !== 'open', beh = mag('voorraad_beheren');
-  if (!nieuw && !m.querySelector('.vpOpdracht')) return;
+  if (!nieuw && !(m.classList.contains('open') && m.querySelector('.vpOpdracht'))) return;
   const was = nieuw ? null : m.querySelector('.vpOpdracht')?.scrollTop;
   const st = vpVoortgang(v).map(o => { const r = o.r;
     if (o.soort === 'pallets') { const al = Math.min(o.inNaar.length, r.aantal), n = Math.max(al, Math.min(r.aantal, VP.n[o.i] ?? al)); VP.n[o.i] = n; return {o, al, n, vol: n >= r.aantal, nieuw: n - al}; }
