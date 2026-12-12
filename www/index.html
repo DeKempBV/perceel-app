@@ -5766,7 +5766,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v393';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v394';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18855,8 +18855,9 @@ let psPalAan = (() => { try { return localStorage.getItem('printstation_pallet')
 function psPalZet(aan) { PS_PAL_GEVRAAGD = ''; psPalAan = !!aan; try { localStorage.setItem('printstation_pallet', aan ? '1' : '0'); } catch {} if (aan) toast('🖨️ Deze computer print nu automatisch de palletkaarten van de sorteerlijnen'); psPalCheck(); psAanmelden(); render(true); }
 async function psPalCheck() {
   clearTimeout(psPalTimer); psPalTimer = setTimeout(psPalCheck, 30000);
-  if (!psPalAan || !me || !magEtiket() || psPalBezig) return;
-  psPalBezig = true;
+  if (!psPalAan || !me || !magEtiket()) return;
+  if (psPalBezig && Date.now() - psPalBezig < 180000) return;   // hangt een ronde langer dan 3 min, dan gewoon opnieuw beginnen
+  psPalBezig = Date.now();
   try {
     const d = vandaag(); await sorLaad(d, d, true); await lpLaad();
     const c = sorCache[d + '|' + d], st = lpStand(), regels = c?.data?.regels || [], metLijn = regels.filter(r => r.lijn).length;
@@ -18889,13 +18890,14 @@ async function psPalCheck() {
     const vraagSl = d + ':' + ((S.lijn_pallets || []).filter(p => p.datum === d).map(p => p.created_at).sort()[0] || '');
     if (zonder.length && PS_PAL_GEVRAAGD !== vraagSl) {
       PS_PAL_GEVRAAGD = vraagSl;
-      if (await bevestigJa(`🖨️ ${zonder.length} ${zonder.length === 1 ? 'pallet' : 'pallets'} van vandaag nog zonder kaart`,
-        `Op de sorteerlijnen zijn vandaag al pallets begonnen voordat dit printstation aan stond:<br>${zonder.slice(0, 12).map(({o, p}) => { const y = (S.partijen || []).find(z => z.id === o.pid) || {}; return `• ${esc(lijnKort(o.lijn))}: ${esc(partijRas(y) || '?')} ${esc(y.batch || '')} ${esc(o.sort)} · pallet ${p.volgnr}`; }).join('<br>')}${zonder.length > 12 ? '<br>…' : ''}<br><br>Deze palletkaarten nu ook printen?`, '🖨️ Ja, nu printen')) {
+      // niet wachten op het antwoord: anders staat het printstation stil zolang niemand op de vraag tikt
+      bevestigJa(`🖨️ ${zonder.length} ${zonder.length === 1 ? 'pallet' : 'pallets'} van vandaag nog zonder kaart`,
+        `Op de sorteerlijnen zijn vandaag al pallets begonnen voordat dit printstation aan stond:<br>${zonder.slice(0, 12).map(({o, p}) => { const y = (S.partijen || []).find(z => z.id === o.pid) || {}; return `• ${esc(lijnKort(o.lijn))}: ${esc(partijRas(y) || '?')} ${esc(y.batch || '')} ${esc(o.sort)} · pallet ${p.volgnr}`; }).join('<br>')}${zonder.length > 12 ? '<br>…' : ''}<br><br>Deze palletkaarten nu ook printen?`, '🖨️ Ja, nu printen').then(async ja => { if (!ja) return;
         for (const {o, p} of zonder) { const rij = (S.lijn_pallets || []).find(x => x.id === p.id); if (!rij) continue;
           try { const e = await lpKaartMaken(o, rij, true); nieuw++; psPalLog = [{t: new Date().toISOString(), tekst: `${lijnKort(o.lijn)} · ${e.code} (achteraf)`}, ...psPalLog].slice(0, 20); } catch {} }
         psRijFlush(true);   // de achterstand in één keer
-        PS_PAL_STATUS += ` · ${zonder.length} achteraf geprint`;
-      }
+        PS_PAL_STATUS += ` · ${zonder.length} achteraf geprint`; if (tab === 'etiketten') render(true);
+      });
     }
   } catch (e) { LP_FOUT = foutTekst(e); PS_PAL_STATUS = '⚠️ ' + foutTekst(e); } finally { psPalBezig = false; }
   if (tab === 'etiketten') render(true);
