@@ -1743,7 +1743,7 @@ function formulier(titel, velden, knop = 'Opslaan', controle = null) {
     const m = $('#modal'); m.classList.add('open');
     m.querySelectorAll('.fotoveld').forEach(fotoVeldTeken);
     const lees = () => { const r = {}; m.querySelectorAll('[data-vk]').forEach(e => { (r[e.dataset.vk] ||= []); if (e.checked) r[e.dataset.vk].push(e.value); }); m.querySelectorAll('[data-k]').forEach(e => { if (e.dataset.fotos) { r[e.dataset.k] = JSON.parse(e.dataset.lijst || '[]'); return; } if (e.type === 'radio') { if (e.checked) r[e.dataset.k] = e.value; } else r[e.dataset.k] = e.value.trim(); }); return r; };
-    const zichtbaar = () => { const r = lees(); m.querySelectorAll('[data-als]').forEach(d => d.style.display = r[d.dataset.als] === d.dataset.alsw ? '' : 'none'); };
+    const zichtbaar = () => { const r = lees(); m.querySelectorAll('[data-als]').forEach(d => d.style.display = String(d.dataset.alsw).split(',').includes(String(r[d.dataset.als])) ? '' : 'none'); };
     m.querySelectorAll('select').forEach(s => s.onchange = zichtbaar); zichtbaar();
     setTimeout(() => m.querySelector('input.veld,textarea')?.focus(), 60);
     const af = v => {
@@ -5762,7 +5762,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v378';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v379';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18603,7 +18603,24 @@ async function etBoxVoor(pid, n) {
    Uit SSOR: kistjes per lijn, partij en sortering van vandaag. Elke 64 kistjes = een pallet. Begint er een nieuwe pallet
    (1e kistje, of het 1e na 64), dan print het pallet-printstation de palletkaart; de volle pallet ervoor "staat klaar".
    Scant de heftruck die pallet in een koelcel, dan staat hij op ✅. */
-const LIJN_PALLET_KIST = 64;
+const LIJN_PALLET_KIST = 64;   // standaard; per sortering in te stellen (tabel pallet_hoogte)
+let PH_T = 0;
+function palletHoogte(sort) {
+  if (!PH_T) { PH_T = 1; sb.from('pallet_hoogte').select('*').then(({data}) => { if (data) { S.pallet_hoogte = data; PH_T = Date.now(); } else PH_T = 0; }); }
+  const k = kwN(sort), o = (S.pallet_hoogte || []).find(x => kwN(x.sortering) === k) || (S.pallet_hoogte || []).find(x => x.sortering === '*');
+  return +o?.kistjes > 0 ? +o.kistjes : LIJN_PALLET_KIST;
+}
+async function palletHoogteZet(sort, n) {
+  n = Math.round(+n); if (!(n > 0) || n === palletHoogte(sort)) return true;
+  const {error} = await sb.from('pallet_hoogte').upsert({sortering: sort || '*', kistjes: n, door: naamMe()});
+  if (error) { toast(/pallet_hoogte|schema cache/i.test(error.message || '') ? 'Draai eerst pallet-hoogte.sql in Supabase' : foutTekst(error), 1); return false; }
+  S.pallet_hoogte = [...(S.pallet_hoogte || []).filter(x => kwN(x.sortering) !== kwN(sort || '*')), {sortering: sort || '*', kistjes: n}]; return true;
+}
+async function palletHoogteForm(sort) {
+  const w = await formulier(`🧱 Hoe hoog stapelen?`, [{type: 'uitleg', waarde: `Sortering <b>${esc(sort || 'alle')}</b>. Na zoveel kistjes is een pallet vol en begint er een nieuwe (en print het printstation de volgende palletkaart).`},
+    {k: 'n', label: 'Kistjes per pallet', type: 'number', waarde: palletHoogte(sort)}], 'Opslaan');
+  if (w && await palletHoogteZet(sort, leesGetal(w.n, 0))) { toast(`🧱 ${sort}: ${Math.round(leesGetal(w.n, 0))} kistjes per pallet`); if ($('#lpBlok')) lpOpenTeken(); }
+}
 let LP_LADEN = false;
 async function lpLaad() {
   if (LP_LADEN) return; LP_LADEN = true;
@@ -18623,12 +18640,12 @@ function lpStand() {
   if (!S.lijn_palletsT || Date.now() - S.lijn_palletsT > 60000) lpLaad().then(() => { if ($('#lpBlok')) lpOpenTeken(); });
   const m = new Map();
   (c?.data?.regels || []).filter(r => r.partij_id && r.lijn && String(r.datum || d).slice(0, 10) === d).forEach(r => { const k = r.lijn + '|' + r.partij_id + '|' + (r.sortering || '');
-    const o = m.get(k) || {lijn: r.lijn, pid: r.partij_id, sort: r.sortering || '', planten: 0}; o.planten += n0(r.planten); m.set(k, o); });
-  return [...m.values()].map(o => { o.per = lpPerKist(o.sort, o.pid); o.kistjes = o.per ? Math.round(o.planten / o.per) : 0; o.nodig = o.kistjes ? Math.ceil(o.kistjes / LIJN_PALLET_KIST) : 0;
+    const o = m.get(k) || {lijn: r.lijn, pid: r.partij_id, sort: r.sortering || '', planten: 0, kist: 0, metKist: false}; o.planten += n0(r.planten); if (r.kistjes != null) { o.kist += n0(r.kistjes); o.metKist = true; } m.set(k, o); });
+  return [...m.values()].map(o => { o.per = lpPerKist(o.sort, o.pid); o.kistjes = o.metKist ? Math.round(o.kist) : o.per ? Math.round(o.planten / o.per) : 0; o.hoog = palletHoogte(o.sort); o.nodig = o.kistjes ? Math.ceil(o.kistjes / o.hoog) : 0;
     o.pallets = (S.lijn_pallets || []).filter(p => p.datum === d && p.lijn === o.lijn && p.partij_id === o.pid && (p.sortering || '') === o.sort).sort((a, b) => a.volgnr - b.volgnr).map(p => {
       const nr = p.etiket_code ? String(p.etiket_code).replace(/^P/i, '') : null, kp = nr && kcPallets().find(x => String(x.nr) === nr);
-      const inhoud = Math.max(0, Math.min(LIJN_PALLET_KIST, o.kistjes - (p.volgnr - 1) * LIJN_PALLET_KIST));
-      return {...p, nr, cel: kp?.cel && kp.cel !== '—' ? kp.cel : null, inhoud, vol: inhoud >= LIJN_PALLET_KIST}; });
+      const inhoud = Math.max(0, Math.min(o.hoog, o.kistjes - (p.volgnr - 1) * o.hoog));
+      return {...p, nr, cel: kp?.cel && kp.cel !== '—' ? kp.cel : null, inhoud, vol: inhoud >= o.hoog}; });
     return o; }).sort((a, b) => a.lijn.localeCompare(b.lijn, 'nl', {numeric: true}));
 }
 const lpKlaar = () => lpStand().reduce((a, o) => a + o.pallets.filter(p => p.vol && !p.cel).length, 0);
@@ -18640,14 +18657,14 @@ function lpOpenTeken(nieuw) {
   const chip = (o, p) => p.cel ? `<span class="lpPal weg">✅ P${esc(p.nr)} · ${esc(p.cel)}</span>`
     : !p.etiket_code ? `<button class="lpPal nietgeprint" onclick="lpPrintNu('${p.id}')">🖨️ pallet ${p.volgnr}: kaart printen</button>`
     : p.vol ? `<button class="lpPal klaar" onclick="etOpnieuw(['${esc(p.etiket_code)}'])" title="Opnieuw printen">🟢 P${esc(p.nr)} staat klaar · ${p.inhoud} kistjes</button>`
-    : `<span class="lpPal bouw">🧱 P${esc(p.nr)} in opbouw · ${p.inhoud}/${LIJN_PALLET_KIST}</span>`;
-  m.innerHTML = `<div class="dialoog groot kcPop" id="lpBlok"><h3>🏭 ${esc(LP_NAAM || 'Sorteerlijnen')} <small style="font-size:14px;color:#607d8b">vandaag · elke ${LIJN_PALLET_KIST} kistjes een pallet</small></h3>
+    : `<span class="lpPal bouw">🧱 P${esc(p.nr)} in opbouw · ${p.inhoud}/${o.hoog}</span>`;
+  m.innerHTML = `<div class="dialoog groot kcPop" id="lpBlok"><h3>🏭 ${esc(LP_NAAM || 'Sorteerlijnen')} <small style="font-size:14px;color:#607d8b">vandaag · stapelhoogte per sortering (✏️)</small></h3>
     ${LP_FOUT ? `<p class="hint" style="color:#c62828">⚠️ ${esc(LP_FOUT)}</p>` : ''}
     <p class="hint" style="margin-top:0">Een pallet die <b>klaar staat</b> scan je met de heftruck in een koelcel; dan staat hij hier op ✅. De palletkaarten print het pallet-printstation vanzelf (Etiketten → 🖨️ Printstation).</p>
     <div class="lpLijnen">${lijnen.map(l => { const os = st.filter(o => o.lijn === l), klaar = os.reduce((a, o) => a + o.pallets.filter(p => p.vol && !p.cel).length, 0);
       return `<div class="lpLijn ${klaar ? 'heeftKlaar' : ''}"><div class="lpKop"><b>🏭 ${esc(lijnKort(l))}</b>${klaar ? `<span class="lpTel">${klaar} klaar</span>` : ''}</div>
         ${os.length ? os.map(o => { const y = (S.partijen || []).find(z => z.id === o.pid) || {};
-          return `<div class="lpSoort"><div><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b> <small>${esc(o.sort)}</small></div><small>${getal(o.kistjes)} kistjes${o.per ? ` (${getal(o.per)}/kist)` : ' · ⚠️ planten per kistje onbekend'} · ${o.nodig} ${o.nodig === 1 ? 'pallet' : 'pallets'}</small>
+          return `<div class="lpSoort"><div><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b> <small>${esc(o.sort)}</small></div><small>${getal(o.kistjes)} kistjes${o.metKist ? '' : o.per ? ` (${getal(o.per)}/kist)` : ' · ⚠️ planten per kistje onbekend'} · ${o.nodig} ${o.nodig === 1 ? 'pallet' : 'pallets'} · <a href="#" onclick='event.preventDefault();palletHoogteForm(${esc(JSON.stringify(o.sort))})'>${o.hoog} per pallet ✏️</a></small>
             <div class="lpPals">${o.pallets.map(p => chip(o, p)).join('') || '<small>nog geen palletkaart</small>'}</div></div>`; }).join('') : '<small class="hint">Vandaag nog niets gesorteerd op deze lijn</small>'}</div>`; }).join('') || '<p class="hint">Geen sorteerlijnen. Geef ze op bij de kieplijst (⚙️).</p>'}</div>
     <div class="rij"><button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button></div></div>`;
   m.classList.add('open');
@@ -18656,7 +18673,7 @@ function lpOpenTeken(nieuw) {
 // palletkaart maken + printen voor een lijn-pallet (claim is de rij in lijn_pallets)
 async function lpKaartMaken(o, rij) {
   const y = (S.partijen || []).find(z => z.id === o.pid) || {}, sp = (() => { try { return kkSortSplits(o.sort); } catch { return {}; } })();
-  const inhoud = Math.max(1, Math.min(LIJN_PALLET_KIST, o.kistjes - (rij.volgnr - 1) * LIJN_PALLET_KIST));
+  const inhoud = Math.max(1, Math.min(o.hoog, o.kistjes - (rij.volgnr - 1) * o.hoog));
   const data = {datum: dKey(new Date()), ras: partijRas(y) || soort(y.soort_id)?.naam || '', batch: y.batch || '', klasse: y.klasse || '', perceel: partijPerceelNaam(y) || y.perceel_tekst || '',
     bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || o.sort || '', maat: '', fust: '', per_kist: o.per || '', kistjes: inhoud, lijn: o.lijn};
   const {rijen, fout} = await etNummersMaken('pallet', 1, o.pid, data);
@@ -18671,6 +18688,7 @@ async function lpPrintNu(id) {
   lpOpenTeken();
 }
 // pallet-printstation: elke minuut kijken of er op een lijn een nieuwe pallet begonnen is
+let PS_PAL_STATUS = '';
 let psPalAan = (() => { try { return localStorage.getItem('printstation_pallet') === '1'; } catch { return false; } })(), psPalTimer = null, psPalBezig = false, psPalLog = [];
 function psPalZet(aan) { psPalAan = !!aan; try { localStorage.setItem('printstation_pallet', aan ? '1' : '0'); } catch {} if (aan) toast('🖨️ Deze computer print nu automatisch de palletkaarten van de sorteerlijnen'); psPalCheck(); psAanmelden(); render(true); }
 async function psPalCheck() {
@@ -18679,7 +18697,12 @@ async function psPalCheck() {
   psPalBezig = true;
   try {
     const d = vandaag(); await sorLaad(d, d, true); await lpLaad();
-    for (const o of lpStand()) {
+    const c = sorCache[d + '|' + d], st = lpStand(), regels = c?.data?.regels || [], metLijn = regels.filter(r => r.lijn).length;
+    let nieuw = 0;
+    PS_PAL_STATUS = `${tijdKort(new Date().toISOString())} · ` + (!sorMag() ? 'dit account mag de SSOR-cijfers niet zien' : LP_FOUT ? LP_FOUT
+      : !regels.length ? 'nog niets gesorteerd vandaag (SSOR)' : !metLijn ? `${regels.length} sorteerregels van vandaag, maar zonder lijn` : !st.length ? 'sorteerregels zonder gekoppelde partij'
+      : `${st.length} ${st.length === 1 ? 'soort' : 'soorten'} op ${new Set(st.map(o => o.lijn)).size} ${new Set(st.map(o => o.lijn)).size === 1 ? 'lijn' : 'lijnen'}${st.some(o => !o.kistjes) ? ' · ⚠️ bij ' + st.filter(o => !o.kistjes).length + ' is het aantal kistjes onbekend (planten per kistje)' : ''}`);
+    for (const o of st) {
       if (!o.nodig) continue;
       for (let v = 1; v <= o.nodig; v++) {
         if (o.pallets.some(p => p.volgnr === v)) continue;
@@ -18687,7 +18710,7 @@ async function psPalCheck() {
         if (error) { if (!/duplicate|unique/i.test(error.message || '')) { LP_FOUT = foutTekst(error); } continue; }   // een ander station was eerst
         S.lijn_pallets = [...(S.lijn_pallets || []), rij];
         if (v < o.nodig) continue;   // oudere pallets (van vóór het aanzetten) niet ineens allemaal printen: die kun je bij de lijn met de hand printen
-        try { const e = await lpKaartMaken(o, rij); psPalLog = [{t: new Date().toISOString(), tekst: `${lijnKort(o.lijn)} · ${e.code} · ${e.data?.ras || ''} ${e.data?.batch || ''} ${o.sort}`}, ...psPalLog].slice(0, 20); toast(`🖨️ Palletkaart ${e.code} · ${lijnKort(o.lijn)}`); }
+        try { const e = await lpKaartMaken(o, rij); nieuw++; psPalLog = [{t: new Date().toISOString(), tekst: `${lijnKort(o.lijn)} · ${e.code} · ${e.data?.ras || ''} ${e.data?.batch || ''} ${o.sort}`}, ...psPalLog].slice(0, 20); toast(`🖨️ Palletkaart ${e.code} · ${lijnKort(o.lijn)}`); }
         catch (e) { psPalLog = [{t: new Date().toISOString(), tekst: '⚠️ ' + foutTekst(e)}, ...psPalLog].slice(0, 20); }
       }
       // inhoud van de pallets die nog op de lijn staan bijwerken (zo klopt het aantal kistjes bij het inscannen)
@@ -18697,7 +18720,8 @@ async function psPalCheck() {
         const {data} = await sb.from('etiketten').update({data: {...(e.data || {}), kistjes: p.inhoud}}).eq('id', e.id).select().single(); if (data) Object.assign(e, data);
       }
     }
-  } catch (e) { LP_FOUT = foutTekst(e); } finally { psPalBezig = false; }
+    if (nieuw) PS_PAL_STATUS += ` · ${nieuw} nieuwe palletkaart${nieuw === 1 ? '' : 'en'} geprint`;
+  } catch (e) { LP_FOUT = foutTekst(e); PS_PAL_STATUS = '⚠️ ' + foutTekst(e); } finally { psPalBezig = false; }
   if (tab === 'etiketten') render(true);
 }
 setTimeout(psPalCheck, 15000);
@@ -18760,7 +18784,7 @@ async function kgExtra(wid, pid, cel) {
    opdrachten van de tablets). Tablets printen niet zelf: ze kiezen een printstation en sturen de kaarten daarheen. */
 let PS_NAAM = (() => { try { return localStorage.getItem('printstation_naam') || ''; } catch { return ''; } })();
 let psOpdrAan = (() => { try { return localStorage.getItem('printstation_opdracht') === '1'; } catch { return false; } })();
-let PS_LIJST = [], PS_LIJST_T = 0, psOpdrLog = [], psOpdrTimer = null, psOpdrBezig = false;
+let PS_OPDR_T = 0, PS_LIJST = [], PS_LIJST_T = 0, psOpdrLog = [], psOpdrTimer = null, psOpdrBezig = false;
 const psRollen = () => [psAan && 'box', psPalAan && 'pallet', psOpdrAan && 'opdracht'].filter(Boolean);
 async function psAanmelden() {   // elke minuut: "dit station leeft" (tablets zien alleen stations die de laatste 5 minuten iets lieten horen)
   if (!PS_NAAM || !me || !psRollen().length || isTabletPlek()) return;
@@ -18789,7 +18813,7 @@ function psOpdrZet(aan) {
 async function psOpdrCheck() {
   clearTimeout(psOpdrTimer); psOpdrTimer = setTimeout(psOpdrCheck, 8000);
   if (!psOpdrAan || !PS_NAAM || !me || psOpdrBezig || isTabletPlek()) return;
-  psOpdrBezig = true;
+  psOpdrBezig = true; PS_OPDR_T = Date.now();
   try {
     const {data} = await sb.from('print_opdrachten').select('id,titel,door,created_at').eq('station', PS_NAAM).eq('status', 'open').gte('created_at', new Date(Date.now() - 12 * 36e5).toISOString()).order('created_at').limit(10);
     for (const o of data || []) {
@@ -18901,13 +18925,13 @@ function psHtml() {
       ${online.length ? `<p class="hint" style="margin:8px 0 0">Andere printstations die nu aan staan: ${online.map(s => `<b>${esc(s.naam)}</b> <small>(${(s.rollen || []).map(r => ({box: 'boxkaarten', pallet: 'palletkaarten', opdracht: 'opdrachten'})[r] || r).join(', ')})</small>`).join(' · ')}</p>` : ''}</section>`
     + psBoxHtml() + `<section class="kaartje psKaart ${psPalAan ? 'aan' : ''}"><div class="rij" style="justify-content:space-between;align-items:center;gap:10px;margin:0">
       <div><h4 style="margin:0">🖨️ Printstation <small>palletkaarten van de sorteerlijnen</small></h4>
-      <p class="hint" style="margin:4px 0 0">${psPalAan ? `<b>Aan op deze computer.</b> Begint er op een sorteerlijn een nieuwe pallet (1e kistje, of het 1e na ${LIJN_PALLET_KIST}), dan komt de palletkaart hier uit.` : 'Zet dit aan op de computer bij de printer van de palletkaarten. Je kunt meerdere printstations hebben: bijv. één voor de boxkaarten en één voor de palletkaarten.'}</p></div>
+      <p class="hint" style="margin:4px 0 0">${psPalAan ? `<b>Aan op deze computer.</b> Begint er op een sorteerlijn een nieuwe pallet (1e kistje, of het 1e na een volle pallet), dan komt de palletkaart hier uit.${PS_PAL_STATUS ? `<br><small>🔎 ${esc(PS_PAL_STATUS)}</small>` : ''}` : 'Zet dit aan op de computer bij de printer van de palletkaarten. Je kunt meerdere printstations hebben: bijv. één voor de boxkaarten en één voor de palletkaarten.'}</p></div>
       <button class="knop ${psPalAan ? 'licht' : ''} klein" style="width:auto;white-space:nowrap" onclick="psPalZet(${!psPalAan})">${psPalAan ? 'Uitzetten' : 'Aanzetten'}</button></div>
     ${LP_FOUT ? `<p class="hint" style="color:#c62828">⚠️ ${esc(LP_FOUT)}</p>` : ''}
     ${psPalAan && psPalLog.length ? `<div class="psLog">${psPalLog.slice(0, 6).map(r => `<div class="srRij"><div class="t"><small>${tijdKort(r.t)} · ${esc(r.tekst)}</small></div></div>`).join('')}</div>` : ''}</section>
     <section class="kaartje psKaart ${psOpdrAan ? 'aan' : ''}"><div class="rij" style="justify-content:space-between;align-items:center;gap:10px;margin:0">
       <div><h4 style="margin:0">🖨️ Printstation <small>opdrachten van de tablets</small></h4>
-      <p class="hint" style="margin:4px 0 0">${psOpdrAan ? `<b>Aan.</b> Op de tablets staat <b>${esc(PS_NAAM)}</b> nu in de lijst "Waar printen?". Wat ze hierheen sturen komt hier uit.` : 'Zet dit aan, dan kunnen ze vanaf de heftruck-, kiep- en koelceltablets kaarten naar deze printer sturen.'}</p></div>
+      <p class="hint" style="margin:4px 0 0">${psOpdrAan ? `<b>Aan.</b> Op de tablets staat <b>${esc(PS_NAAM)}</b> nu in de lijst "Waar printen?". Wat ze hierheen sturen komt hier uit.${PS_OPDR_T ? `<br><small>🔎 laatst gekeken ${tijdKort(new Date(PS_OPDR_T).toISOString())}</small>` : ''}` : 'Zet dit aan, dan kunnen ze vanaf de heftruck-, kiep- en koelceltablets kaarten naar deze printer sturen.'}</p></div>
       <button class="knop ${psOpdrAan ? 'licht' : ''} klein" style="width:auto;white-space:nowrap" onclick="psOpdrZet(${!psOpdrAan})">${psOpdrAan ? 'Uitzetten' : 'Aanzetten'}</button></div>
     <div class="psLog" id="psOpdrLog">${psOpdrLog.slice(0, 6).map(r => `<div class="srRij"><div class="t"><small>${tijdKort(r.t)} · ${esc(r.tekst)}</small></div></div>`).join('')}</div></section>`;
 }
@@ -20923,11 +20947,16 @@ async function sorAfdrukken(pid, sortering, aantal, per) {
   const w = await formulier(`🖨️ ${partijRas(x) || ''} ${x.batch || x.nak || ''}`, [
     {k: 'wat', label: 'Wat wil je afdrukken?', type: 'select', waarde: PASPOORT_AAN ? 'paspoort' : 'pallet', opties: PASPOORT_AAN ? [['paspoort', '🌱 Paspoortkaartjes (kistkaarten) → kistkaartenprinter'], ['papier', '📄 Paspoortkaartjes op gewoon papier (test)'], ['pallet', '🧱 Palletkaarten']] : [['pallet', '🧱 Palletkaarten']]},
     {k: 'sortering', label: 'Sortering', waarde: sortering || '', placeholder: 'bijv. Frigo A2+'},
-    {k: 'aantal', label: 'Hoeveel kaartjes?', type: 'number', waarde: aantal || ''},
+    {k: 'aantal', label: 'Hoeveel kaartjes? (1 per kistje)', type: 'number', waarde: aantal || '', als: ['wat', ['paspoort', 'papier']]},
+    {k: 'hoog', label: 'Kistjes per pallet (hoe hoog stapelen we deze soort?)', type: 'number', waarde: palletHoogte(sortering), als: ['wat', 'pallet']},
+    {k: 'pallets', label: `Hoeveel palletkaarten?${aantal ? ` (${getal(aantal)} kistjes ÷ stapelhoogte)` : ''}`, type: 'number', waarde: aantal ? Math.max(1, Math.ceil(aantal / palletHoogte(sortering))) : 1, als: ['wat', 'pallet']},
     {k: 'kopie', label: 'Hoeveel per pallet?', type: 'select', waarde: '4', opties: [['1', '1 per pallet'], ['2', '2 per pallet'], ['4', '4 per pallet (alle kanten)']], als: ['wat', 'pallet']}], 'Verder',
-    r => !(parseInt(r.aantal, 10) >= 1) ? ['Vul in hoeveel kaartjes', 'aantal'] : r.wat === 'pallet' && parseInt(r.aantal, 10) > 200 ? ['Maximaal 200 palletkaarten tegelijk', 'aantal'] : '');
-  if (!w) return; const n = parseInt(w.aantal, 10);
+    r => r.wat === 'pallet' ? (!(parseInt(r.pallets, 10) >= 1) ? ['Vul in hoeveel palletkaarten', 'pallets'] : parseInt(r.pallets, 10) > 200 ? ['Maximaal 200 palletkaarten tegelijk', 'pallets'] : '')
+      : !(parseInt(r.aantal, 10) >= 1) ? ['Vul in hoeveel kaartjes', 'aantal'] : '');
+  if (!w) return; let n = parseInt(w.aantal, 10);
   if (w.wat === 'pallet') {
+    if (+w.hoog > 0) await palletHoogteZet(w.sortering || sortering, leesGetal(w.hoog, 0));
+    n = parseInt(w.pallets, 10);
     if (n > 200) { toast('Maximaal 200 palletkaarten tegelijk', 1); return; }
     etPalKopie = +w.kopie || 4; etVorm = etNieuweVorm(); etSoort = 'pallet'; etKiesPartij(pid);
     const sp0 = kkSortSplits(w.sortering), pk = per || sp0.per || sp0.slash;
