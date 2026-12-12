@@ -5772,7 +5772,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v400';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v401';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -26967,7 +26967,9 @@ function scRegels() {
 function htmlSorteercontrole() {
   if (!scMag()) return '<p class="hint">Je hebt geen recht om de sorteercontrole te zien.</p>';
   if (!SC.van) { const nu = vandaag(), x = new Date(nu + 'T12:00:00'); x.setDate(x.getDate() - 6); SC.van = dKey(x); SC.tot = nu; }
-  setTimeout(() => { sorLaad(SC.van, SC.tot); scLaad(); }, 0);
+  // SSOR laden; is er iets nieuws binnengekomen, dan dit scherm opnieuw tekenen (sorLaad zelf ververst alleen Gesorteerd en Vandaag)
+  setTimeout(async () => { const k = SC.van + '|' + SC.tot, voor = sorCache[k]?.t; scLaad(); await sorLaad(SC.van, SC.tot);
+    if (tab === 'sorteercontrole' && sorCache[k]?.t !== voor && !sorCache[k]?.laden) render(true); }, 0);
   const c = sorCache[SC.van + '|' + SC.tot], inv = scMagInvoer(), nu = vandaag();
   const kop = `<section class="kaartje"><h4>⚖️ Sorteercontrole <small>SSOR naast logistiek</small></h4>
     <p class="hint" style="margin-top:0">Per dag, partij en sortering: wat SSOR telde, wat logistiek telde (tellerstanden, volle pallets en rest) en of het in Exact geboekt is. Tik op een regel om de telling in te vullen.</p>
