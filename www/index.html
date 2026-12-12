@@ -5766,7 +5766,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v387';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v389';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11998,6 +11998,11 @@ async function toonKiep(verversen) {
   clearTimeout(toonKiep.t); toonKiep.t = setTimeout(() => toonKiep(true), 30000);
 }
 let kiepBezig = false;
+async function kiepTikVeld(pid) {   // bewust van het veld kiepen terwijl er ook kisten in een koelcel staan
+  const cel = kpPlekken(pid).find(o => o.waarde);
+  if (cel && !await bevestigJa('Van het veld kiepen?', `Deze partij staat ook in <b>${esc(cel.waarde)}</b> (${getal(cel.n)} kisten). Kiep je uit de koelcel, tik dan op de koelcel; die kisten gaan dan uit de koelcel.<br><br>Toch als bak van het veld kiepen?`, '🚜 Ja, van het veld')) return;
+  return kiepTik(pid);
+}
 async function kiepTik(pid) {
   if (kiepBezig) return; kiepBezig = true;
   try {
@@ -16772,7 +16777,7 @@ const WZ_VELD = {banen: 'sporen ingedeeld', spuit: 'spuitsporen / patroon / spro
   klaar: 'afgerond', tekst: 'tekst', gepland: 'datum', deadline: 'uiterlijk', toegewezen_aan: 'wie', gezamenlijk: 'gezamenlijk', meewerkers: 'meewerkers', voortgang: 'voortgang', omschrijving: 'omschrijving',
   sporen: 'sporen', batch: 'batch', nak: 'NAK', klasse: 'klasse', ras_id: 'ras', soort_id: 'soort', perceel_id: 'perceel', status: 'status', regels: 'wat er gerooid wordt', datum: 'datum', ingang: 'ingang',
   meters: 'meters', bakken: 'bakken', kleur: 'kleur', titel: 'titel', notitie: 'notitie'};
-const WZ_TABEL = {voorraad_bestemmingen: '🎯', voorraad_reserveringen: '🎯', percelen: '🗺️', partijen: '🏷️', taken: '📋', plantplanning: '🌱', rooiplanning: '🚜', markeringen: '🚩', soorten: '🌿', rassen: '🌿', wagens_weg: '🚛', res_invoer: '✍️'};
+const WZ_TABEL = {kiep_planning: '🧺', verplaatsingen: '🚚', voorraad_bestemmingen: '🎯', voorraad_reserveringen: '🎯', percelen: '🗺️', partijen: '🏷️', taken: '📋', plantplanning: '🌱', rooiplanning: '🚜', markeringen: '🚩', soorten: '🌿', rassen: '🌿', wagens_weg: '🚛', res_invoer: '✍️'};
 function wzNaam(w) {
   const r = w.nieuw || w.oud || {};
   if (w.tabel === 'percelen') return perceel(w.rij_id)?.naam || r.naam || 'perceel';
@@ -16783,6 +16788,9 @@ function wzNaam(w) {
   if (w.tabel === 'markeringen') return r.titel || r.soort || 'markering';
   if (w.tabel === 'soorten' || w.tabel === 'rassen') return r.naam || '';
   if (w.tabel === 'wagens_weg') return 'wagen ' + (r.wagen || '');
+  if (w.tabel === 'kiep_planning') { const x = (S.partijen || []).find(y => y.id === r.partij_id) || {}; return `kieplijst${r.lijst_naam ? ' "' + r.lijst_naam + '"' : ''} ${r.datum ? datumKort(r.datum + 'T12:00') : ''}: ${[partijRas(x), x.batch].filter(Boolean).join(' ') || 'partij'}${r.lijn ? ' op ' + lijnKort(r.lijn) : ''}`; }
+  if (w.tabel === 'verplaatsingen') return `verplaatsing VP${r.nr || ''} ${r.van || ''} → ${r.naar || ''}`;
+  if (w.tabel === 'res_invoer') { const x = (S.partijen || []).find(y => y.id === r.partij_id) || {}; return `${r.soort || 'invoer'} ${[partijRas(x), x.batch].filter(Boolean).join(' ')}${r.bakken ? ' · ' + r.bakken + ' bakken' : ''}`; }
   return w.tabel;
 }
 function wzTekst(w) {
@@ -16796,7 +16804,7 @@ function wzTekst(w) {
   return `${i} ${n}: ${[...new Set(v.map(k => WZ_VELD[k] || k))].map(esc).join(', ')}`;
 }
 const wzTijd = w => { const d = new Date(w.op), v = new Date(); const dag = d.toDateString() === v.toDateString() ? 'vandaag' : d.toDateString() === new Date(Date.now() - 864e5).toDateString() ? 'gisteren' : d.toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}); return `${dag} ${d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}`; };
-const WZ_HERSTEL = new Set(['percelen', 'partijen', 'taken', 'plantplanning', 'rooiplanning', 'markeringen', 'soorten', 'rassen', 'wagens_weg', 'res_invoer', 'teeltplanning']);   // die kan de database terugdraaien
+const WZ_HERSTEL = new Set(['percelen', 'partijen', 'taken', 'plantplanning', 'rooiplanning', 'markeringen', 'soorten', 'rassen', 'wagens_weg', 'res_invoer', 'teeltplanning', 'kiep_planning', 'verplaatsingen', 'voorraad_bestemmingen', 'voorraad_reserveringen']);   // die kan de database terugdraaien
 function wzRij(w, metWie) {
   const kan = !w.herstel_van && !w.hersteld_op && WZ_HERSTEL.has(w.tabel) && (w.door === me?.id || isBeheerder());
   return `<div class="wzRij ${w.hersteld_op ? 'hersteld' : ''} ${w.herstel_van ? 'isHerstel' : ''}"><div><span>${wzTekst(w)}</span><small>${wzTijd(w)}${metWie ? ' · ' + esc(w.door_naam || '?') : ''}${w.hersteld_op ? ` · ↶ ongedaan gemaakt${w.hersteld_door ? ' door ' + esc(w.hersteld_door) : ''}` : ''}</small></div>
@@ -16821,6 +16829,7 @@ async function wzHerstel(id) {
   if (error) { toast(foutTekst(error), 1); return; }
   toast(data === 'later' ? '↶ Ongedaan gemaakt. Let op: daarna is hier nog meer aan veranderd; kijk even of het klopt.' : '↶ Ongedaan gemaakt');
   banenCache.clear?.(); spoorPartijMap = null; await laadAlles();
+  try { if (w.tabel === 'kiep_planning') { const {data: kp} = await sb.from('kiep_planning').select('*').gte('datum', dKey(new Date(Date.now() - 14 * 864e5))); if (kp) S.kiep_planning = kp; } if (w.tabel === 'verplaatsingen') await vpLaad(); } catch {}
   if (tab === 'wijzigingen') { await laadWijzigingen(true); } else { openWijzigingen(); }
 }
 function htmlWijzigingen() {
@@ -20679,11 +20688,12 @@ function kiepPlanLijst(alle, groot) {
     // waar staan ze: elke koelcel (ook laden & lossen of buiten) en van het veld, de oudste eerst
     const plekken = kpPlekken(k.partij_id).map(o => { const cel = o.waarde, w = ow.get(k.partij_id) || 0;
       if (cel) { const kan = kc.some(z => z.pid === k.partij_id && z.cel === cel); return {klik: kan ? `kiepKcOpen(${esc(JSON.stringify(k.partij_id))},${esc(JSON.stringify(cel))})` : '', tekst: `${kcIcoon(kcPlek(cel))} ${esc(cel)} · <b>${getal(o.n)}</b>${o.sinds ? ` <small>sinds ${datumKort(o.sinds + 'T12:00')}</small>` : ''}`}; }
-      return {klik: `kiepTik('${k.partij_id}')`, tekst: `🚜 veld · <b>${getal(o.n)}</b>${w ? ` <small>(🚛 ${getal(w)} onderweg)</small>` : ''}`}; });
-    const een = plekken.length === 1 && plekken[0].klik;
-    return `<div class="kiepPlanRij ${af ? 'af' : ''} ${een ? 'klik' : ''} ${k === eerste ? 'nu' : ''}" ${een ? `onclick="${plekken[0].klik}"` : ''}><span class="nr">${af ? '✅' : k === eerste ? '▶' : i + 1}</span>
+      return {klik: `kiepTikVeld('${k.partij_id}')`, tekst: `🚜 veld · <b>${getal(o.n)}</b>${w ? ` <small>(🚛 ${getal(w)} onderweg)</small>` : ''}`}; });
+    // tik op de regel = uit de koelcel kiepen (oudste eerst); alleen als er niets in een koelcel staat: van het veld
+    const celP = plekken.filter((p, j) => p.klik && !/kiepTik/.test(p.klik)), hoofd = celP[0] || (plekken.length === 1 ? plekken[0] : null), een = !!hoofd?.klik;
+    return `<div class="kiepPlanRij ${af ? 'af' : ''} ${een ? 'klik' : ''} ${k === eerste ? 'nu' : ''}" ${een ? `onclick="${hoofd.klik}"` : ''}><span class="nr">${af ? '✅' : k === eerste ? '▶' : i + 1}</span>
       <span class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b>${k.notitie ? `<small>${esc(k.notitie)}</small>` : ''}
-        <span class="kpPlekken">${plekken.map(p => een ? `<span class="kpPlek">${p.tekst}</span>` : `<button class="kpPlek" ${p.klik ? `onclick="event.stopPropagation();${p.klik}"` : 'disabled'}>${p.tekst}</button>`).join('') || '<small>Staat nergens meer (alles gekiept?)</small>'}</span></span>
+        <span class="kpPlekken">${plekken.map(p => p === hoofd ? `<span class="kpPlek">${p.tekst}</span>` : `<button class="kpPlek" ${p.klik ? `onclick="event.stopPropagation();${p.klik}"` : 'disabled'}>${p.tekst}</button>`).join('') || '<small>Staat nergens meer (alles gekiept?)</small>'}</span></span>
       <span class="n"><b>${getal(g)}${k.aantal ? ' / ' + getal(+k.aantal) : ''}</b>gekiept</span></div>`; }).join('')}</div>`;
 }
 /* =====================================================================================
