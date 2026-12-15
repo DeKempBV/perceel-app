@@ -5777,7 +5777,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v409';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v410';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12120,11 +12120,16 @@ function htmlKiepPaneel() {
    WAGEN WEG – de rooier meldt elke wagen die naar het bedrijf gaat (10-, 14-, 16-, 18-bakker) en van welke partij(en)
    ===================================================================================== */
 const wagenTypes = () => { const l = String(S.inst?.wagens || '10,14,16,18').split(/[,; ]+/).map(Number).filter(n => n > 0); return l.length ? l : [10, 14, 16, 18]; };
+// partijen van een perceel: gekoppeld aan het perceel, of (nog niet met de kwast ingetekend) met dezelfde perceelnaam
+function partijenOpPerceel(pid) {
+  const n = normTekst(perceel(pid)?.naam || '');
+  return resPartijen().filter(x => x.perceel_id === pid || (n && normTekst(perceel(x.perceel_id)?.naam || x.perceel_tekst || '') === n));
+}
 function wagenPartijen(t) {
   const r = (S.rooiplanning || []).find(x => x.taak_id === t?.id);
   let ps = (r?.regels || []).map(g => (S.partijen || []).find(x => x.id === g.partij_id)).filter(Boolean);
   // geen dagtaak (rooiplanning): de partijen van het perceel waar je nu bent, anders van het perceel van de taak
-  for (const pp of [typeof TM !== 'undefined' && TM.aan && TM.pid, t?.perceel_id]) { if (ps.length) break; if (pp) ps = resPartijen().filter(x => x.perceel_id === pp); }
+  for (const pp of [typeof TM !== 'undefined' && TM.aan && TM.pid, t?.perceel_id]) { if (ps.length) break; if (pp) ps = partijenOpPerceel(pp); }
   (TM.wagen?.extra || []).forEach(id => { const x = (S.partijen || []).find(y => y.id === id); if (x) ps.push(x); });
   return [...new Map(ps.map(x => [x.id, x])).values()];
 }
@@ -34277,6 +34282,32 @@ if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWor
       if (vast.id !== 'appAftel' ? (window.__opstartKlaar || vast.classList.contains('weg') || +st.opacity < .1) : true) { vast.remove(); try { toast('🛟 Een vastgelopen laag is weggehaald'); } catch {} }
     }
   }, true);
+})();
+/* ---------- 🛟 voorkomen dat de trekkertablet bevriest of wit wordt ----------
+   Als startscherm gaat de app nooit dicht, dus het geheugen loopt in de loop van de dag vol (kaart, 3D, route).
+   1. Op een rustig moment (niemand tikt al 3 min, geen venster open) start hij vers op als hij al 4 uur draait of het
+      geheugen voor 60% vol zit. Chauffeur, perceel en scherm komen terug (tmplek), de wachtrij blijft bewaard.
+   2. Valt de kaart of de 3D-weergave weg (WebGL kwijt: wit of zwart vlak) en komt hij niet binnen 3 s terug, dan ook. */
+(() => {
+  const t0 = Date.now(); let getikt = Date.now();
+  addEventListener('pointerdown', () => { getikt = Date.now(); }, true);
+  const vers = reden => { doos('verse start: ' + reden);
+    try { plekBewaar?.(); } catch {} try { bewaarCache?.(); } catch {}
+    setTimeout(() => location.replace(location.pathname + '?v=' + Date.now() + location.hash), 300); };
+  const rustig = () => typeof TM !== 'undefined' && TM.aan && !document.hidden && Date.now() - getikt > 3 * 60e3
+    && !TM.wagen && !TM.popup && !$('#modal')?.classList.contains('open') && !wachtrijBezig
+    && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
+  setInterval(() => {
+    const m = performance.memory, vol = m && m.jsHeapSizeLimit ? m.usedJSHeapSize / m.jsHeapSizeLimit : 0;
+    if ((Date.now() - t0 > 4 * 3600e3 || vol > .6) && rustig()) vers(vol > .6 ? `geheugen ${Math.round(vol * 100)}% vol` : '4 uur open');
+  }, 60e3);
+  let kwijt = 0, kwijtC = null;
+  addEventListener('webglcontextrestored', () => { kwijt = 0; }, true);
+  addEventListener('webglcontextlost', e => {
+    if (typeof TM === 'undefined' || !TM.aan) return; const c = kwijtC = e.target, nu = kwijt = Date.now(); doos('kaart of 3D kwijt (WebGL)');
+    setTimeout(() => { if (kwijt === nu && c?.isConnected && !document.hidden) vers('kaart of 3D kwijt'); }, 3000);
+  }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && kwijt && Date.now() - kwijt > 3000) setTimeout(() => { if (kwijt && kwijtC?.isConnected) vers('kaart of 3D kwijt na scherm uit'); }, 3000); });
 })();
 /* ---------- eigen plaatjes: kuubskist (📦), kistje (🪵) en pallet met kistjes (🧱) ----------
    De emoji's in de teksten worden op het scherm vervangen door deze tekeningen (niet in keuzelijsten en invulvelden). */
