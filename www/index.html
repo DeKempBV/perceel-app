@@ -5777,7 +5777,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v411';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v412';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -7601,14 +7601,18 @@ function geleden(d) {
 // GPS-trekker als 3D-trekkertje (één keer getekend per richting en grootte, dus licht genoeg voor elke tablet)
 const trekkerBeeldCache = new Map();
 const trekkerGrootte = () => Math.max(.5, Math.min(3, +weergave._trekkerGrootte || 1));
+// wat er aan de trekker hangt: zelf ingesteld, anders wat het kastje via de bakens ziet (zelfde als de tekst op de tablet)
+const trBaken = (t, kant) => { try { return bakenWerktuig(t, kant) || ''; } catch { return ''; } };
+const trAchter = t => t.werktuig || trBaken(t, 'achter');
+const trVoor = t => t.werktuig_voor || trBaken(t, 'voor');
 function trekkerBeeld(t, px) {
-  const r = Math.round((+t.richting || 0) / 6) * 6, key = `${t.naam}|${t.werktuig || ''}|${t.werktuig_voor || ''}|${r}|${px}|${(S.machines || []).map(m => m.kleur || '').join('')}`;
+  const r = Math.round((+t.richting || 0) / 6) * 6, key = `${t.naam}|${trAchter(t)}|${trVoor(t)}|${r}|${px}|${(S.machines || []).map(m => m.kleur || '').join('')}`;
   if (trekkerBeeldCache.has(key)) return trekkerBeeldCache.get(key);
   const dpr = Math.min(devicePixelRatio || 1, 2), cv = document.createElement('canvas'); cv.width = cv.height = Math.round(px * dpr);
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const zelf = (S.machines || []).find(x => x.tractor_id === t.id && /spuit/i.test(x.soort || '')), wt = t.werktuig || (zelf ? 'Spuitmachine' : '');
+  const zelf = (S.machines || []).find(x => x.tractor_id === t.id && /spuit/i.test(x.soort || '')), wt = trAchter(t) || (zelf ? 'Spuitmachine' : '');
   const k = r * Math.PI / 180, s = px / (wt ? 20 : 6.5), fw = [Math.sin(k), Math.cos(k)], li = [-Math.cos(k), Math.sin(k)], cx = px / 2, cy = px * .58;
-  const voor = t.werktuig_voor ? String(t.werktuig_voor).split(' + ') : [];
+  const voor = trVoor(t) ? String(trVoor(t)).split(' + ') : [];
   const sch = (wt ? -5.5 : 0) + (voor.length ? 1.2 : 0);   // met werktuig: 20 m in beeld, zodat ook een lange aanhanger er helemaal op staat   // met werktuig erachter: het midden van de hele combinatie in het midden
   const naarScherm = ([x, y, zz]) => { x -= sch; const E = (x * fw[0] + zz * li[0]) * s, N = (x * fw[1] + zz * li[1]) * s, yg = cy - N; return [cx + E, yg - y * s * Math.cos(SCHUIN), 1e5 - yg - y * s * Math.sin(SCHUIN)]; };
   const naarWereld = ([x, y, zz]) => [x * fw[0] + zz * li[0], y, -(x * fw[1] + zz * li[1])];
@@ -7623,7 +7627,7 @@ const trekkerPx = () => { const z = map?.getZoom?.() ?? 18, px = 64 * trekkerGro
 const TREKKER_X = 1.5;
 function trekkerPxVoor(t) {
   const z = map?.getZoom?.() ?? 18, lat = +t.lat || 52, ppm = 256 * Math.pow(2, z) / (40075016.686 * Math.cos(lat * Math.PI / 180));
-  const wt = t.werktuig || (S.machines || []).some(x => x.tractor_id === t.id && /spuit/i.test(x.soort || ''));
+  const wt = trAchter(t) || (S.machines || []).some(x => x.tractor_id === t.id && /spuit/i.test(x.soort || ''));
   return Math.round(TREKKER_X * trekkerGrootte() * ppm * (wt ? 20 : 6.5) / 2) * 2;
 }
 // ver uitgezoomd: een ballonnetje in plaats van een onzichtbaar klein trekkertje
