@@ -5777,7 +5777,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v407';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v408';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -8036,9 +8036,13 @@ function routeTekenen(pts, laag) {
   // punten die minder dan ± 0,4 m van het vorige liggen (stilstaan, langzaam rijden met 5 per seconde) overslaan
   const kl = Math.cos((pts[0]?.[0] || 52) * Math.PI / 180), dicht = (a, b) => { const dy = (a[0] - b[0]) * 111320, dx = (a[1] - b[1]) * 111320 * kl; return dx * dx + dy * dy < .16; };
   const weg = () => { if (stuk.length > 1) L.polyline(stuk, stijl(w)).addTo(laag); };
+  // geen lijn bij een sprong: verder dan 150 m, een gat van meer dan een minuut zonder punten (tablet uit, geen ontvangst),
+  // of sneller dan 54 km/u (een GPS-punt dat even wegschiet). Anders trok hij een rechte streep dwars over het veld.
+  const sprong = (v, x) => { const d = hefMeters([v[1], v[0]], [x[1], x[0]]); if (d > 150) return true; if (d < 10 || v[3] == null || x[3] == null) return false;
+    const dt = Math.abs(+x[3] - +v[3]); return dt > 60 || d / Math.max(dt, 1) > 15; };
   for (let i = 0; i < pts.length; i++) {
     const x = pts[i], v = pts[i - 1], ww = metWerk ? (x[2] ? '1|' + (+x[9] || 0) : '') : null;
-    if (v && hefMeters([v[1], v[0]], [x[1], x[0]]) > 150) { weg(); stuk = []; }
+    if (v && sprong(v, x)) { weg(); stuk = []; }
     else if (ww !== w && stuk.length) { stuk.push([x[0], x[1]]); weg(); stuk = [[x[0], x[1]]]; w = ww; continue; }
     w = ww; if (stuk.length && i < pts.length - 1 && dicht(stuk[stuk.length - 1], x)) continue; stuk.push([x[0], x[1]]);
   }
