@@ -5777,7 +5777,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v410';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v411';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12120,10 +12120,12 @@ function htmlKiepPaneel() {
    WAGEN WEG – de rooier meldt elke wagen die naar het bedrijf gaat (10-, 14-, 16-, 18-bakker) en van welke partij(en)
    ===================================================================================== */
 const wagenTypes = () => { const l = String(S.inst?.wagens || '10,14,16,18').split(/[,; ]+/).map(Number).filter(n => n > 0); return l.length ? l : [10, 14, 16, 18]; };
-// partijen van een perceel: gekoppeld aan het perceel, of (nog niet met de kwast ingetekend) met dezelfde perceelnaam
+// partijen van een perceel: wat de kaart op de sporen van dit perceel laat zien (ook als de partij ook op een ander
+// perceel staat, dan wijst perceel_id daarheen), gekoppeld aan het perceel, of nog niet ingetekend met dezelfde perceelnaam
 function partijenOpPerceel(pid) {
-  const n = normTekst(perceel(pid)?.naam || '');
-  return resPartijen().filter(x => x.perceel_id === pid || (n && normTekst(perceel(x.perceel_id)?.naam || x.perceel_tekst || '') === n));
+  const p = perceel(pid), n = normTekst(p?.naam || ''), zs = new Set(p ? alleZones(p).map(z => z.id) : []), op = new Set();
+  try { for (const [k, x] of spoorPartijIndex()) if (zs.has(k.split('|')[0])) op.add(x.id); } catch {}
+  return resPartijen().filter(x => op.has(x.id) || x.perceel_id === pid || (n && normTekst(perceel(x.perceel_id)?.naam || x.perceel_tekst || '') === n));
 }
 function wagenPartijen(t) {
   const r = (S.rooiplanning || []).find(x => x.taak_id === t?.id);
