@@ -5777,7 +5777,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v408';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v409';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12123,7 +12123,8 @@ const wagenTypes = () => { const l = String(S.inst?.wagens || '10,14,16,18').spl
 function wagenPartijen(t) {
   const r = (S.rooiplanning || []).find(x => x.taak_id === t?.id);
   let ps = (r?.regels || []).map(g => (S.partijen || []).find(x => x.id === g.partij_id)).filter(Boolean);
-  if (!ps.length && t?.perceel_id) ps = resPartijen().filter(x => x.perceel_id === t.perceel_id);
+  // geen dagtaak (rooiplanning): de partijen van het perceel waar je nu bent, anders van het perceel van de taak
+  for (const pp of [typeof TM !== 'undefined' && TM.aan && TM.pid, t?.perceel_id]) { if (ps.length) break; if (pp) ps = resPartijen().filter(x => x.perceel_id === pp); }
   (TM.wagen?.extra || []).forEach(id => { const x = (S.partijen || []).find(y => y.id === id); if (x) ps.push(x); });
   return [...new Map(ps.map(x => [x.id, x])).values()];
 }
@@ -14312,7 +14313,8 @@ async function tmRooiTaakNu() {
 async function tmWagenZonder() {
   const pid = TM.pid; if (!pid) { toast('Je staat niet op een perceel', 1); return; }
   const rm = tmRooierAan(), tr = tmTrekker();
-  let t = S.taken.find(x => x.id === TM.rooiKeus) || mijnBezig() || rooiTakenOp(pid)[0] || passendeTaak(pid, rm);
+  const bezig = mijnBezig();   // waar je mee bezig bent telt alleen als het op dit perceel is
+  let t = S.taken.find(x => x.id === TM.rooiKeus) || (bezig?.perceel_id === pid ? bezig : null) || rooiTakenOp(pid)[0] || passendeTaak(pid, rm);
   if (!t && tr) t = await werkTaakMaken({tractor_id: tr.id, machine_id: rm?.id || null, van: new Date().toISOString()}, pid);
   if (!t) { toast('Kon geen taak vinden of maken voor deze wagen', 1); return; }
   tmWagenStart(t.id);
