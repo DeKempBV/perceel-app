@@ -5777,7 +5777,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v412';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v413';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -26752,7 +26752,9 @@ function liveCombis() {
   const l = [];
   for (const tr of S.tractoren) {
     if (!isEchtLive(tr) || tr.lat == null) continue;
-    const p = TA[tr.id]?.pos || animStand(tr.id) || [+tr.lat, +tr.lng, +tr.richting || 0], m = trekkerMachine(tr), wnaam = m?.naam || (tr.werktuig ? String(tr.werktuig).split(' + ')[0] : '');
+    // de machine erachter (zelf ingesteld of via het baken) gaat voor; anders tekende hij bijv. de frontmaaier als werktuig
+    const achter = String(trAchter(tr)).split(' + ')[0].trim(), p = TA[tr.id]?.pos || animStand(tr.id) || [+tr.lat, +tr.lng, +tr.richting || 0];
+    const m = (achter && machineOpNaam(achter)) || trekkerMachine(tr), wnaam = achter || m?.naam || '';
     l.push({tr, p, m, wnaam, soort: `${m?.soort || ''} ${wnaam}`});
   }
   const rooier = x => x.wnaam && /rooi|oogst/i.test(x.soort), kar = x => !x.wnaam || /kar\b|kipper|wagen|aanhang|transport/i.test(x.soort);
