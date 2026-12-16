@@ -5815,7 +5815,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v422';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v423';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -19195,10 +19195,12 @@ async function kgExtra(wid, pid, cel) {
 let PS_NAAM = (() => { try { return localStorage.getItem('printstation_naam') || ''; } catch { return ''; } })();
 let psOpdrAan = (() => { try { return localStorage.getItem('printstation_opdracht') === '1'; } catch { return false; } })();
 let PS_OPDR_T = 0, PS_LIJST = [], PS_LIJST_T = 0, psOpdrLog = [], psOpdrTimer = null, psOpdrBezig = false;
-const psRollen = () => [psAan && 'box', psPalAan && 'pallet', psOpdrAan && 'opdracht', pkScanAan && 'boxscan', pkRestAan && 'rest'].filter(Boolean);
-const PS_ROL_NAAM = {box: 'boxkaarten', pallet: 'palletkaarten', opdracht: 'opdrachten', boxscan: 'palletkaart bij boxscan', rest: 'palletkaarten na heftruckscan'};
+const psRollen = () => [psAan && 'box', psPalAan && 'pallet', psOpdrAan && 'opdracht', pkScanAan && 'boxscan', pkRestAan && 'rest', typeof lsAchter !== 'undefined' && lsAchter && 'achter'].filter(Boolean);
+// een pc met het koelcelaccount mag ook printstation zijn (op de heftrucktablet niet)
+const psMagStation = () => !(isTabletPlek() && !isPrintPlek()) || (typeof lsOpPc === 'function' && lsOpPc());
+const PS_ROL_NAAM = {box: 'boxkaarten', pallet: 'palletkaarten', opdracht: 'opdrachten', boxscan: 'palletkaart bij boxscan', rest: 'palletkaarten na heftruckscan', achter: 'palletkaarten achter (klein kaartje)'};
 async function psAanmelden() {   // elke minuut: "dit station leeft" (tablets zien alleen stations die de laatste 5 minuten iets lieten horen)
-  if (!PS_NAAM || !me || !psRollen().length || (isTabletPlek() && !isPrintPlek())) return;
+  if (!PS_NAAM || !me || !psRollen().length || !psMagStation()) return;
   try { await sb.from('printstations').upsert({naam: PS_NAAM, rollen: psRollen(), laatst: new Date().toISOString(), door: naamMe()}); } catch {}
 }
 setInterval(psAanmelden, 60000); setTimeout(psAanmelden, 8000);
@@ -19223,7 +19225,7 @@ function psOpdrZet(aan) {
 // printstation: opdrachten van de tablets ophalen en printen
 async function psOpdrCheck() {
   clearTimeout(psOpdrTimer); psOpdrTimer = setTimeout(psOpdrCheck, 8000);
-  if (!(psOpdrAan || pkRestAan) || !PS_NAAM || !me || psOpdrBezig || (isTabletPlek() && !isPrintPlek())) return;
+  if (!(psOpdrAan || pkRestAan || (typeof lsAchter !== 'undefined' && lsAchter)) || !PS_NAAM || !me || psOpdrBezig || !psMagStation()) return;
   psOpdrBezig = true; PS_OPDR_T = Date.now();
   try {
     const {data} = await sb.from('print_opdrachten').select('id,titel,door,created_at').eq('station', PS_NAAM).eq('status', 'open').gte('created_at', new Date(Date.now() - 12 * 36e5).toISOString()).order('created_at').limit(10);
@@ -20139,7 +20141,14 @@ function lsInstelHtml() {
     ${beh ? `<span>SSOR bij lijn leeg: ${[['uit', 'uit'], ['proef', 'proef'], ['aan', 'echt']].map(([k, t]) => `<button class="lsKlein ${lsSsorModus === k ? 'aan' : ''}" onclick="lsSsorZet('${k}')">${t}</button>`).join('')}</span>` : `<span>SSOR: ${lsSsorModus === 'aan' ? 'echt' : lsSsorModus}</span>`}
     <button class="lsKlein" onclick="${$('#lsScherm') ? 'lsVolUit()' : 'lsVolAan()'}">${$('#lsScherm') ? '✕ Volledig scherm uit' : '⛶ Alleen dit scherm'}</button></div>`;
 }
-function lsAchterZet(aan) { lsAchter = !!aan; pkLsZet('lijnstation_achter', aan ? '1' : '0'); if (aan) toast(`📷 Scan nu een klein kaartje: dan komen er ${LS_KAART_N} palletkaarten uit`); lsVerversen(); }
+// scanplek achter: deze pc print de palletkaarten, ook als de heftruck het kleine kaartje scant (dan via de printopdrachten).
+// Daarvoor heeft het printstation een naam nodig, zodat de tablets hem kunnen vinden.
+async function lsAchterZet(aan) {
+  if (aan && !PS_NAAM) { await psNaamZet(); if (!PS_NAAM) return false; }
+  lsAchter = !!aan; pkLsZet('lijnstation_achter', aan ? '1' : '0');
+  if (aan) toast(`📷 ${PS_NAAM}: hier komen de ${LS_KAART_N} palletkaarten uit als een klein kaartje gescand wordt (hier of op een heftruck)`);
+  try { psAanmelden(); psOpdrCheck(); } catch {} lsVerversen(); return true;
+}
 async function lsSsorZet(m) {
   if (m === 'aan' && !await bevestigJa('SSOR echt aanpassen?', 'Bij "Lijn is leeg" zet de app dan voor die lijn de nieuwe partij en de kistjes per kaartkleur in de wachtrij van SSOR. Probeer eerst een paar dagen de proef: daar zie je wat hij zou sturen, zonder iets te veranderen.', 'Ja, echt')) return;
   lsSsorModus = m; pkLsZet('lijnstation_ssor', m); toast(m === 'aan' ? '⚠️ SSOR wordt nu echt aangepast bij lijn leeg' : m === 'proef' ? '🧪 Proef: de app laat zien wat hij naar SSOR zou sturen' : 'SSOR wordt niet aangepast'); lsVerversen();
@@ -20263,37 +20272,53 @@ async function lsScan(raw) {
   const nr = lsCodeNr(raw); if (nr == null) { if (String(raw || '').trim()) toast(`${String(raw).trim()}: dat is geen klein kaartje (SK…)`, 1); return; }
   const code = 'SK' + nr;
   if (code === LST.scanCode && Date.now() - LST.scanT < 3000) return;   // de scanner las hem twee keer
-  // nog geen scanplek achter: op een pc één keer vragen of deze computer dat is; op een tablet alleen zeggen wat het is
-  if (!lsAchter) {
+  // waar komen de palletkaarten uit: deze pc is de scanplek achter → hier; een tablet (heftruck) → naar de pc van de scanplek achter
+  const opTablet = !lsAchter && !(lsOpPc() || isPrintPlek());
+  const meld = (tekst, fout) => { if (typeof hfMeld === 'function' && isKoelcelPlek() && tab === 'hfscan') hfMeld(tekst, fout ? 1 : 0); else toast(tekst, fout ? 1 : 0); };
+  if (!lsAchter && !opTablet) {
     LST.scanCode = code; LST.scanT = Date.now();
     let r = null; try { r = (await sb.rpc('sorteerplan_kaart', {p_nr: nr})).data?.[0]; } catch {}
     const wat = r ? `${lsPartijTekst(r.partij_id, r.ras)} · ${r.sortering || ''}` : 'niet gevonden op het sorteerplan';
-    if (!(lsOpPc() || isPrintPlek()) || !magEtiket()) { toast(`${code}: klein kaartje (${wat}). Scan het achter op de pc van de scanplek: daar komen de palletkaarten uit.`, 1); return; }
-    if (!await bevestigJa('Is dit de scanplek achter?', `Je scande klein kaartje <b>${esc(code)}</b> (${esc(wat)}).<br>Op de scanplek achter maakt dat een nieuwe pallet met een eigen nummer en ${LS_KAART_N} palletkaarten uit deze printer. Deze computer onthoudt dat hij de scanplek is.`, '🧱 Ja, pallet maken')) return;
-    lsAchterZet(true); LST.scanCode = '';
+    if (!magEtiket()) { toast(`${code}: klein kaartje (${wat}). Dit account mag geen palletkaarten maken.`, 1); return; }
+    if (!await bevestigJa('Is dit de scanplek achter?', `Je scande klein kaartje <b>${esc(code)}</b> (${esc(wat)}).<br>Op de scanplek achter komen de ${LS_KAART_N} palletkaarten uit deze printer, ook als een heftruck het kaartje scant. Deze computer onthoudt dat hij de scanplek is.`, '🧱 Ja, pallet maken')) return;
+    if (!await lsAchterZet(true)) return; LST.scanCode = '';
   }
-  if (!magEtiket()) { toast('Dit account mag geen palletkaarten maken', 1); return; }
+  if (!magEtiket()) { meld('Dit account mag geen palletkaarten maken', 1); return; }
   const vlak = code === LST.scanCode && Date.now() - LST.scanT < 20000; LST.scanCode = code; LST.scanT = Date.now();
-  if (LST.scanBezig) { toast('Even wachten, de vorige pallet wordt nog gemaakt…', 1); return; }
+  if (LST.scanBezig) { meld('Even wachten, de vorige pallet wordt nog gemaakt…', 1); return; }
   if (vlak && !await bevestigJa('Nog een pallet?', `${code} is net al gescand. Komt er echt nog een pallet van dezelfde soort bij?`, '🧱 Ja, nog een pallet')) return;
   LST.scanBezig = true;
   try {
+    // tablet: eerst kijken of er een pc achter aan staat, anders geen pallet maken
+    const naar = opTablet ? await lsAchterStation() : null;
+    if (opTablet && !naar) throw new Error('er staat geen printstation achter aan. Zet op de pc achter Printstation lijn open met "Dit is de scanplek achter" aan');
     const {data, error} = await sb.rpc('sorteerplan_kaart', {p_nr: nr});
     if (error) throw new Error(/sorteerplan_kaart|schema cache|Could not find/i.test(error.message || '') ? 'Plak eerst 2026-12-16-sorteerplan-printstation.sql in Supabase' : foutTekst(error));
     const r = data?.[0]; if (!r) throw new Error('niet gevonden op het sorteerplan');
     const y = lsPartij(r.partij_id) || {}, sp = (() => { try { return kkSortSplits(r.sortering) || {}; } catch { return {}; } })();
     const d = {datum: vandaag(), ras: partijRas(y) || r.ras || '', batch: y.batch || r.batch || r.nak || '', klasse: y.klasse || '', perceel: r.perceel || partijPerceelNaam(y) || y.perceel_tekst || '',
       bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || r.sortering || '', maat: r.maat || '', fust: r.fust || '', per_kist: r.planten_per_fe || sp.per || lpPerKist(r.sortering, r.partij_id) || '',
-      kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, sorteerkaart: code, kaartkleur: r.kaartkleur || '', station: PS_NAAM || ''};
+      kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, sorteerkaart: code, kaartkleur: r.kaartkleur || '', station: naar || PS_NAAM || '', gescand_door: naamMe()};
     const {rijen, fout} = await etNummersMaken('pallet', 1, r.partij_id || null, d);
     if (fout || !rijen?.length) throw fout || new Error('palletkaart maken mislukt');
-    const e = rijen[0];
-    etPrintVenster(pkBladen(e, LS_KAART_N), true);
-    lsLogBij({pallet: e.code, tekst: `${code} → ${e.code} · ${d.ras} ${d.batch} · ${d.sortering}`});
+    const e = rijen[0], bladen = pkBladen(e, LS_KAART_N);
+    if (naar) {
+      const {error: f} = await sb.from('print_opdrachten').insert({station: naar, titel: `Palletkaart ${e.code} (${LS_KAART_N}×)`, html: bladen, door: naamMe()});
+      if (f) throw new Error(`pallet ${e.code} is gemaakt, maar de printopdracht ging niet weg (${foutTekst(f)}). Print hem opnieuw vanaf de pc achter.`);
+      meld(`🧱 Pallet ${e.code} · ${d.ras} ${d.batch} · ${d.sortering}: ${LS_KAART_N} palletkaarten komen uit bij ${naar}`);
+    } else { etPrintVenster(bladen, true); meld(`🧱 Pallet ${e.code}: ${LS_KAART_N} palletkaarten`); }
+    lsLogBij({pallet: e.code, tekst: `${code} → ${e.code} · ${d.ras} ${d.batch} · ${d.sortering}${naar ? ' → ' + naar : ''}`});
     try { navigator.vibrate?.(60); } catch {}
-    toast(`🧱 Pallet ${e.code}: ${LS_KAART_N} palletkaarten`);
-  } catch (x) { lsLogBij({fout: true, tekst: `${code}: ${foutTekst(x)}`}); toast(foutTekst(x), 1); try { navigator.vibrate?.([90, 60, 90]); } catch {} }
+  } catch (x) { lsLogBij({fout: true, tekst: `${code}: ${foutTekst(x)}`}); meld(`${code}: ${foutTekst(x)}`, 1); try { navigator.vibrate?.([90, 60, 90]); } catch {} }
   finally { LST.scanBezig = false; lsVerversen(); }
+}
+// de pc of pc's met "Dit is de scanplek achter" die de laatste 5 minuten leefden; meer dan één: kiezen en onthouden
+async function lsAchterStation() {
+  const l = (await psStations(true)).filter(s => (s.rollen || []).includes('achter'));
+  if (!l.length) return null; if (l.length === 1) return l[0].naam;
+  const bekend = pkLs('achter_naar', ''); if (l.some(s => s.naam === bekend)) return bekend;
+  const k = await keuze('🖨️ Welke printer achter?', 'Er staan meer scanplekken achter aan. Waar moeten de palletkaarten uitkomen? (Dit apparaat onthoudt het.)', l.map(s => [s.naam, '🖨️ ' + s.naam]));
+  if (k) pkLsZet('achter_naar', k); return k || null;
 }
 // opnieuw printen: dezelfde pallet, geen nieuwe
 async function lsOpnieuw(code) {
