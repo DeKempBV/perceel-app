@@ -5815,7 +5815,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v421';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v422';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12059,6 +12059,7 @@ function kiepHandBinnen() {
 }
 async function kiepScanCode(raw) {
   const s = String(raw || '').trim(); if (!s) return;
+  if (lsCodeNr(s) != null) { await lsScan(s); return; }   // klein kaartje van het printstation (SK…)
   if (s === KSL.laatst && Date.now() - KSL.t < 2500) return; KSL.laatst = s; KSL.t = Date.now();
   if (KSL.bezig) { toast('Even wachten…'); return; }
   const code = etCodeUit(s) || (/^[PB]\d+$/i.test(s) ? s.toUpperCase() : null);
@@ -20257,11 +20258,21 @@ function lsKaartje(id) {
 
 // ---- achter: klein kaartje scannen = nieuwe pallet met eigen nummer en 4 palletkaarten ----
 const lsCodeNr = raw => { const m = String(raw || '').trim().toUpperCase().match(/^SK(\d+)$/); return m ? +m[1] : null; };
-const lsScanWil = raw => lsAchter && lsCodeNr(raw) != null && magEtiket();
+const lsScanWil = raw => lsCodeNr(raw) != null;   // een klein kaartje gaat altijd hierheen, ook als de scanplek achter nog niet aan staat
 async function lsScan(raw) {
   const nr = lsCodeNr(raw); if (nr == null) { if (String(raw || '').trim()) toast(`${String(raw).trim()}: dat is geen klein kaartje (SK…)`, 1); return; }
   const code = 'SK' + nr;
   if (code === LST.scanCode && Date.now() - LST.scanT < 3000) return;   // de scanner las hem twee keer
+  // nog geen scanplek achter: op een pc één keer vragen of deze computer dat is; op een tablet alleen zeggen wat het is
+  if (!lsAchter) {
+    LST.scanCode = code; LST.scanT = Date.now();
+    let r = null; try { r = (await sb.rpc('sorteerplan_kaart', {p_nr: nr})).data?.[0]; } catch {}
+    const wat = r ? `${lsPartijTekst(r.partij_id, r.ras)} · ${r.sortering || ''}` : 'niet gevonden op het sorteerplan';
+    if (!(lsOpPc() || isPrintPlek()) || !magEtiket()) { toast(`${code}: klein kaartje (${wat}). Scan het achter op de pc van de scanplek: daar komen de palletkaarten uit.`, 1); return; }
+    if (!await bevestigJa('Is dit de scanplek achter?', `Je scande klein kaartje <b>${esc(code)}</b> (${esc(wat)}).<br>Op de scanplek achter maakt dat een nieuwe pallet met een eigen nummer en ${LS_KAART_N} palletkaarten uit deze printer. Deze computer onthoudt dat hij de scanplek is.`, '🧱 Ja, pallet maken')) return;
+    lsAchterZet(true); LST.scanCode = '';
+  }
+  if (!magEtiket()) { toast('Dit account mag geen palletkaarten maken', 1); return; }
   const vlak = code === LST.scanCode && Date.now() - LST.scanT < 20000; LST.scanCode = code; LST.scanT = Date.now();
   if (LST.scanBezig) { toast('Even wachten, de vorige pallet wordt nog gemaakt…', 1); return; }
   if (vlak && !await bevestigJa('Nog een pallet?', `${code} is net al gescand. Komt er echt nog een pallet van dezelfde soort bij?`, '🧱 Ja, nog een pallet')) return;
@@ -20767,6 +20778,7 @@ async function hfScan(raw, cam) {
   const s = String(raw || '').trim(); if (!s) return;
   { const vn = vpCodeUit(s); if (vn) { if (s === HF.laatst && Date.now() - HF.laatstT < 2500) return; HF.laatst = s; HF.laatstT = Date.now(); vpActiveer(vn); return; } }
   if (vpPalletScan(s)) return;
+  if (lsCodeNr(s) != null) { await lsScan(s); return; }   // klein kaartje van het printstation (SK…)
   { const lj = lijnCodeUit(s); if (lj) { if (s === HF.laatst && Date.now() - HF.laatstT < 1500) return; HF.laatst = s; HF.laatstT = Date.now(); await lijnCodeGescand(lj); return; } }
   if (lijnScanWil()) { if (s === LS.laatst && Date.now() - LS.t < 2000) return; LS.laatst = s; LS.t = Date.now(); await lijnScan(s); return; }
   const isKist = /^K\d/i.test(s);
