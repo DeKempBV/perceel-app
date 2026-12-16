@@ -1500,6 +1500,7 @@ body.metVpBalk{padding-bottom:140px}
 .spHoogte{width:auto!important;min-height:44px;margin:0;font-size:16px}
 .spGroep{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.spGroep small{min-width:80px;font-weight:700;color:#455a64}
 .spKies{width:auto!important;max-width:100%;min-height:40px;margin:0!important;font-size:15px;border-style:dashed;color:#0d47a1}
+.spPer{width:72px!important;min-height:34px;margin:0!important;padding:2px 6px;font-size:14px}.spChip small{color:#607d8b;font-size:12px}
 </style>
 </head>
 <body>
@@ -5814,7 +5815,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v418';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v419';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11741,7 +11742,7 @@ async function kiepLijnCheckNu(pids) {
   const lijn = kiepLijnNu(); pids = (pids || []).filter(Boolean);
   if (!lijn || !pids.length) return true;
   await Promise.race([lijnStandLaden(true), new Promise(r => setTimeout(r, 2500))]);
-  if (LIJN_LEEG_OP_PRINTSTATION) return kiepNieuwePartijCheck(lijn, pids);
+  if (LIJN_LEEG_OP_PRINTSTATION) return await kiepNieuwePartijCheck(lijn, pids) && await kiepPlanMaxCheck(lijn, pids);
   const st = (S.lijnStand || {})[lijn]; if (!st?.partij_id) { lhVraagLater(lijn, pids); return true; }   // lege lijn: nieuwe soort
   const oud = lijnStandRas(st).trim().toLowerCase();
   const nieuw = pids.map(id => (S.partijen || []).find(y => y.id === id)).filter(Boolean);
@@ -11757,6 +11758,16 @@ async function kiepLijnCheckNu(pids) {
   // nieuwe soort op de lijn: meteen de kistjes per kleur instellen in SSOR
   if (ok && magLijnenSsor() && ssorLijnVan(lijn) && anders.length === 1) setTimeout(() => lijnPopOpen(lijn, anders[0].id), 900);
   return ok;
+}
+// staat er op het sorteerplan een aantal bakken bij deze partij en is dat al gekiept: eerst vragen (leeg op het plan = alles)
+async function kiepPlanMaxCheck(lijn, pids) {
+  for (const pid of pids) {
+    const k = kpPlanOp(lijn, pid); if (!(+k?.aantal > 0)) continue;
+    const g = kpGekiept(pid, vandaag(), lijn); if (g < +k.aantal) continue;
+    const y = (S.partijen || []).find(z => z.id === pid);
+    if (!await bevestigJa('Al genoeg gekiept?', `Volgens het sorteerplan mogen er <b>${getal(+k.aantal)}</b> bakken van <b>${esc(y ? partijKort(y) : '')}</b> gekiept worden op ${esc(lijnKort(lijn))}. Er zijn er al <b>${getal(g)}</b> gekiept.`, 'Toch kiepen')) { toast('Niet gekiept'); return false; }
+  }
+  return true;
 }
 async function kiepNieuwePartijCheck(lijn, pids) {
   const st = (S.lijnStand || {})[lijn], ps = pids.map(id => (S.partijen || []).find(y => y.id === id)).filter(Boolean);
@@ -21151,6 +21162,7 @@ function kpPlanRijen(d = vandaag()) {
   const m = new Map();
   SPK.rijen.filter(r => r.partij_id && r.lijn).forEach(r => { const k = r.lijn + '|' + r.partij_id; let o = m.get(k);
     if (!o) { o = {id: 'plan:' + k, plan: true, datum: d, lijn: r.lijn, partij_id: r.partij_id, volgorde: r.volgorde ?? 999, aantal: null, status: r.status || 'gepland', sorteringen: [], stapelhoogte: r.stapelhoogte, created_at: r.created_at}; m.set(k, o); }
+    if (+r.bakken > 0) o.aantal = Math.max(+o.aantal || 0, +r.bakken);   // leeg = alles wat er staat
     o.sorteringen.push(r); if (r.status === 'loopt') o.status = 'loopt'; else if (o.status !== 'loopt' && r.status !== 'klaar') o.status = 'gepland';
     if ((r.volgorde ?? 999) < o.volgorde) o.volgorde = r.volgorde; });
   return [...m.values()].map(o => ({...o, notitie: o.sorteringen.map(s => s.sortering + (s.kaartkleur ? ' (' + s.kaartkleur + ')' : '')).join(' · ') + (o.stapelhoogte ? ` · ${o.stapelhoogte} per pallet` : '')}))
@@ -21161,7 +21173,7 @@ function kpPlanLijst(d = vandaag()) {
   return {sleutel: 'plan:' + d, datum: d, naam: 'Sorteerplan', plan: true, rijen};
 }
 // staat deze partij vandaag op het plan van deze lijn, en wat komt er volgens het plan na wat er nu loopt
-const kpRijAf = (k, d = vandaag()) => k.plan ? k.status === 'klaar' : !!(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal);
+const kpRijAf = (k, d = vandaag()) => (k.plan && k.status === 'klaar') || !!(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal);
 const kpPlanOp = (lijn, pid) => kpPlanRijen().find(k => k.lijn === lijn && k.partij_id === pid) || null;
 const kpPlanVolgende = (lijn, nuPid) => { const l = kpPlanRijen().filter(k => k.lijn === lijn && k.status !== 'klaar'); const i = l.findIndex(k => k.partij_id === nuPid); return l[i + 1] || (i < 0 ? l[0] : null) || null; };
 // welke partijen kun je kiepen (koelcel, van het veld, nog op het veld)
@@ -21349,7 +21361,10 @@ async function kiepPlanLijn(n) { if (kiepLijnNu() === n) return; if (!n) { KP_ZO
 let KP_ZONDER = false;
 // kieplijsten van vandaag als kaarten; tik = de lijst over het hele scherm (lijnknoppen + bakken in volgorde), ✕ = dicht
 let KP_OPEN = (() => { try { return localStorage.getItem('kpOpen') || null; } catch { return null; } })();
-function kpOpenZet(s) { KP_OPEN = s; try { s ? localStorage.setItem('kpOpen', s) : localStorage.removeItem('kpOpen'); } catch {} kiepVerversen(); }
+// ✕ = dicht en dicht blijven: het sorteerplan gaat alleen vanzelf open zolang er nog nooit op ✕ getikt is (vandaag, op dit apparaat)
+const KP_DICHT_SL = () => 'kpDicht:' + vandaag();
+function kpOpenZet(s) { KP_OPEN = s; try { s ? localStorage.setItem('kpOpen', s) : localStorage.removeItem('kpOpen'); if (s) localStorage.removeItem(KP_DICHT_SL()); else localStorage.setItem(KP_DICHT_SL(), '1'); } catch {} kiepVerversen(); }
+const kpPlanDicht = () => { try { return localStorage.getItem(KP_DICHT_SL()) === '1'; } catch { return false; } };
 /* ---------- 📦 RESTANT TERUG IN BAKKEN: wat op de lijn overblijft weer in bakken → nieuwe boxkaarten, kiep telt minder, in een koelcel ---------- */
 const kiepRestKnop = () => `<button class="kiepTerug kiepRest" onclick="kiepRestant()">📦 Restant terug in bakken<small>Bleef er iets over op de lijn? Nieuwe boxkaarten en terug de koelcel in</small></button>`;
 function kiesCel(titel, tekst) {
@@ -21405,7 +21420,7 @@ function kiepPlanHtml(groot) {
   if (!lijsten.length) return groot ? '<div class="kiepLeeg">📋 Er staat voor vandaag niks gepland.<br><small>Kijk bij 📦 Wat staat er voor alles wat gekiept kan worden.</small></div>' : '';
   if (!groot) return kiepPlanLijst([...kpPlanRijen(d), ...kpLijst(d)], false);
   // staat er een sorteerplan voor vandaag en heeft hij nog niets gekozen: meteen het plan openen
-  const open = lijsten.find(o => o.sleutel === KP_OPEN) || (!KP_OPEN && lijsten.find(o => o.plan)) || null;
+  const open = lijsten.find(o => o.sleutel === KP_OPEN) || (!KP_OPEN && !kpPlanDicht() && lijsten.find(o => o.plan)) || null;
   const kaart = o => { const lijnen = [...new Set(o.rijen.map(k => k.lijn || ''))], nog = o.rijen.filter(k => !kpRijAf(k, d)).length;
     return `<button class="kpLijstKaart ${nog ? '' : 'af'}" onclick="kpOpenZet('${o.sleutel}')"><span class="i">${o.plan ? '🗓️' : '📋'}</span><span class="t"><b>${o.naam ? esc(o.naam) : 'Kieplijst van vandaag'}</b>
       <small>${lijnen.map(n => n ? esc(lijnKort(n)) : 'zonder lijn').join(' · ')} · ${o.rijen.length} ${o.rijen.length === 1 ? 'partij' : 'partijen'}</small></span><span class="n">${nog ? `<b>${nog}</b>te doen` : '✅<br>klaar'}</span></button>`; };
@@ -27784,7 +27799,7 @@ const srpRasTekst = (r, p = srpPartij(r)) => (p && partijRas(p)) || r.ras || '';
 // of 80 kistjes per pallet) en de kleur van het kaartje. Daaruit komen de kieplijst, het printstation en de kleine kaartjes.
 const SRP_HOOGTES = [64, 72, 80];
 const srpKleuren = () => [...new Set([...ssorKleuren().map(([n]) => n), ...((rasRegister().scan || []).map(p => p.naam))].filter(Boolean))];
-const srpSqlFout = e => /volgorde|stapelhoogte|kaartkleur|kaart_nr|column|schema cache/i.test(e?.message || '') ? 'Plak eerst het SQL-bestand 2026-12-16-sorteerplan-printstation.sql in Supabase.' : foutTekst(e);
+const srpSqlFout = e => /bakken/i.test(e?.message || '') ? 'Plak eerst het SQL-bestand 2026-12-16-sorteerplan-bakken.sql in Supabase.' : /volgorde|stapelhoogte|kaartkleur|kaart_nr|column|schema cache/i.test(e?.message || '') ? 'Plak eerst het SQL-bestand 2026-12-16-sorteerplan-printstation.sql in Supabase.' : foutTekst(e);
 // voorstel: stapelhoogte van wat er voor deze partij en sortering al is ingesteld (of het planttype); kleur van de vorige keer, anders uit het rassenregister
 const srpHoogteVoorstel = (sort, pid) => { const h = palletHoogte(sort, pid); return SRP_HOOGTES.includes(h) ? h : ''; };
 async function srpKleurVoorstel(ras, sort) {
@@ -27860,7 +27875,7 @@ function htmlSorteerplanning() {
       ${dag !== nu ? `<button class="knop licht klein" style="width:auto;margin:0" onclick="srpZet(vandaag())">Vandaag</button>` : ''}
       <b>${esc(sorDatum(dag))}</b>
     </div>
-    <div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px">${inv ? `<button class="knop" onclick="spOpen()">📋 Plan maken of aanpassen</button><button class="knop licht" onclick="srpBewerk()">＋ Losse regel</button>` : ''}
+    <div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px">${inv ? `<button class="knop" onclick="spOpen()">📋 Plan maken of aanpassen</button><button class="knop licht" onclick="srpBewerk()">＋ Losse regel</button><button class="knop licht" onclick="spPkOpen()">🪵 Planten per kist</button>` : ''}
       ${inv && SRP.rijen && SRP.sleutel === dag && !SRP.rijen.some(r => r.soort !== 'capaciteit') ? `<button class="knop licht" onclick="srpKopieer()">⧉ Plan van de vorige dag overnemen</button>` : ''}
       <button class="knop licht" onclick="srpAfdrukken()">🖨️ Dagopdracht afdrukken</button>${typeof sorBijwerkKnop === 'function' ? sorBijwerkKnop() : ''}</div>
     <p class="hint" style="margin:8px 0 0">Per lijn de partijen in de volgorde waarin ze gedraaid worden. Uit dit plan komen de kieplijst, het printstation aan de lijn en de kleine kaartjes.</p></section>`;
@@ -27881,7 +27896,7 @@ function htmlSorteerplanning() {
       <td class="r ${v != null && Math.abs(v) > 0.5 ? 'rood' : ''}">${v == null ? '<span class="grijs">—</span>' : fmt(v)}</td>
       <td>${inv ? `<button class="icoon" title="Regel verwijderen" onclick="event.stopPropagation();srpVerwijder('${esc(r.id)}')">✕</button>` : ''}</td></tr>${r.opmerking ? `<tr><td></td><td colspan="8"><small class="grijs">${esc(r.opmerking)}</small></td></tr>` : ''}`; };
     const groep = (g, i) => { const r = g.l[0], st = g.l.find(x => x.status === 'loopt') ? 'loopt' : g.l.every(x => x.status === 'klaar') ? 'klaar' : '';
-      return `<tr style="background:#f4f7f4"><td><b>${i + 1}</b></td><td colspan="5"><b>${esc(r.partijTekst)}</b>${r.rasTekst ? ` <small class="grijs">${esc(r.rasTekst)}</small>` : ''}${r.perceel ? ` <small class="grijs">· ${esc(r.perceel)}</small>` : ''} ${srpStatusTekst(st)}</td>
+      return `<tr style="background:#f4f7f4"><td><b>${i + 1}</b></td><td colspan="5"><b>${esc(r.partijTekst)}</b>${r.rasTekst ? ` <small class="grijs">${esc(r.rasTekst)}</small>` : ''}${r.perceel ? ` <small class="grijs">· ${esc(r.perceel)}</small>` : ''}${g.l.some(x => +x.bakken > 0) ? ` <small>· ${fmt(Math.max(...g.l.map(x => +x.bakken || 0)))} bakken</small>` : ' <small class="grijs">· alle bakken</small>'} ${srpStatusTekst(st)}</td>
         <td colspan="3" class="r">${inv && groepen.length > 1 ? `<button class="icoon" title="Eerder op de lijn" ${i ? '' : 'disabled'} onclick='srpSchuif(${esc(JSON.stringify(lijn))},${i},-1)'>▲</button><button class="icoon" title="Later op de lijn" ${i < groepen.length - 1 ? '' : 'disabled'} onclick='srpSchuif(${esc(JSON.stringify(lijn))},${i},1)'>▼</button>` : ''}</td></tr>${g.l.map(rij).join('')}`; };
     return `<section class="kaartje"><h4 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span>🏭 ${esc(lijnKort(lijn))}</span>
       <span style="text-transform:none;letter-spacing:0;font-weight:400"><span class="${bez != null && bez > 100 ? 'rood' : ''}">gepland ${fmt(gepland)}${k?.capaciteit ? ` van ${fmt(k.capaciteit)} (${bez}%)` : ' · geen capaciteit'}</span>
@@ -28049,14 +28064,16 @@ async function spOpen() {
   SPB.dag = SRP.dag; KB.ids = KB.ids || [];
   const alle = srpRegels().plan, per = new Map();
   alle.filter(r => r.partij_id).forEach(r => { let L = per.get(r.lijn); if (!L) { L = {lijn: r.lijn, partijen: []}; per.set(r.lijn, L); }
-    let p = L.partijen.find(x => x.partij_id === r.partij_id); if (!p) { p = {partij_id: r.partij_id, stapelhoogte: r.stapelhoogte || '', sorts: []}; L.partijen.push(p); }
+    let p = L.partijen.find(x => x.partij_id === r.partij_id); if (!p) { p = {partij_id: r.partij_id, stapelhoogte: r.stapelhoogte || '', bakken: r.bakken ?? '', sorts: []}; L.partijen.push(p); }
     if (!p.stapelhoogte && r.stapelhoogte) p.stapelhoogte = r.stapelhoogte;
-    p.sorts.push({sortering: r.sortering || '', kaartkleur: r.kaartkleur || ''}); });
+    if (p.bakken === '' && r.bakken != null) p.bakken = r.bakken;
+    p.sorts.push({sortering: r.sortering || '', kaartkleur: r.kaartkleur || '', per: r.planten_per_fe ?? ''}); });
   const volg = srpLijnen(); SPB.lijnen = [...per.values()].sort((a, b) => volg.indexOf(a.lijn) - volg.indexOf(b.lijn));
   SPB.los = alle.filter(r => !r.partij_id).length;
-  try { const {data} = await sb.from('sorteer_planning').select('datum,ras,partij_id,sortering,kaartkleur,stapelhoogte').eq('soort', 'plan').gte('datum', srpDagNa(SPB.dag, -120)).lt('datum', SPB.dag).order('datum', {ascending: false}).limit(3000);
+  try { const {data} = await sb.from('sorteer_planning').select('datum,ras,partij_id,sortering,kaartkleur,stapelhoogte,planten_per_fe').eq('soort', 'plan').gte('datum', srpDagNa(SPB.dag, -120)).lt('datum', SPB.dag).order('datum', {ascending: false}).limit(3000);
     SPB.hist = data || []; } catch { SPB.hist = []; }
   try { await Promise.race([ssorLijnenLaden(), new Promise(k => setTimeout(k, 3000))]); } catch {}   // alle kistjes die SSOR kent
+  try { await spPkLaad(); } catch {}   // eigen standaard planten per kist
   spTeken();
 }
 const spRas = pid => { const y = (S.partijen || []).find(x => x.id === pid); return y ? partijRas(y) || '' : ''; };
@@ -28077,6 +28094,68 @@ function spAlleSorteringen() {
   (S.ssorL?.kistsoorten || []).forEach(k => { const s = planttypeVoluit(k.naam, true); if (s && SP_TYPES.some(t => s.toLowerCase().startsWith(t.toLowerCase()))) l.push(s); });
   return l;
 }
+// planten per kist bij een sortering: eerst de eigen standaard (tabel sortering_per_kist), dan wat SSOR kent
+// (FR-A2+/250 en FR-A2+/300 zijn twee kistjes), anders het kistjesoverzicht van de app
+function spPerKist(s, pid) {
+  const k = scSleutel(s), std = (SPPK.l || []).find(x => scSleutel(x.sortering) === k)?.per_kist;
+  const l = [...new Set([...(std ? [+std] : []), ...(S.ssorL?.kistsoorten || []).filter(x => scSleutel(planttypeVoluit(x.naam, true)) === k && +x.aantal > 0).map(x => +x.aantal)])];
+  if (l.length) return l;
+  let n = null; try { n = lpPerKist(s, pid); } catch {} return n ? [+n] : [];
+}
+/* ---- standaard planten per kist per sortering: één keer uit SSOR, daarna zelf aanpassen ---- */
+const SPPK = {l: null, t: 0, fout: ''};
+async function spPkLaad(vers) {
+  if (!vers && SPPK.l && Date.now() - SPPK.t < 60000) return SPPK.l;
+  const {data, error} = await sb.from('sortering_per_kist').select('*').order('sortering');
+  if (error) { SPPK.l = null; SPPK.fout = /sortering_per_kist|schema cache|does not exist/i.test(error.message || '') ? 'Plak eerst het SQL-bestand 2026-12-16-sorteerplan-bakken.sql in Supabase.' : foutTekst(error); }
+  else { SPPK.l = data || []; SPPK.fout = ''; SPPK.t = Date.now(); }
+  return SPPK.l;
+}
+// uit SSOR: per sortering het aantal per kist dat het vaakst voorkomt (bij een gelijkspel het kleinste)
+function spPkUitSsor() {
+  const per = new Map();
+  (S.ssorL?.kistsoorten || []).forEach(x => { const s = planttypeVoluit(x.naam, true); if (!s || !(+x.aantal > 0) || !SP_TYPES.some(t => s.toLowerCase().startsWith(t.toLowerCase()))) return;
+    const k = scSleutel(s), o = per.get(k) || {s, n: new Map()}; o.n.set(+x.aantal, (o.n.get(+x.aantal) || 0) + 1); per.set(k, o); });
+  return [...per.values()].map(o => ({sortering: o.s, per_kist: [...o.n.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]}));
+}
+const PKV = {rijen: [], nieuw: false};
+async function spPkOpen() {
+  if (!srpMagInvoer()) { toast('Je mag de sorteerplanning niet aanpassen', 1); return; }
+  await spPkLaad(true); if (SPPK.l === null) { toast(SPPK.fout, 1); return; }
+  try { await Promise.race([ssorLijnenLaden(true), new Promise(k => setTimeout(k, 4000))]); } catch {}
+  const ssor = spPkUitSsor(), eigen = SPPK.l.map(r => ({sortering: r.sortering, per_kist: +r.per_kist, was: +r.per_kist}));
+  // de eerste keer (nog niets opgeslagen): alles uit SSOR; daarna alleen sorteringen uit SSOR die er nog niet in staan
+  PKV.nieuw = !eigen.length;
+  PKV.rijen = [...eigen, ...ssor.filter(x => !eigen.some(e => scSleutel(e.sortering) === scSleutel(x.sortering))).map(x => ({...x, was: null, uitSsor: true}))]
+    .sort((a, b) => SP_TYPES.indexOf(spType(a.sortering)) - SP_TYPES.indexOf(spType(b.sortering)) || a.sortering.localeCompare(b.sortering, 'nl', {numeric: true}));
+  spPkTeken();
+}
+function spPkTeken() {
+  const m = $('#modal'), was = m.querySelector('.kbDoos')?.scrollTop, groepen = [];
+  PKV.rijen.forEach((r, i) => { const t = spType(r.sortering), g = groepen.find(x => x.t === t); (g ? g.l : (groepen.push({t, l: []}), groepen[groepen.length - 1].l)).push([r, i]); });
+  m.innerHTML = `<div class="dialoog groot kbDoos"><h3>🪵 Planten per kist</h3>
+    <p class="hint" style="margin-top:0">De standaard per sortering. Dit stelt de app voor bij het maken van het sorteerplan; daar kun je het per regel nog aanpassen.${PKV.nieuw ? ' <b>Voor het eerst: alles is uit SSOR gehaald. Kijk het na en sla op.</b>' : PKV.rijen.some(r => r.uitSsor) ? ' Nieuw uit SSOR is gemarkeerd met ✳️.' : ''}</p>
+    ${groepen.map(g => `<div class="kbBlok"><div class="kbKop">${esc(g.t)}</div>${g.l.map(([r, i]) => `<div class="kbRij"><span style="flex:1">${r.uitSsor && !PKV.nieuw ? '✳️ ' : ''}${esc(r.sortering)}</span>
+      <input class="veld kbN" type="number" inputmode="numeric" min="1" value="${esc(String(r.per_kist ?? ''))}" oninput="PKV.rijen[${i}].per_kist=this.value"><small>per kist</small>
+      <span class="kbKnop"><button type="button" title="Weghalen" onclick="PKV.rijen.splice(${i},1);spPkTeken()">✖</button></span></div>`).join('')}</div>`).join('') || '<p class="hint">Nog niets. SSOR gaf geen kistjes; voeg ze zelf toe.</p>'}
+    <button type="button" class="knop licht klein" style="width:auto" onclick="spPkBij()">＋ Sortering</button>
+    <div class="rij"><button class="knop licht" onclick="$('#modal').classList.remove('open')">Annuleren</button><button class="knop" onclick="spPkOpslaan()">💾 Opslaan</button></div></div>`;
+  m.classList.add('open'); if (was != null) m.querySelector('.kbDoos').scrollTop = was;
+}
+async function spPkBij() {
+  const w = await formulier('＋ Sortering', [{k: 's', label: 'Sortering', waarde: '', lijst: SRP_SORTERINGEN, placeholder: 'bijv. Frigo A2+'}, {k: 'n', label: 'Planten per kist', type: 'number', waarde: ''}], 'Toevoegen',
+    v => !String(v.s || '').trim() ? ['Vul de sortering in', 's'] : !(+v.n > 0) ? ['Vul het aantal per kist in', 'n'] : '');
+  if (w && !PKV.rijen.some(r => scSleutel(r.sortering) === scSleutel(w.s))) PKV.rijen.push({sortering: scLabel('', w.s.trim()), per_kist: +w.n, was: null});
+  spPkTeken();
+}
+async function spPkOpslaan() {
+  const fout = PKV.rijen.find(r => !(+r.per_kist > 0)); if (fout) { toast(`${fout.sortering}: vul het aantal per kist in`, 1); return; }
+  const nu = new Date().toISOString(), rijen = PKV.rijen.filter(r => +r.per_kist !== r.was).map(r => ({sortering: r.sortering, per_kist: +r.per_kist, door: naamMe(), bijgewerkt: nu}));
+  const weg = (SPPK.l || []).filter(o => !PKV.rijen.some(r => r.sortering === o.sortering)).map(o => o.sortering);
+  if (rijen.length) { const {error} = await sb.from('sortering_per_kist').upsert(rijen); if (error) { toast('Opslaan lukte niet: ' + foutTekst(error), 1); return; } }
+  if (weg.length) { const {error} = await sb.from('sortering_per_kist').delete().in('sortering', weg); if (error) { toast('Weghalen lukte niet: ' + foutTekst(error), 1); return; } }
+  await spPkLaad(true); $('#modal').classList.remove('open'); toast(`🪵 Planten per kist opgeslagen (${PKV.rijen.length} sorteringen)`);
+}
 // sorteringen om uit te kiezen, de meest waarschijnlijke eerst: eerdere plannen van deze partij of dit ras, SSOR, het rassenregister,
 // het planttype van de partij, en daarna alle andere die er zijn
 function spSortVoorstel(pid) {
@@ -28095,21 +28174,23 @@ function spPartij(li, pi, pid) {
   const p = SPB.lijnen[li].partijen[pi]; p.partij_id = pid;
   if (pid && !p.sorts.length) {
     const eigen = SPB.hist.filter(r => r.partij_id === pid), ras = spRas(pid), bron = eigen.length ? eigen : SPB.hist.filter(r => spRasGelijk(r.ras, ras));
-    const dag = bron[0]?.datum; p.sorts = [...new Set(bron.filter(r => r.datum === dag).map(r => r.sortering).filter(Boolean))].map(s => ({sortering: s, kaartkleur: spKleur(pid, s)}));
+    const dag = bron[0]?.datum, gezien = new Set();
+    p.sorts = bron.filter(r => r.datum === dag && r.sortering && !gezien.has(scSleutel(r.sortering)) && gezien.add(scSleutel(r.sortering)))
+      .map(r => ({sortering: r.sortering, kaartkleur: spKleur(pid, r.sortering), per: (r.partij_id === pid && r.planten_per_fe) || spPerKist(r.sortering, pid)[0] || ''}));
     if (!p.stapelhoogte) p.stapelhoogte = bron.find(r => r.datum === dag && r.stapelhoogte)?.stapelhoogte || '';
   }
   if (pid && !p.stapelhoogte && p.sorts.length) p.stapelhoogte = srpHoogteVoorstel(p.sorts[0].sortering, pid) || '';   // pas met een sortering weet je het planttype
   spTeken();
 }
-function spSortBij(li, pi, s) {
+function spSortBij(li, pi, s, per) {
   const p = SPB.lijnen[li].partijen[pi]; if (p.sorts.some(x => scSleutel(x.sortering) === scSleutel(s))) return;
-  p.sorts.push({sortering: s, kaartkleur: spKleur(p.partij_id, s)}); if (!p.stapelhoogte) p.stapelhoogte = srpHoogteVoorstel(s, p.partij_id) || ''; spTeken();
+  p.sorts.push({sortering: s, kaartkleur: spKleur(p.partij_id, s), per: per || spPerKist(s, p.partij_id)[0] || ''}); if (!p.stapelhoogte) p.stapelhoogte = srpHoogteVoorstel(s, p.partij_id) || ''; spTeken();
 }
 function spSortKies(li, pi, v) {
   const p = SPB.lijnen[li].partijen[pi]; if (!v) return;
   if (v === '__alles') { p.alles = true; spTeken(); return; }
   if (v === '__zelf') { spSortAnders(li, pi); return; }
-  p.alles = false; spSortBij(li, pi, v);
+  p.alles = false; const [s, per] = v.split('|'); spSortBij(li, pi, s, +per || null);
 }
 // wat is deze partij: het planttype van de vorige keer, uit SSOR, of uit het doel / de teelt van de partij
 function spPartijType(pid) {
@@ -28133,13 +28214,14 @@ function spTeken() {
   const m = $('#modal'), was = m.querySelector('.kbDoos')?.scrollTop, opt = kpPartijOpties(SPB.lijnen.flatMap(l => l.partijen.map(p => p.partij_id))), kleuren = srpKleuren();
   const alleL = [...new Set([...srpLijnen(), ...SPB.lijnen.map(l => l.lijn)])], aan = new Set(SPB.lijnen.map(l => l.lijn));
   const chip = (li, pi, s, si) => `<span class="spChip"><i style="background:${esc(SSOR_KLEUR_CSS[s.kaartkleur] || kleurVanNaam(s.kaartkleur) || 'transparent')}"></i><b>${esc(s.sortering)}</b>
+    <input type="number" class="spPer" min="1" inputmode="numeric" title="Planten per kist" placeholder="per kist" value="${esc(String(s.per ?? ''))}" onchange="SPB.lijnen[${li}].partijen[${pi}].sorts[${si}].per=+this.value||''"><small>per kist</small>
     <select onchange="SPB.lijnen[${li}].partijen[${pi}].sorts[${si}].kaartkleur=this.value;spTeken()" title="Kleur van het kaartje">${[`<option value="">– kleur –</option>`, ...[...new Set([...kleuren, s.kaartkleur].filter(Boolean))].map(k => `<option ${k === s.kaartkleur ? 'selected' : ''}>${esc(k)}</option>`)].join('')}</select>
     <button type="button" title="Weghalen" onclick="SPB.lijnen[${li}].partijen[${pi}].sorts.splice(${si},1);spTeken()">✖</button></span>`;
   // een keuzelijst met alleen de sorteringen van wat de partij is (Frigo, Tray …); weet de app dat niet, dan alles per planttype
   const voorstelHtml = (li, pi, p) => {
     const type = p.alles ? null : p.sorts.length ? spType(p.sorts[0].sortering) : spPartijType(p.partij_id);
     const l = spSortVoorstel(p.partij_id).filter(s => !p.sorts.some(x => scSleutel(x.sortering) === scSleutel(s)) && (!type || spType(s) === type));
-    const o = s => `<option value="${esc(s)}">${esc(s)}</option>`;
+    const o = s => { const pers = spPerKist(s, p.partij_id); return pers.length ? pers.map(n => `<option value="${esc(s + '|' + n)}">${esc(s)} · ${getal(n)} per kist</option>`).join('') : `<option value="${esc(s)}">${esc(s)}</option>`; };
     let lijst = '';
     if (type) lijst = l.map(o).join('');
     else { const groepen = []; l.forEach(s => { const t = spType(s), g = groepen.find(x => x.t === t); if (g) g.l.push(s); else groepen.push({t, l: [s]}); });
@@ -28151,11 +28233,12 @@ function spTeken() {
     return `<div class="kbRij"><b class="kbNr">${pi + 1}</b>
       <select class="veld" onchange="spPartij(${li},${pi},this.value)"><option value="">– kies partij –</option>${opt.map(([v, t]) => `<option value="${v}" ${v === p.partij_id ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <select class="veld spHoogte" title="Stapelhoogte: kistjes per pallet" onchange="SPB.lijnen[${li}].partijen[${pi}].stapelhoogte=+this.value||''"><option value="">stapel?</option>${SRP_HOOGTES.map(h => `<option value="${h}" ${+p.stapelhoogte === h ? 'selected' : ''}>${h} per pallet</option>`).join('')}</select>
+      <input class="veld kbN" type="number" inputmode="numeric" min="0" placeholder="alle bakken" title="Hoeveel bakken mogen er gekiept worden? Leeg = alles wat er staat" value="${esc(String(p.bakken ?? ''))}" oninput="SPB.lijnen[${li}].partijen[${pi}].bakken=this.value">
       <span class="kbKnop"><button type="button" onclick="spSchuif(${li},${pi},-1)" ${pi ? '' : 'disabled'}>▲</button><button type="button" onclick="spSchuif(${li},${pi},1)" ${pi < L.partijen.length - 1 ? '' : 'disabled'}>▼</button><button type="button" onclick="SPB.lijnen[${li}].partijen.splice(${pi},1);spTeken()">✖</button></span></div>
       ${p.partij_id ? kbInfo(p.partij_id) + `<div class="spSort">${p.sorts.map((s, si) => chip(li, pi, s, si)).join('') || '<small class="grijs">Kies de sorteringen:</small>'}
         ${voorstelHtml(li, pi, p)}</div>` : ''}`; };
   m.innerHTML = `<div class="dialoog groot kbDoos"><h3>🗓️ Sorteerplan ${esc(sorDatum(SPB.dag))}</h3>
-    <p class="hint" style="margin-top:0">Tik de lijnen aan en kies per lijn de partijen in de volgorde waarin ze gedraaid worden. Je kiest uit wat er staat (❄️ koelcel, 🚜 van het veld, 🌱 nog op het veld). Stapelhoogte, sorteringen en kleuren zijn voorgesteld: pas aan wat niet klopt.</p>
+    <p class="hint" style="margin-top:0">Tik de lijnen aan en kies per lijn de partijen in de volgorde waarin ze gedraaid worden. Je kiest uit wat er staat (❄️ koelcel, 🚜 van het veld, 🌱 nog op het veld). Stapelhoogte, sorteringen, planten per kist en kleuren zijn voorgesteld: pas aan wat niet klopt. Bakken leeg = alles wat er van die partij staat of nog binnenkomt.</p>
     <label>Op welke lijnen?</label>
     <div class="kbLijnen">${alleL.map(n => `<button type="button" class="${aan.has(n) ? 'aan' : ''}" onclick='spLijn(${esc(JSON.stringify(n))})'>${aan.has(n) ? '✔ ' : ''}${esc(lijnKort(n))}</button>`).join('') || '<span class="hint">Er zijn nog geen sorteerlijnen; geef ze op bij de kieplijst (⚙️).</span>'}</div>
     ${SPB.lijnen.map((L, li) => `<div class="kbBlok"><div class="kbKop">🏭 ${esc(lijnKort(L.lijn))} <small>${L.partijen.length} ${L.partijen.length === 1 ? 'partij' : 'partijen'} · in deze volgorde sorteren</small></div>
@@ -28173,14 +28256,18 @@ async function spOpslaan() {
       if (!SRP_HOOGTES.includes(+p.stapelhoogte)) { toast(`${naam}: kies de stapelhoogte`, 1); return; }
       if (!p.sorts.length) { toast(`${naam}: tik minstens één sortering aan`, 1); return; }
       const zk = p.sorts.find(s => !String(s.kaartkleur || '').trim()); if (zk) { toast(`${naam}: kies de kleur van het kaartje bij ${zk.sortering}`, 1); return; }
-      p.sorts.forEach(s => wil.push({lijn: L.lijn, y, volgorde: v, stapelhoogte: +p.stapelhoogte, sortering: s.sortering, kaartkleur: s.kaartkleur.trim()})); } }
+      const bakken = String(p.bakken ?? '').trim() === '' ? null : Math.max(0, Math.round(leesGetal(p.bakken, 0)));
+      p.sorts.forEach(s => wil.push({lijn: L.lijn, y, volgorde: v, stapelhoogte: +p.stapelhoogte, sortering: s.sortering, kaartkleur: s.kaartkleur.trim(), per: +s.per || null, bakken})); } }
   const sl = (lijn, pid, s) => lijn + '|' + pid + '|' + scSleutel(s);
   const bestaand = (SRP.rijen || []).filter(r => r.soort !== 'capaciteit' && r.partij_id && r.datum === dag), perSl = new Map(bestaand.map(r => [sl(r.lijn, r.partij_id, r.sortering), r]));
   const nu = new Date().toISOString(), upd = [], ins = [], houd = new Set();
   wil.forEach(w => { const o = perSl.get(sl(w.lijn, w.y.id, w.sortering));
-    if (o && !houd.has(o.id)) { houd.add(o.id); if (o.volgorde !== w.volgorde || o.stapelhoogte !== w.stapelhoogte || o.kaartkleur !== w.kaartkleur) upd.push({id: o.id, volgorde: w.volgorde, stapelhoogte: w.stapelhoogte, kaartkleur: w.kaartkleur, updated_at: nu}); return; }
+    // bakken alleen meesturen als er iets is (of was): zo werkt opslaan ook zolang de kolom nog niet in de database staat
+    const bk = w.bakken != null || o?.bakken != null ? {bakken: w.bakken} : {};
+    if (o && !houd.has(o.id)) { houd.add(o.id); if (o.volgorde !== w.volgorde || o.stapelhoogte !== w.stapelhoogte || o.kaartkleur !== w.kaartkleur || (+o.planten_per_fe || null) !== w.per || (o.bakken ?? null) !== w.bakken)
+      upd.push({id: o.id, volgorde: w.volgorde, stapelhoogte: w.stapelhoogte, kaartkleur: w.kaartkleur, planten_per_fe: w.per, ...bk, updated_at: nu}); return; }
     ins.push({datum: dag, lijn: w.lijn, soort: 'plan', partij_id: w.y.id, batch: w.y.batch || w.y.nak || null, nak: w.y.nak || null, ras: partijRas(w.y) || null, sortering: w.sortering,
-      stapelhoogte: w.stapelhoogte, kaartkleur: w.kaartkleur, volgorde: w.volgorde, perceel: partijPerceelNaam(w.y) || w.y.perceel_tekst || null, status: 'gepland', door: naamMe(), updated_at: nu}); });
+      stapelhoogte: w.stapelhoogte, kaartkleur: w.kaartkleur, volgorde: w.volgorde, planten_per_fe: w.per, ...bk, perceel: partijPerceelNaam(w.y) || w.y.perceel_tekst || null, status: 'gepland', door: naamMe(), updated_at: nu}); });
   const weg = bestaand.filter(r => !houd.has(r.id)), loopt = weg.filter(r => r.status === 'loopt');
   if (loopt.length && !await bevestigJa('Regel weghalen die nu loopt?', loopt.map(r => `${esc(lijnKort(r.lijn))}: ${esc(srpPartijTekst(r))} ${esc(r.sortering || '')}`).join('<br>') + '<br><br>Die partij ligt volgens de app nu op de lijn. Kleine kaartjes die al geprint zijn, werken dan niet meer bij het scannen achter.', 'Toch weghalen')) { spTeken(); return; }
   for (const u of upd) { const {id, ...rest} = u; const {error} = await sb.from('sorteer_planning').update(rest).eq('id', id); if (error) { toast('Opslaan lukte niet: ' + srpSqlFout(error), 1); return; } }
