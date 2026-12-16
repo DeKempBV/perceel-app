@@ -1499,6 +1499,7 @@ body.metVpBalk{padding-bottom:140px}
 .spVoorstel{border:1px dashed #1565c0;background:#f8fbff;color:#0d47a1;border-radius:10px;padding:6px 10px;font:600 13px system-ui,sans-serif;cursor:pointer}
 .spHoogte{width:auto!important;min-height:44px;margin:0;font-size:16px}
 .spGroep{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.spGroep small{min-width:80px;font-weight:700;color:#455a64}
+.spKies{width:auto!important;max-width:100%;min-height:40px;margin:0!important;font-size:15px;border-style:dashed;color:#0d47a1}
 </style>
 </head>
 <body>
@@ -5813,7 +5814,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v417';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v418';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -28104,6 +28105,19 @@ function spSortBij(li, pi, s) {
   const p = SPB.lijnen[li].partijen[pi]; if (p.sorts.some(x => scSleutel(x.sortering) === scSleutel(s))) return;
   p.sorts.push({sortering: s, kaartkleur: spKleur(p.partij_id, s)}); if (!p.stapelhoogte) p.stapelhoogte = srpHoogteVoorstel(s, p.partij_id) || ''; spTeken();
 }
+function spSortKies(li, pi, v) {
+  const p = SPB.lijnen[li].partijen[pi]; if (!v) return;
+  if (v === '__alles') { p.alles = true; spTeken(); return; }
+  if (v === '__zelf') { spSortAnders(li, pi); return; }
+  p.alles = false; spSortBij(li, pi, v);
+}
+// wat is deze partij: het planttype van de vorige keer, uit SSOR, of uit het doel / de teelt van de partij
+function spPartijType(pid) {
+  const h = SPB.hist.find(r => r.partij_id === pid && r.sortering); if (h) return spType(h.sortering);
+  try { for (const c of Object.values(sorCache || {})) { const r = (c?.data?.regels || []).find(x => x.partij_id === pid && x.sortering); if (r) { const t = spType(scLabel('', r.sortering)); if (SP_TYPES.includes(t)) return t; } } } catch {}
+  try { const y = (S.partijen || []).find(x => x.id === pid), t = y && rrType(y); if (t && SP_TYPES.some(x => x.toLowerCase() === String(t).toLowerCase())) return SP_TYPES.find(x => x.toLowerCase() === String(t).toLowerCase()); } catch {}
+  return null;
+}
 async function spSortAnders(li, pi) {
   const w = await formulier('Andere sortering', [{k: 's', label: 'Sortering', waarde: '', lijst: SRP_SORTERINGEN, placeholder: 'bijv. Frigo A2+'}], 'Toevoegen', v => String(v.s || '').trim() ? '' : ['Vul de sortering in', 's']);
   if (w) spSortBij(li, pi, scLabel('', w.s.trim())); else spTeken();
@@ -28121,22 +28135,25 @@ function spTeken() {
   const chip = (li, pi, s, si) => `<span class="spChip"><i style="background:${esc(SSOR_KLEUR_CSS[s.kaartkleur] || kleurVanNaam(s.kaartkleur) || 'transparent')}"></i><b>${esc(s.sortering)}</b>
     <select onchange="SPB.lijnen[${li}].partijen[${pi}].sorts[${si}].kaartkleur=this.value;spTeken()" title="Kleur van het kaartje">${[`<option value="">– kleur –</option>`, ...[...new Set([...kleuren, s.kaartkleur].filter(Boolean))].map(k => `<option ${k === s.kaartkleur ? 'selected' : ''}>${esc(k)}</option>`)].join('')}</select>
     <button type="button" title="Weghalen" onclick="SPB.lijnen[${li}].partijen[${pi}].sorts.splice(${si},1);spTeken()">✖</button></span>`;
-  // gekozen sorteringen bepalen het planttype: dan alleen nog dat type erbij; nog niets gekozen: alles, per planttype op een regel
+  // een keuzelijst met alleen de sorteringen van wat de partij is (Frigo, Tray …); weet de app dat niet, dan alles per planttype
   const voorstelHtml = (li, pi, p) => {
-    const type = p.sorts.length && !p.alles ? spType(p.sorts[0].sortering) : null;
+    const type = p.alles ? null : p.sorts.length ? spType(p.sorts[0].sortering) : spPartijType(p.partij_id);
     const l = spSortVoorstel(p.partij_id).filter(s => !p.sorts.some(x => scSleutel(x.sortering) === scSleutel(s)) && (!type || spType(s) === type));
-    const knop = s => `<button type="button" class="spVoorstel" onclick='spSortBij(${li},${pi},${esc(JSON.stringify(s))})'>＋ ${esc(s)}</button>`;
-    if (type) return l.map(knop).join('') + `<button type="button" class="spVoorstel" onclick="SPB.lijnen[${li}].partijen[${pi}].alles=true;spTeken()">andere planttypes…</button>`;
-    const groepen = []; l.forEach(s => { const t = spType(s), g = groepen.find(x => x.t === t); if (g) g.l.push(s); else groepen.push({t, l: [s]}); });
-    return groepen.map(g => `<div class="spGroep"><small>${esc(g.t)}</small>${g.l.map(knop).join('')}</div>`).join('');
+    const o = s => `<option value="${esc(s)}">${esc(s)}</option>`;
+    let lijst = '';
+    if (type) lijst = l.map(o).join('');
+    else { const groepen = []; l.forEach(s => { const t = spType(s), g = groepen.find(x => x.t === t); if (g) g.l.push(s); else groepen.push({t, l: [s]}); });
+      lijst = groepen.map(g => `<optgroup label="${esc(g.t)}">${g.l.map(o).join('')}</optgroup>`).join(''); }
+    return `<select class="veld spKies" onchange="spSortKies(${li},${pi},this.value)"><option value="">＋ ${type ? esc(type) + ' ' : ''}sortering toevoegen…</option>${lijst}
+      <optgroup label="Anders">${type ? '<option value="__alles">andere planttypes…</option>' : ''}<option value="__zelf">zelf typen…</option></optgroup></select>`;
   };
   const partij = (L, li, p, pi) => {
     return `<div class="kbRij"><b class="kbNr">${pi + 1}</b>
       <select class="veld" onchange="spPartij(${li},${pi},this.value)"><option value="">– kies partij –</option>${opt.map(([v, t]) => `<option value="${v}" ${v === p.partij_id ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <select class="veld spHoogte" title="Stapelhoogte: kistjes per pallet" onchange="SPB.lijnen[${li}].partijen[${pi}].stapelhoogte=+this.value||''"><option value="">stapel?</option>${SRP_HOOGTES.map(h => `<option value="${h}" ${+p.stapelhoogte === h ? 'selected' : ''}>${h} per pallet</option>`).join('')}</select>
       <span class="kbKnop"><button type="button" onclick="spSchuif(${li},${pi},-1)" ${pi ? '' : 'disabled'}>▲</button><button type="button" onclick="spSchuif(${li},${pi},1)" ${pi < L.partijen.length - 1 ? '' : 'disabled'}>▼</button><button type="button" onclick="SPB.lijnen[${li}].partijen.splice(${pi},1);spTeken()">✖</button></span></div>
-      ${p.partij_id ? kbInfo(p.partij_id) + `<div class="spSort">${p.sorts.map((s, si) => chip(li, pi, s, si)).join('') || '<small class="grijs">Tik de sorteringen aan:</small>'}
-        ${voorstelHtml(li, pi, p)}<button type="button" class="spVoorstel" onclick="spSortAnders(${li},${pi})">＋ zelf typen…</button></div>` : ''}`; };
+      ${p.partij_id ? kbInfo(p.partij_id) + `<div class="spSort">${p.sorts.map((s, si) => chip(li, pi, s, si)).join('') || '<small class="grijs">Kies de sorteringen:</small>'}
+        ${voorstelHtml(li, pi, p)}</div>` : ''}`; };
   m.innerHTML = `<div class="dialoog groot kbDoos"><h3>🗓️ Sorteerplan ${esc(sorDatum(SPB.dag))}</h3>
     <p class="hint" style="margin-top:0">Tik de lijnen aan en kies per lijn de partijen in de volgorde waarin ze gedraaid worden. Je kiest uit wat er staat (❄️ koelcel, 🚜 van het veld, 🌱 nog op het veld). Stapelhoogte, sorteringen en kleuren zijn voorgesteld: pas aan wat niet klopt.</p>
     <label>Op welke lijnen?</label>
