@@ -5815,7 +5815,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v420';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v421';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20226,17 +20226,22 @@ async function lsSsor(lijn, pid) {
 // ---- klein kaartje: batch, soort, sortering en de code van de planregel (SK + nummer) ----
 function lsKaartHtml(r) {
   const y = lsPartij(r.partij_id), kl = SSOR_KLEUR_CSS[r.kaartkleur] || kleurVanNaam(r.kaartkleur) || '#fff', code = 'SK' + r.kaart_nr;
+  const ras = y ? (partijRas(y) || '') : r.ras || '', batch = y ? (y.batch || y.nak || '') : r.batch || '', sort = [r.sortering, r.maat].filter(Boolean).join(' ');
+  let per = +r.planten_per_fe || null; if (!per) { try { per = spPerKist(r.sortering, r.partij_id)[0] || null; } catch {} }
   return `<div class="skBlad"><div class="skBand" style="background:${kl};color:${etTekstKleur(kl)}">${esc(r.kaartkleur || '')}</div>
-    <div class="skRas">${esc(y ? (partijRas(y) || '') : r.ras || '')}</div>
-    <div class="skRij"><span>Batch</span><b>${esc(y ? (y.batch || y.nak || '') : r.batch || '')}</b></div>
-    <div class="skRij"><span>Sortering</span><b>${esc([r.sortering, r.maat].filter(Boolean).join(' '))}</b></div>
-    <div class="skVoet">${bcBlok(code, 70, 13, 12)}<small>${esc(lijnKort(r.lijn))} · ${etDatum(vandaag())} · ${r.stapelhoogte || '?'} per pallet</small></div></div>`;
+    <div class="skRas" style="font-size:${etPt(ras, 80, 11)}pt">${esc(ras)}</div>
+    <div class="skVak"><span>Batch</span><b style="font-size:${etPt(batch, 96, 8)}pt">${esc(batch)}</b></div>
+    <div class="skVak"><span>Sortering</span><b style="font-size:${etPt(sort, 96, 9)}pt">${esc(sort)}</b></div>
+    <div class="skVak"><span>Per kist</span><b style="font-size:72pt">${per ? getal(per) : '?'}</b></div>
+    <div class="skVoet">${bcBlok(code, 150, 30, 22)}<small>${esc(lijnKort(r.lijn))} · ${etDatum(vandaag())} · ${r.stapelhoogte || '?'} kistjes per pallet</small></div></div>`;
 }
-const LS_KAART_CSS = `@page{size:105mm 74mm;margin:0}html,body{margin:0;background:#fff;font-family:Arial,sans-serif}
-  .skBlad{width:105mm;height:74mm;box-sizing:border-box;padding:3mm 4mm;display:flex;flex-direction:column;gap:1.5mm;page-break-after:always;break-after:page;overflow:hidden}
-  .skBand{font:700 14pt Arial;text-align:center;padding:1mm;border:.4mm solid #000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .skRas{font:700 20pt/1.1 Arial;text-align:center}.skRij{display:flex;justify-content:space-between;align-items:baseline;border-bottom:.3mm solid #999;font-size:11pt}
-  .skRij b{font-size:17pt}.skVoet{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:1mm}.skVoet small{font-size:8pt}`;
+const LS_KAART_CSS = `@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:#fff;font-family:Arial,sans-serif}
+  .skBlad{width:194mm;height:280mm;box-sizing:border-box;display:flex;flex-direction:column;gap:4mm;page-break-after:always;break-after:page;overflow:hidden}
+  .skBand{font:700 26pt Arial;text-align:center;padding:3mm;border:.8mm solid #000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .skRas{font-weight:700;line-height:1.05;text-align:center;overflow-wrap:anywhere}
+  .skVak{display:flex;flex-direction:column;align-items:center;border-top:.6mm solid #000;padding-top:2mm}
+  .skVak span{font-size:16pt;color:#333}.skVak b{line-height:1.05;text-align:center;overflow-wrap:anywhere}
+  .skVoet{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:2mm}.skVoet small{font-size:13pt}`;
 function lsPrintStil(html, css) {
   const doc = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Kaartje</title><style>${css}</style></head><body>${html}</body></html>`;
   const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
