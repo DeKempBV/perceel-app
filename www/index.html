@@ -5815,7 +5815,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v419';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v420';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -27900,7 +27900,7 @@ function htmlSorteerplanning() {
         <td colspan="3" class="r">${inv && groepen.length > 1 ? `<button class="icoon" title="Eerder op de lijn" ${i ? '' : 'disabled'} onclick='srpSchuif(${esc(JSON.stringify(lijn))},${i},-1)'>▲</button><button class="icoon" title="Later op de lijn" ${i < groepen.length - 1 ? '' : 'disabled'} onclick='srpSchuif(${esc(JSON.stringify(lijn))},${i},1)'>▼</button>` : ''}</td></tr>${g.l.map(rij).join('')}`; };
     return `<section class="kaartje"><h4 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span>🏭 ${esc(lijnKort(lijn))}</span>
       <span style="text-transform:none;letter-spacing:0;font-weight:400"><span class="${bez != null && bez > 100 ? 'rood' : ''}">gepland ${fmt(gepland)}${k?.capaciteit ? ` van ${fmt(k.capaciteit)} (${bez}%)` : ' · geen capaciteit'}</span>
-      ${inv ? `<button class="knop licht klein" style="width:auto;margin:0 0 0 6px" onclick='srpCapaciteit(${esc(JSON.stringify(lijn))})'>Capaciteit</button><button class="knop licht klein" style="width:auto;margin:0 0 0 4px" onclick='srpBewerk(null, ${esc(JSON.stringify(lijn))})'>＋ Regel</button>` : ''}</span></h4>
+      ${inv ? `<button class="knop licht klein" style="width:auto;margin:0 0 0 6px" onclick='srpCapaciteit(${esc(JSON.stringify(lijn))})'>Capaciteit</button><button class="knop licht klein" style="width:auto;margin:0 0 0 4px" onclick='srpBewerk(null, ${esc(JSON.stringify(lijn))})'>＋ Regel</button>${l.length ? `<button class="knop licht klein" style="width:auto;margin:0 0 0 4px" title="Het hele plan van deze lijn weghalen" onclick='srpLijnWeg(${esc(JSON.stringify(lijn))})'>🗑️ Lijn leeg</button>` : ''}` : ''}</span></h4>
       ${l.length ? `<div style="overflow-x:auto"><table class="prTabel"><tr><th>#</th><th>Sortering</th><th>Kaartje</th><th class="r">Stapel</th><th>Fust</th><th class="r">Gepland</th><th class="r">Gesorteerd</th><th class="r">Verschil</th><th></th></tr>${groepen.map(groep).join('')}
         <tr><td colspan="5"><b>Totaal</b></td><td class="r"><b>${fmt(gepland)}</b></td><td class="r"><b>${toekomst ? '' : fmt(gesorteerd)}</b></td><td></td><td></td></tr></table></div>` : '<p class="hint" style="margin:0">Niets gepland op deze lijn.</p>'}</section>`;
   };
@@ -27984,6 +27984,16 @@ async function srpKopieer() {
   const {error} = await sb.from('sorteer_planning').insert(rijen);
   if (error) { toast('Overnemen lukte niet: ' + srpSqlFout(error), 1); return; }
   toast(`⧉ ${rijen.length} regels overgenomen van ${sorDatum(van)}`); await srpLaad(true);
+}
+// het hele plan van één lijn op deze dag in één keer weghalen (de capaciteit van de lijn blijft staan)
+async function srpLijnWeg(lijn) {
+  if (!srpMagInvoer()) return;
+  const l = (SRP.rijen || []).filter(r => r.soort !== 'capaciteit' && r.lijn === lijn && r.datum === SRP.dag); if (!l.length) return;
+  const partijen = [...new Set(l.map(r => srpPartijTekst(r)))], loopt = l.some(r => r.status === 'loopt');
+  if (!await bevestigJa(`Plan van ${lijnKort(lijn)} weghalen?`, `${l.length} ${l.length === 1 ? 'regel' : 'regels'} van ${esc(sorDatum(SRP.dag))}: ${partijen.map(esc).join(', ')}.${loopt ? '<br><br>⚠️ Er loopt nu een partij van dit plan op de lijn. Kleine kaartjes die al geprint zijn, werken dan niet meer bij het scannen achter.' : ''}`, '🗑️ Weghalen')) return;
+  const {error} = await sb.from('sorteer_planning').delete().in('id', l.map(r => r.id));
+  if (error) { toast('Weghalen lukte niet: ' + foutTekst(error), 1); return; }
+  toast(`🗑️ Plan van ${lijnKort(lijn)} weggehaald`); await srpLaad(true); try { kpPlanLaad(true); } catch {}
 }
 async function srpVerwijder(id) {
   if (!srpMagInvoer()) return;
