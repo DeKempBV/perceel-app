@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v442';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v443';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12069,12 +12069,17 @@ async function ctAlleStarten() {
     if (op && (op.status === 'wacht' || op.status === 'bezig')) { al.push({lijn, waarom: 'er loopt al een opdracht'}); continue; }
     if (zelfde && !gestopt) { al.push({lijn, waarom: 'loopt al'}); continue; }
     const dag = dagtaakStandaard(lijn, sl, st);
-    if (zelfde && st.kleuren?.length && dag) auto.push({lijn, sl, st, dag, pid: doel.partij_id, y}); else hand.push({lijn, pid: doel.partij_id, y});
+    const pk = planKleuren(lijn, doel.partij_id), planKl = pk.n && !pk.mist.length ? Object.entries(pk.kleuren).map(([kleur, id]) => ({kleur: +kleur, sortering_id: +id})) : null;
+    // alleen zonder controle starten als er in de Control Tower niets verandert (zelfde partij en dezelfde kistjes als het plan);
+    // anders gaat het scherm open, ingevuld volgens het plan, ter controle
+    const sleutel = l => (l || []).map(k => +k.kleur + '=' + +k.sortering_id).sort().join(',');
+    const gelijk = zelfde && st.kleuren?.length && (!planKl || sleutel(planKl) === sleutel(st.kleuren));
+    if (gelijk && dag) auto.push({lijn, sl, st, dag, pid: doel.partij_id, y}); else hand.push({lijn, pid: doel.partij_id, y});
   }
   const t = r => `<b>${esc(lijnKort(r.lijn))}</b>: ${esc(r.y ? partijKort(r.y) : '?')}`;
   if (!auto.length && !hand.length) { toast('Alle geplande lijnen lopen al'); return; }
-  if (!await bevestigJa('▶ Alle lijnen starten?', [auto.length ? `Meteen starten (partij en kistjes staan al goed in de Control Tower):<br>${auto.map(t).join('<br>')}` : '',
-    hand.length ? `Eerst kistjes kiezen (scherm gaat één voor één open):<br>${hand.map(t).join('<br>')}` : '', al.length ? `<small>Overgeslagen: ${al.map(r => esc(lijnKort(r.lijn)) + ' (' + r.waarom + ')').join(', ')}</small>` : ''].filter(Boolean).join('<br><br>'), 'Starten')) return;
+  if (!await bevestigJa('▶ Alle lijnen starten?', [auto.length ? `Meteen starten (staat in de Control Tower al precies volgens het plan):<br>${auto.map(t).join('<br>')}` : '',
+    hand.length ? `Ter controle (scherm gaat één voor één open, ingevuld volgens het plan):<br>${hand.map(t).join('<br>')}` : '', al.length ? `<small>Overgeslagen: ${al.map(r => esc(lijnKort(r.lijn)) + ' (' + r.waarom + ')').join(', ')}</small>` : ''].filter(Boolean).join('<br><br>'), 'Starten')) return;
   let fout = 0;
   for (const r of auto) {
     const {error} = await sb.rpc('ssor_lijn_opdracht', {p_ssor_lijn: r.sl, p_partij: r.st.partij, p_perceel: r.st.perceel || null, p_kleuren: r.st.kleuren, p_partij_id: r.pid, p_app_lijn: r.lijn, p_dagtaak_id: r.dag, p_soort: 'lijn_instellen'});
@@ -12246,6 +12251,8 @@ async function lijnPopOpen(appLijn, pid) {
   Object.assign(LP, {appLijn, ssorLijn: sl, st, pid: pid || LS.pid || appSt?.partij_id || null, zoek: '', kleuren: Object.fromEntries((st.kleuren || []).map(k => [k.kleur, k.sortering_id])), opdracht: null,
     dagtaak: dagtaakStandaard(appLijn, sl, st)});
   LS.pid = null;
+  // staat deze partij op het sorteerplan van deze lijn: de kistjes per kleur volgens het plan (de rest op Geen)
+  if (LP.pid) { const pk = planKleuren(appLijn, LP.pid); if (pk.n) { LP.kleuren = pk.kleuren; LP.planMist = pk.mist; LP.uitPlan = true; } }
   if (!LP.pid && st.partij) LP.partijNaam = st.partij, LP.perceel = st.perceel || '';
   await lijnPopPartij(); lijnPopTeken();
 }
@@ -12285,6 +12292,7 @@ function lijnPopTeken() {
       ${LP.partijNaam ? `<div>SSOR-partij (NAK): <b>${esc(LP.partijNaam)}</b>${LP.treffers?.length > 1 ? ` · perceel <select onchange="LP.perceel=this.value">${['<option value="">— kies het perceel —</option>', ...LP.treffers.map(t => `<option ${t.perceel === LP.perceel ? 'selected' : ''}>${esc(t.perceel || '')}</option>`)].join('')}</select>` : LP.perceel ? ' · ' + esc(LP.perceel) : ''}</div>` : ''}
       ${LP.zoekFout ? `<div class="lpFout">⚠️ ${esc(LP.zoekFout)}</div>` : LP.treffers && !LP.treffers.length && y ? `<div class="lpFout">⚠️ Deze partij staat (nog) niet actief in SSOR. Zet hem eerst in SSOR, of wacht op de volgende bijwerking.</div>` : ''}
       ${st.partij ? `<div class="${anders ? 'lpNu' : 'lpNuGelijk'}">Nu in SSOR op deze lijn: partij ${esc(st.partij)}${st.perceel ? ' · ' + esc(st.perceel) : ''}${nuDt ? ' · dagtaak ' + esc(dagtaakNr(nuDt)) : ''}${st.gestopt ? ' · ⏹ gestopt' : ''}</div>` : ''}</div>
+    ${LP.uitPlan ? `<div class="${LP.planMist?.length ? 'lpFout' : 'lpNuGelijk'}" style="margin:6px 0">${LP.planMist?.length ? '⚠️ Kistjes uit het sorteerplan, maar niet alles gevonden:<br>' + LP.planMist.map(esc).join('<br>') : '📋 Kistjes ingevuld volgens het sorteerplan'}</div>` : ''}
     <input class="veld lpZoek" placeholder="🔍 Zoek kistje (bijv. FR-A2+)" value="${esc(LP.zoek || '')}" oninput="LP.zoek=this.value;clearTimeout(LP.zt);LP.zt=setTimeout(()=>{const p=this.selectionStart;lijnPopTeken();const i=$('#lpPop .lpZoek');i.focus();i.setSelectionRange(p,p)},250)">
     <div class="lpRijen">${rijen}</div>
     <div class="lpLet">De lijn staat een paar seconden stil tijdens het opslaan (de koppeling stopt en start hem in de Control Tower). Na opslaan gaat dit venster dicht; het overzicht laat zien wanneer het klaar is.</div>
@@ -20532,6 +20540,20 @@ async function lsLeeg(lijn) {
 
 // ---- SSOR: bij lijn leeg de nieuwe partij en de kistjes per kaartkleur in de wachtrij zetten (proef of echt) ----
 const lsNorm = t => String(planttypeVoluit(t, true) || t || '').toLowerCase().replace(/[^a-z0-9+-]/g, '');
+// kistjes per kaartkleur volgens het sorteerplan van vandaag (lijn + partij): {kleuren: {code: sortering_id}, mist: [...], n}
+function planKleuren(lijn, pid) {
+  const regels = lsRegels(lijn, pid), kleuren = {}, mist = [];
+  for (const r of regels) {
+    const code = (ssorKleuren().find(([n]) => n.toLowerCase() === String(r.kaartkleur || '').toLowerCase()) || [])[1];
+    if (code == null) { mist.push(`${r.sortering}: kleur ${r.kaartkleur || '?'} kent SSOR niet`); continue; }
+    const ks = (S.ssorL?.kistsoorten || []).filter(k => +k.kleur === +code), n = lsNorm(r.sortering);
+    const k = ks.find(x => lsNorm(x.naam) === n) || ks.find(x => lsNorm(x.naam).startsWith(n) || n.startsWith(lsNorm(x.naam)))
+      || (+r.planten_per_fe > 0 && ks.filter(x => +x.aantal === +r.planten_per_fe).length === 1 ? ks.find(x => +x.aantal === +r.planten_per_fe) : null);
+    if (!k) { mist.push(`${r.kaartkleur}: ${r.sortering}${r.planten_per_fe ? ' (' + r.planten_per_fe + ' per kist)' : ''} niet gevonden in SSOR, kies hem zelf`); continue; }
+    kleuren[code] = +k.id;
+  }
+  return {kleuren, mist, n: regels.length};
+}
 async function lsSsor(lijn, pid) {
   if (lsSsorModus === 'uit') return;
   const zet = o => { LST.ssor[lijn] = {t: Date.now(), ...o}; lsVerversen(); }, y = lsPartij(pid), regels = lsRegels(lijn, pid);
