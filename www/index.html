@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v448';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v449';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20620,8 +20620,13 @@ function planKleuren(lijn, pid) {
     const code = (ssorKleuren().find(([n]) => n.toLowerCase() === String(r.kaartkleur || '').toLowerCase()) || [])[1];
     if (code == null) { mist.push(`${r.sortering}: kleur ${r.kaartkleur || '?'} kent SSOR niet`); continue; }
     const ks = (S.ssorL?.kistsoorten || []).filter(k => +k.kleur === +code), n = lsNorm(r.sortering);
-    const k = ks.find(x => lsNorm(x.naam) === n) || ks.find(x => lsNorm(x.naam).startsWith(n) || n.startsWith(lsNorm(x.naam)))
-      || (+r.planten_per_fe > 0 && ks.filter(x => +x.aantal === +r.planten_per_fe).length === 1 ? ks.find(x => +x.aantal === +r.planten_per_fe) : null);
+    // 21 dec: niet zomaar de eerste die op de naam lijkt (Tray B → 'TR-B /100 mini' terwijl het plan 80 per kist zegt).
+    // Eerst exact; anders van de kistjes die op de naam lijken alleen die met hetzelfde aantal per kist; alleen bij precies één kandidaat.
+    const per = +r.planten_per_fe || 0, lijkt = ks.filter(x => lsNorm(x.naam).startsWith(n) || n.startsWith(lsNorm(x.naam)));
+    const exact = ks.filter(x => lsNorm(x.naam) === n), metPer = l => per ? l.filter(x => +x.aantal === per) : l;
+    const k = (metPer(exact).length === 1 ? metPer(exact)[0] : !per && exact.length === 1 ? exact[0] : null)
+      || (metPer(lijkt).length === 1 ? metPer(lijkt)[0] : null)
+      || (per && ks.filter(x => +x.aantal === per).length === 1 ? ks.find(x => +x.aantal === per) : null);
     if (!k) { mist.push(`${r.kaartkleur}: ${r.sortering}${r.planten_per_fe ? ' (' + r.planten_per_fe + ' per kist)' : ''} niet gevonden in SSOR, kies hem zelf`); continue; }
     kleuren[code] = +k.id;
   }
