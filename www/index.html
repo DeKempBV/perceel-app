@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v446';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v447';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12100,7 +12100,9 @@ async function ctAlleStarten() {
 // ⏹ alle lijnen die in de Control Tower lopen in één keer stoppen (partij en kistjes blijven daar staan)
 async function ctAlleStoppen() {
   await ssorLijnenLaden(true).catch(() => {});
-  const l = sorteerLijnen().map(lijn => { const sl = ssorLijnVan(lijn), st = sl && ssorStandVan(sl), op = sl && ssorOpdrachtVan(sl);
+  // alleen de lijnen van de planning en de lijnen waar in de app iets op ligt (andere lijnen staan vaak niet open in de Control Tower)
+  const inGebruik = new Set([...kpPlanRijen().map(k => k.lijn), ...Object.keys(S.lijnStand || {}).filter(x => S.lijnStand[x]?.partij_id || S.lijnStand[x]?.wacht_partij_id)]);
+  const l = sorteerLijnen().filter(lijn => inGebruik.has(lijn)).map(lijn => { const sl = ssorLijnVan(lijn), st = sl && ssorStandVan(sl), op = sl && ssorOpdrachtVan(sl);
     const gestopt = op?.soort === 'lijn_leeg' && op.status !== 'fout' || (!op && st?.gestopt);
     return sl && st?.partij && !gestopt && !(op && (op.status === 'wacht' || op.status === 'bezig')) ? {lijn, sl} : null; }).filter(Boolean);
   if (!l.length) { toast('Er loopt geen lijn'); return; }
