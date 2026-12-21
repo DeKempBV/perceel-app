@@ -5957,7 +5957,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v439';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v440';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -28188,7 +28188,8 @@ function htmlSorteerplanning() {
     </div>
     <div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px">${inv ? `<button class="knop" onclick="spOpen()">📋 Plan maken of aanpassen</button><button class="knop licht" onclick="srpBewerk()">＋ Losse regel</button><button class="knop licht" onclick="spPkOpen()">🪵 Planten per kist</button>` : ''}
       ${inv && SRP.rijen && SRP.sleutel === dag && !SRP.rijen.some(r => r.soort !== 'capaciteit') ? `<button class="knop licht" onclick="srpKopieer()">⧉ Plan van de vorige dag overnemen</button>` : ''}
-      <button class="knop licht" onclick="srpAfdrukken()">🖨️ Dagopdracht afdrukken</button>${typeof sorBijwerkKnop === 'function' ? sorBijwerkKnop() : ''}</div>
+      <button class="knop licht" onclick="srpAfdrukken()">🖨️ Dagopdracht afdrukken</button>${typeof sorBijwerkKnop === 'function' ? sorBijwerkKnop() : ''}
+      ${inv && SRP.rijen && SRP.sleutel === dag && SRP.rijen.some(r => r.soort !== 'capaciteit') ? `<button class="knop licht" style="color:#c62828" onclick="srpAllesWeg()">🗑️ Hele planning wissen</button>` : ''}</div>
     <p class="hint" style="margin:8px 0 0">Per lijn de partijen in de volgorde waarin ze gedraaid worden. Uit dit plan komen de kieplijst, het printstation aan de lijn en de kleine kaartjes.</p></section>`;
   if (SRP.fout) return kop + `<section class="kaartje"><p class="hint">${esc(SRP.fout)}</p></section>`;
   const c = sorCache[dag + '|' + dag];
@@ -28209,17 +28210,26 @@ function htmlSorteerplanning() {
     const groep = (g, i) => { const r = g.l[0], st = g.l.find(x => x.status === 'loopt') ? 'loopt' : g.l.every(x => x.status === 'klaar') ? 'klaar' : '';
       return `<tr style="background:#f4f7f4"><td><b>${i + 1}</b></td><td colspan="5"><b>${esc(r.partijTekst)}</b>${r.rasTekst ? ` <small class="grijs">${esc(r.rasTekst)}</small>` : ''}${r.perceel ? ` <small class="grijs">· ${esc(r.perceel)}</small>` : ''}${g.l.some(x => +x.bakken > 0) ? ` <small>· ${fmt(Math.max(...g.l.map(x => +x.bakken || 0)))} bakken</small>` : ' <small class="grijs">· alle bakken</small>'} ${srpStatusTekst(st)}</td>
         <td colspan="3" class="r">${inv && groepen.length > 1 ? `<button class="icoon" title="Eerder op de lijn" ${i ? '' : 'disabled'} onclick='srpSchuif(${esc(JSON.stringify(lijn))},${i},-1)'>▲</button><button class="icoon" title="Later op de lijn" ${i < groepen.length - 1 ? '' : 'disabled'} onclick='srpSchuif(${esc(JSON.stringify(lijn))},${i},1)'>▼</button>` : ''}</td></tr>${g.l.map(rij).join('')}`; };
-    return `<section class="kaartje"><h4 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span>🏭 ${esc(lijnKort(lijn))}</span>
+    return `<section class="kaartje" id="srpLijn-${esc(scSleutel(lijn))}" style="scroll-margin-top:90px"><h4 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span>🏭 ${esc(lijnKort(lijn))}</span>
       <span style="text-transform:none;letter-spacing:0;font-weight:400"><span class="${bez != null && bez > 100 ? 'rood' : ''}">gepland ${fmt(gepland)}${k?.capaciteit ? ` van ${fmt(k.capaciteit)} (${bez}%)` : ' · geen capaciteit'}</span>
       ${inv ? `<button class="knop licht klein" style="width:auto;margin:0 0 0 6px" onclick='srpCapaciteit(${esc(JSON.stringify(lijn))})'>Capaciteit</button><button class="knop licht klein" style="width:auto;margin:0 0 0 4px" onclick='srpBewerk(null, ${esc(JSON.stringify(lijn))})'>＋ Regel</button>${l.length ? `<button class="knop licht klein" style="width:auto;margin:0 0 0 4px" title="Het hele plan van deze lijn weghalen" onclick='srpLijnWeg(${esc(JSON.stringify(lijn))})'>🗑️ Lijn leeg</button>` : ''}` : ''}</span></h4>
       ${l.length ? `<div style="overflow-x:auto"><table class="prTabel"><tr><th>#</th><th>Sortering</th><th>Kaartje</th><th class="r">Stapel</th><th>Fust</th><th class="r">Gepland</th><th class="r">Gesorteerd</th><th class="r">Verschil</th><th></th></tr>${groepen.map(groep).join('')}
         <tr><td colspan="5"><b>Totaal</b></td><td class="r"><b>${fmt(gepland)}</b></td><td class="r"><b>${toekomst ? '' : fmt(gesorteerd)}</b></td><td></td><td></td></tr></table></div>` : '<p class="hint" style="margin:0">Niets gepland op deze lijn.</p>'}</section>`;
   };
-  const lijnen = srpLijnen();
+  const alleLijnen = srpLijnen(), metPlan = alleLijnen.filter(l => (opLijn.get(l) || []).length), leeg = alleLijnen.filter(l => !metPlan.includes(l));
+  const lijnen = SRP.leegTonen ? alleLijnen : metPlan;
+  // overzicht van de hele dag: per lijn de partijen op volgorde (tik op een lijn = naar die lijn springen)
+  const overzicht = metPlan.length ? `<section class="kaartje"><h4>📋 Hele planning van ${esc(sorDatum(dag))}</h4><div style="overflow-x:auto"><table class="prTabel"><tr><th>Lijn</th><th>Partijen op volgorde</th><th class="r">Gepland</th></tr>
+    ${metPlan.map(lijn => { const l = opLijn.get(lijn) || [], gr = []; l.forEach(r => { const k = r.partij_id || r.batch || r.nak || r.id; let g = gr.find(x => x.k === k); if (!g) gr.push(g = {k, r, l: []}); g.l.push(r); });
+      return `<tr class="klik" onclick="document.getElementById('srpLijn-${esc(scSleutel(lijn))}')?.scrollIntoView({behavior:'smooth'})"><td><b>${esc(lijnKort(lijn))}</b></td>
+        <td>${gr.map((g, i) => `<span style="display:inline-block;margin:2px 10px 2px 0"><b>${i + 1}.</b> ${esc(g.r.partijTekst)}${g.r.rasTekst ? ` <small class="grijs">${esc(g.r.rasTekst)}</small>` : ''} ${g.l.map(x => srpKleurChip(x.kaartkleur)).join('')}</span>`).join('')}</td>
+        <td class="r">${fmt(l.reduce((a, r) => a + n0(r.aantal_gepland), 0))}</td></tr>`; }).join('')}</table></div>
+    ${leeg.length ? `<button class="knop licht klein" style="width:auto;margin-top:8px" onclick="SRP.leegTonen=!SRP.leegTonen;render(true)">${SRP.leegTonen ? '▲ Lijnen zonder plan verbergen' : `▼ Lijnen zonder plan tonen (${leeg.length})`}</button>` : ''}</section>`
+    : leeg.length && !SRP.leegTonen ? `<section class="kaartje"><p class="hint" style="margin:0">Er staat voor deze dag nog niets gepland.</p><button class="knop licht klein" style="width:auto;margin-top:8px" onclick="SRP.leegTonen=true;render(true)">▼ Alle lijnen tonen (${leeg.length})</button></section>` : '';
   const over = zonderPlan.length ? `<section class="kaartje"><h4>Gesorteerd zonder plan</h4><div style="overflow-x:auto"><table class="prTabel"><tr><th>Partij</th><th>Sortering</th><th class="r">Gesorteerd</th></tr>
     ${zonderPlan.map(r => `<tr><td><b>${esc(r.partijTekst)}</b>${r.rasTekst ? `<br><small class="grijs">${esc(r.rasTekst)}</small>` : ''}</td><td>${esc(r.label)}</td><td class="r">${fmt(r.aantal)}</td></tr>`).join('')}</table></div></section>` : '';
   const ssorFout = c?.fout ? `<p class="hint">⚠️ SSOR: ${esc(c.fout)}</p>` : !c?.data ? '<p class="hint">SSOR laden…</p>' : '';
-  return kop + ssorFout + (lijnen.length ? lijnen.map(kaart).join('') : `<section class="kaartje"><p class="hint">Er zijn nog geen sorteerlijnen. Voeg een regel toe en typ de naam van de lijn, of geef de lijnen op bij het kiepen.</p></section>`) + over;
+  return kop + ssorFout + overzicht + (alleLijnen.length ? lijnen.map(kaart).join('') : `<section class="kaartje"><p class="hint">Er zijn nog geen sorteerlijnen. Voeg een regel toe en typ de naam van de lijn, of geef de lijnen op bij het kiepen.</p></section>`) + over;
 }
 
 // regel toevoegen of aanpassen
@@ -28305,6 +28315,16 @@ async function srpLijnWeg(lijn) {
   const {error} = await sb.from('sorteer_planning').delete().in('id', l.map(r => r.id));
   if (error) { toast('Weghalen lukte niet: ' + foutTekst(error), 1); return; }
   toast(`🗑️ Plan van ${lijnKort(lijn)} weggehaald`); await srpLaad(true); try { kpPlanLaad(true); } catch {}
+}
+// de hele planning van deze dag in één keer weghalen (capaciteit per lijn blijft staan)
+async function srpAllesWeg() {
+  if (!srpMagInvoer()) return;
+  const l = (SRP.rijen || []).filter(r => r.soort !== 'capaciteit' && r.datum === SRP.dag); if (!l.length) return;
+  const lijnen = [...new Set(l.map(r => lijnKort(r.lijn)))], loopt = l.some(r => r.status === 'loopt');
+  if (!await bevestigJa(`Hele planning van ${sorDatum(SRP.dag)} wissen?`, `${l.length} ${l.length === 1 ? 'regel' : 'regels'} op ${lijnen.map(esc).join(', ')}. De capaciteit per lijn blijft staan.${loopt ? '<br><br>⚠️ Er loopt nu een partij van dit plan op een lijn. Kleine kaartjes die al geprint zijn, werken dan niet meer bij het scannen achter.' : ''}`, '🗑️ Alles wissen')) return;
+  const {error} = await sb.from('sorteer_planning').delete().in('id', l.map(r => r.id));
+  if (error) { toast('Wissen lukte niet: ' + foutTekst(error), 1); return; }
+  toast(`🗑️ Planning van ${sorDatum(SRP.dag)} gewist`); await srpLaad(true); try { kpPlanLaad(true); } catch {}
 }
 async function srpVerwijder(id) {
   if (!srpMagInvoer()) return;
