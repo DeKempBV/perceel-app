@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v451';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v454';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12249,7 +12249,9 @@ function kiepLijnenHtml() {
       const planH = plan.length ? `<div class="lpPlan"><small>📋 Gepland:</small>${plan.map(k => { const nu = k.partij_id === app?.partij_id, wacht = k.partij_id === app?.wacht_partij_id, g = kpGekiept(k.partij_id, vandaag(), n), klaar = nu && !!app?.wacht_partij_id;
         return `<button class="${klaar ? 'klaar' : nu ? 'nu' : wacht ? 'wacht' : ''}" ${magLijnenSsor() && sl && isCtPlek() ? `onclick='lijnPopOpen(${j},${esc(JSON.stringify(k.partij_id))})'` : 'disabled'} title="${klaar ? 'Kieper: alle bakken gekiept' : nu ? 'Loopt nu' : 'Wissel in SSOR naar deze partij'}">${klaar ? '✅ ' : nu ? '▶ ' : wacht ? '⏳ ' : ''}<b>${esc(lsPartijTekst(k.partij_id))}</b><small>${klaar ? `alles gekiept${app.wacht_sinds ? ' ' + tijdKort(app.wacht_sinds) : ''} · ` : ''}${g ? fmt(g) : 0}${+k.aantal > 0 ? ' / ' + fmt(+k.aantal) : ''} bakken${k.stapelhoogte ? ' · ' + k.stapelhoogte + '/pallet' : ''}</small></button>`; }).join('')}</div>` : '';
       if (ct && LPO.open !== n) {
-        const soortT = app?.partij_id ? lsPartijTekst(app.partij_id, app.ras) : st?.partij ? `partij ${st.partij}` : '';
+        // soort + batch: uit de app, anders de partij die SSOR op de lijn heeft (batchnummer → soort opzoeken)
+        const sy = !app?.partij_id && st?.partij && (S.partijen || []).find(z => [z.nak, z.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim()));
+        const soortT = app?.partij_id ? lsPartijTekst(app.partij_id, app.ras) : sy ? lsPartijTekst(sy.id) : st?.partij ? `partij ${st.partij}${st.perceel ? ' · ' + st.perceel : ''}` : '';
         const [cls, stat] = !sl ? ['geen', '⚠️ niet gekoppeld'] : goedkeuring ? ['wissel', '🔔 Wacht op goedkeuring'] : app?.wacht_partij_id ? ['wissel', `🔁 Wisselen naar ${lsPartijTekst(app.wacht_partij_id, app.wacht_ras)}`] : opBezig(op) ? ['bezig', op.soort === 'lijn_leeg' ? '⏳ wordt gestopt…' : '⏳ wordt gezet…'] : opVast(op) ? ['fout', '⚠️ geen antwoord'] : op?.status === 'fout' && Date.now() - new Date(op.klaar_op || op.gemaakt_op || 0).getTime() < 30 * 60e3 ? ['fout', '⚠️ niet gelukt'] : gestopt ? ['uit', '⏹ Staat uit'] : st?.partij ? ['aan', '🟢 Staat aan'] : ['uit', '— leeg'];
         return `<button class="lpRegel ${cls}" onclick='LPO.open=${j};kiepVerversen()'><b class="ln">${esc(lijnKort(n))}</b><span class="sb">${soortT ? esc(soortT) : '<i>niets op de lijn</i>'}</span><span class="st">${esc(stat)}</span></button>`;
       }
@@ -12325,7 +12327,17 @@ async function lijnPopOpen(appLijn, pid) {
   if (!sl) { if (mag('voorraad_beheren') || isBeheerder()) { toast('Koppel deze lijn eerst aan een SSOR-lijn', 1); ssorKoppelInstellen(); } else toast('Deze lijn is nog niet aan een SSOR-lijn gekoppeld; vraag de beheerder', 1); return; }
   const st = ssorStandVan(sl) || {};
   const appSt = (S.lijnStand || {})[appLijn];
+  // 21 dec: wisselt de toren naar een andere partij terwijl er in de app nog een soort op de lijn ligt: eerst hier vragen of de lijn leeg is
+  let leegGezegd = false;
+  if (pid && appSt?.partij_id && pid !== appSt.partij_id && pid !== appSt.wacht_partij_id) {
+    const k = await keuze(`🧹 ${esc(lijnKort(appLijn))}: is de lijn leeg?`,
+      `Op de lijn ligt nog <b>${esc(lijnStandTekst(appSt))}</b>.<br>Zijn alle kistjes daarvan eraf? Dan wissel je naar <b>${esc(lsPartijTekst(pid))}</b>.`,
+      [['ja', '✅ Ja, lijn is leeg: wisselen']]);
+    if (k !== 'ja') return;
+    leegGezegd = true;
+  }
   Object.keys(LP).forEach(k => delete LP[k]);
+  LP.leegGezegd = leegGezegd;
   Object.assign(LP, {appLijn, ssorLijn: sl, st, pid: pid || LS.pid || appSt?.partij_id || null, zoek: '', kleuren: Object.fromEntries((st.kleuren || []).map(k => [k.kleur, k.sortering_id])), opdracht: null,
     dagtaak: dagtaakStandaard(appLijn, sl, st)});
   LS.pid = null;
@@ -12389,11 +12401,11 @@ async function lijnPopOpslaan() {
   LP.bezig = false;
   if (error) { toast(/ssor_lijn_opdracht|schema cache/i.test(error.message) ? 'Draai eerst ssor-lijnen.sql in Supabase' : foutTekst(error), 1); lijnPopTeken(); return; }
   // opgeslagen: de pop-up gaat dicht, de rest gebeurt op de achtergrond (de uitvoerder op de Control Tower-pc kijkt elke minuut)
-  const id = data, appLijn = LP.appLijn, ssorLijn = LP.ssorLijn, pid = LP.pid;
+  const id = data, appLijn = LP.appLijn, ssorLijn = LP.ssorLijn, pid = LP.pid, leegGezegd = LP.leegGezegd;
   toast(`⏳ ${lijnKort(appLijn)} wordt in SSOR gezet (op de achtergrond)`);
   // gewisseld naar de partij waar de kieper al mee begonnen is: in de app nu ook de lijn omzetten (de wachtende partij gaat erop)
   const ast = (S.lijnStand || {})[appLijn];
-  if (pid && ast?.wacht_partij_id === pid) sb.rpc('lijn_leeg', {p_lijn: appLijn}).then(() => lijnStandLaden(true)).then(() => kiepVerversen()).catch(() => {});
+  if (pid && (ast?.wacht_partij_id === pid || leegGezegd)) sb.rpc('lijn_leeg', {p_lijn: appLijn}).then(() => lijnStandLaden(true)).then(() => kiepVerversen()).catch(() => {});
   if (S.ssorL) S.ssorL.opdrachten = [{id, ssor_lijn: ssorLijn, soort: 'lijn_instellen', status: 'wacht', gemaakt_op: new Date().toISOString()}, ...(S.ssorL.opdrachten || []).filter(x => x.ssor_lijn !== ssorLijn)];
   lijnPopDicht();
   const t0 = Date.now(), poll = setInterval(async () => {
@@ -12509,7 +12521,7 @@ async function kiepTorenCheck() {
   } finally { KTC.bezig = false; }
 }
 function kiepInhoud() {
-  if (!isCtPlek() && Date.now() - KTC.t > 30000) { KTC.t = Date.now(); setTimeout(kiepTorenCheck, 500); clearTimeout(KTC.v); KTC.v = setTimeout(() => { if (tab === 'reskiep' || $('#kiepScherm')) kiepVerversen(); }, 31000); }
+  /* uit (21 dec): de vraag hoort op de Control Tower-pc */ if (false && !isCtPlek() && Date.now() - KTC.t > 30000) { KTC.t = Date.now(); setTimeout(kiepTorenCheck, 500); clearTimeout(KTC.v); KTC.v = setTimeout(() => { if (tab === 'reskiep' || $('#kiepScherm')) kiepVerversen(); }, 31000); }
   if (kiepModus === 'scan') return kiepScanInhoud();
   const kc = kiepKcLijst(), l = kiepVeldLijst(), mijnVandaag = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === vandaag()).reduce((a, i) => a + n0(i.bakken), 0), lt = kiepOepsKnop();
   const lx = lt && (S.partijen || []).find(x => x.id === lt.partij_id);
@@ -21688,7 +21700,11 @@ function kpPlanLijst(d = vandaag()) {
   return {sleutel: 'plan:' + d, datum: d, naam: 'Sorteerplan', plan: true, rijen};
 }
 // staat deze partij vandaag op het plan van deze lijn, en wat komt er volgens het plan na wat er nu loopt
-const kpRijAf = (k, d = vandaag()) => (k.plan && k.status === 'klaar') || !!(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal);
+// 21 dec: ✅ alleen als er van die partij ook echt geen bakken meer zijn (koelcel, veld of onderweg). Wisselen alleen is niet genoeg,
+// en komen er weer bakken bij, dan gaat het vinkje vanzelf weer weg.
+const kpNogBakken = pid => { if (!pid) return false; try { if (kpPlekken(pid).some(z => +z.n > 0)) return true; } catch {}
+  try { if (kiepVeldLijst().some(y => y.x?.id === pid)) return true; } catch {} try { if (kcOnderweg().some(o => o.pid === pid)) return true; } catch {} return false; };
+const kpRijAf = (k, d = vandaag()) => ((k.plan && k.status === 'klaar') || !!(k.aantal && kpGekiept(k.partij_id, d, k.lijn) >= +k.aantal)) && !kpNogBakken(k.partij_id);
 const kpPlanOp = (lijn, pid) => kpPlanRijen().find(k => k.lijn === lijn && k.partij_id === pid) || null;
 const kpPlanVolgende = (lijn, nuPid) => { const l = kpPlanRijen().filter(k => k.lijn === lijn && k.status !== 'klaar'); const i = l.findIndex(k => k.partij_id === nuPid); return l[i + 1] || (i < 0 ? l[0] : null) || null; };
 // welke partijen kun je kiepen (koelcel, van het veld, nog op het veld)
