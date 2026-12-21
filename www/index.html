@@ -1241,7 +1241,7 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .kiepTabs.drie{grid-template-columns:1fr 1fr 1fr}
 .lpScan{background:#1e3a26;border-radius:10px;padding:10px;margin:8px 0}.lpScan button{background:none;border:0;color:#ffcc80;font-size:16px;cursor:pointer}
 .lpPlan{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.lpPlan>small{opacity:.75;margin-right:2px}.lpPlan button{display:flex;flex-direction:column;align-items:flex-start;padding:8px 12px;border-radius:10px;border:2px solid #546e7a;background:#263238;color:#fff;font:inherit;cursor:pointer}.lpPlan button small{opacity:.75;font-size:12px}.lpPlan button.nu{border-color:#43a047;background:#1b3d22}.lpPlan button.wacht{border-color:#ffb74d;background:#4a3410}.lpPlan button:disabled{cursor:default;opacity:.8}
-.lpBlok{margin:8px 0}.lpBlok .lpKaart{margin:0}.lpActies{display:flex;gap:8px;margin-top:6px}.lpActies button{flex:1;padding:13px;border-radius:10px;border:0;font:inherit;font-weight:700;cursor:pointer;background:#37474f;color:#fff}.lpActies button.start{background:#2e7d32}
+.lpBlok{margin:8px 0}.lpBlok .lpKaart{margin:0}.lpActies{display:flex;gap:8px;margin-top:6px}.lpActies button{flex:1;padding:13px;border-radius:10px;border:0;font:inherit;font-weight:700;cursor:pointer;background:#37474f;color:#fff}.lpActies button.start{background:#2e7d32}.lpKlaar{margin-top:6px;padding:8px 10px;border-radius:8px;background:#1b3d22;color:#a5d6a7}.lpPlan button.klaar{border-color:#66bb6a;background:#1b3d22;opacity:.85}.lpActies button.wissel{background:#ef6c00;font-size:17px;padding:16px}
 .lpKaart{display:block;width:100%;text-align:left;background:#22412c;border:2px solid #2e7d32;color:#fff;border-radius:12px;padding:12px;margin:8px 0;font:inherit;cursor:pointer}.lpKop{display:flex;justify-content:space-between;gap:8px;font-size:18px;margin-bottom:4px}.lpKop small{font-size:13px;opacity:.75;align-self:center}
 .lpChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.lpChips span{background:#14261a;border-radius:8px;padding:3px 8px;font-size:13px}
 .lpKl{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #0006;vertical-align:-2px;margin-right:6px}
@@ -1345,6 +1345,8 @@ body.metVpBalk{padding-bottom:140px}
 .kcSoort h4{margin:12px 0 4px;font-size:17px}.kcSoort h4 small{background:#eceff1;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:4px}
 .kpPlekken{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kpPlek{border:0;border-radius:10px;background:#24452e;color:#fff;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer;text-align:left}.kpPlek:disabled{opacity:.6;cursor:default}.kpPlek small{opacity:.8}.kiepPlanRij.klik{cursor:pointer}
 .kiepPlanRij.nu{background:#2e7d32;box-shadow:0 0 0 3px #ffd54f}
+.kiepPlan.groot .kiepPlanRij.nu{padding:20px 18px;margin-bottom:10px}.kiepPlan.groot .kiepPlanRij.nu .t b{font-size:26px}.kiepPlan.groot .kiepPlanRij.nu .n b{font-size:26px}.kiepPlan.groot .kiepPlanRij.nu .nr{font-size:30px}
+.kiepPlanRij .nr{display:flex;flex-direction:column;align-items:center;line-height:1.1}.kiepPlanRij .nr small{font-size:14px;opacity:.8}.kiepPlanRij .nr small:first-child{font-size:22px;opacity:1}
 .kpLijnKnoppen{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 12px}
 .kpLijnKnoppen button{border:3px solid #1565c0;background:#0d2a4a;color:#fff;border-radius:16px;padding:16px 10px;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}
 .kpLijnKnoppen button b{font-size:26px;font-weight:900}.kpLijnKnoppen button small{font-size:14px;opacity:.85}
@@ -5950,7 +5952,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v428';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v431';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11922,9 +11924,9 @@ async function kiepNieuwePartijCheck(lijn, pids) {
   const opPlan = nieuw.every(x => kpPlanOp(lijn, x.id)), volgende = kpPlanVolgende(lijn, st.partij_id), vy = volgende && (S.partijen || []).find(y => y.id === volgende.partij_id);
   const let_ = [!opPlan ? '⚠️ Deze partij staat vandaag niet op het sorteerplan van deze lijn.' : '', vy && !nieuw.some(x => x.id === vy.id) ? `⚠️ Volgens het plan komt nu <b>${esc(partijKort(vy))}</b>.` : '',
     wacht ? `⚠️ <b>${esc(partijKort(wacht))}</b> wacht al op "lijn is leeg"; die wordt vervangen.` : ''].filter(Boolean).join('<br>');
-  const k = await keuze(`🆕 ${esc(lijnKort(lijn))}: nieuwe partij?`,
-    `<div style="font-size:20px;margin:6px 0">Je kiept <b>${esc(nTekst)}</b></div>Op de lijn loopt nog <b>${esc(lijnStandTekst(st))}</b>.<br>Het printstation krijgt een melding en zet de lijn om zodra de laatste kistjes eraf zijn.${let_ ? '<br><br>' + let_ : ''}`,
-    [['ja', `✅ Ja, nieuwe partij: ${esc(nTekst)}`]]);
+  const k = await keuze(`🧹 ${esc(lijnKort(lijn))}: is de lijn leeg?`,
+    `<div style="font-size:20px;margin:6px 0">Je kiept nu <b>${esc(nTekst)}</b></div>Zijn alle bakken van <b>${esc(lijnStandTekst(st))}</b> gekiept?<br>De Control Tower krijgt een vinkje en wisselt de lijn zodra de laatste kistjes eraf zijn.${let_ ? '<br><br>' + let_ : ''}`,
+    [['ja', `✅ Ja, lijn is leeg: kiep ${esc(nTekst)}`]]);
   if (k !== 'ja') { toast('Niet gekiept'); return false; }
   return true;
 }
@@ -12019,29 +12021,43 @@ async function lijnEindeDag(lijn, soort) {
   else toast(`⏹ ${lijnKort(lijn)} wordt gestopt in de Control Tower`);
   await Promise.all([lijnStandLaden(true), ssorLijnenLaden(true)]).catch(() => {}); kiepVerversen();
 }
+async function lijnStopNu(lijn) {
+  const sl = ssorLijnVan(lijn); if (!sl) return;
+  if (!await bevestigJa(`⏹ ${lijnKort(lijn)} stoppen?`, 'De lijn stopt in de Control Tower. Daarna tik je op 🔁 Wissel om de nieuwe partij te zetten en weer te starten.', 'Stoppen')) return;
+  const {error} = await sb.rpc('ssor_lijn_opdracht', {p_ssor_lijn: sl, p_soort: 'lijn_leeg', p_app_lijn: lijn});
+  if (error) { toast(foutTekst(error), 1); return; }
+  toast(`⏹ ${lijnKort(lijn)} wordt gestopt in de Control Tower`); await ssorLijnenLaden(true).catch(() => {}); kiepVerversen();
+}
 const kleurBlokje = naam => `<i class="lpKl" style="background:${SSOR_KLEUR_CSS[naam] || '#999'}"></i>`;
 // het tabblad 🏭 Lijnen op de kieptelefoon
 const LS = {pid: null};
+// 21 dec: alleen de Control Tower-pc wisselt, stopt en start lijnen in SSOR. Een kiepertablet kijkt alleen mee (er kunnen nog kistjes van de vorige soort komen).
+const isCtPlek = () => pkLs('control_tower_plek', '0') === '1';
+function ctPlekZet(aan) { pkLsZet('control_tower_plek', aan ? '1' : '0'); toast(aan ? '🖥️ Dit apparaat is de Control Tower: hier wissel en stop je de lijnen' : 'Dit apparaat kijkt alleen mee'); kiepVerversen(); }
+const ctKaart = j => isCtPlek() ? `lijnPopOpen(${j})` : `toast('Wisselen en stoppen gebeurt op de Control Tower-pc')`;
 function kiepLijnenHtml() {
   if (!S.ssorL || Date.now() - S.ssorL.t > 30000) setTimeout(() => ssorLijnenLaden(true).then(() => kiepVerversen()), 0);
   const D = S.ssorL; if (!D) return '<div class="kiepUitleg">Lijnen laden…</div>';
   if (D.fout) return `<div class="kiepUitleg" style="color:#ffd54f">⚠️ ${esc(D.fout)}</div>`;
   const lijnen = sorteerLijnen(), beh = mag('voorraad_beheren') || isBeheerder(), y = LS.pid && (S.partijen || []).find(z => z.id === LS.pid);
-  return `<div class="kiepUitleg">Scan de box (kuubskist) van de partij, en tik dan op de lijn. Daarna kies je per kleur kistkaart het soort kistje.</div>
+  return `<div class="kiepUitleg">${isCtPlek() ? 'Tik op een geplande partij om de lijn in SSOR te wisselen. Aan het eind van de dag: 🧹 Lijn leeg of 🌙 Blijft liggen (de lijn stopt dan).' : 'Hier zie je wat er op de lijnen loopt en wat er gepland staat. Wisselen en stoppen gebeurt op de Control Tower-pc.'}</div>
     <div class="lpScan">${y ? `📦 Gescand: <b>${esc(partijKort(y))}</b>${y.nak && y.nak !== y.batch ? ` <small>NAK ${esc(y.nak)}</small>` : ''} <button onclick="LS.pid=null;kiepVerversen()">✖</button>` : '📷 Nog geen box gescand. Je kunt ook meteen een lijn aantikken.'}</div>
     ${lijnen.map(n => { const sl = ssorLijnVan(n), st = sl ? ssorStandVan(sl) : null, op = sl && ssorOpdrachtVan(sl), j = esc(JSON.stringify(n));
       const app = (S.lijnStand || {})[n], gestopt = op?.soort === 'lijn_leeg' && op.status !== 'fout' || (!op && st?.gestopt), iets = st?.partij || app?.partij_id;
-      const acties = !sl || !magLijnenSsor() ? '' : gestopt ? `<div class="lpActies"><button class="start" onclick='lijnPopOpen(${j})'>▶ Weer starten</button></div>`
+      const acties = !sl || !magLijnenSsor() || !isCtPlek() ? '' : app?.wacht_partij_id ? `<div class="lpKlaar">✅ Kieper: alle bakken van ${esc(lsPartijTekst(app.partij_id, app.ras))} gekiept${app.wacht_sinds ? ' (' + tijdKort(app.wacht_sinds) + ')' : ''}. Zijn de laatste kistjes eraf, dan:</div>
+          <div class="lpActies"><button class="wissel" onclick='lijnPopOpen(${j},${esc(JSON.stringify(app.wacht_partij_id))})'>🔁 Wissel naar ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}</button>${gestopt ? '' : `<button onclick='lijnStopNu(${j})'>⏹ Alleen stoppen</button>`}</div>`
+        : gestopt ? `<div class="lpActies"><button class="start" onclick='lijnPopOpen(${j})'>▶ Weer starten</button></div>`
         : iets ? `<div class="lpActies"><button onclick='lijnEindeDag(${j},"leeg")'>🧹 Lijn leeg</button><button onclick='lijnEindeDag(${j},"nacht")'>🌙 Blijft liggen</button></div>` : '';
       // wat er vandaag op deze lijn gepland staat: tik op een partij om in SSOR naar die partij te wisselen
       const plan = kpPlanRijen().filter(k => k.lijn === n).sort((a, b) => (a.volgorde ?? 999) - (b.volgorde ?? 999));
-      const planH = plan.length ? `<div class="lpPlan"><small>📋 Gepland:</small>${plan.map(k => { const nu = k.partij_id === app?.partij_id, wacht = k.partij_id === app?.wacht_partij_id, g = kpGekiept(k.partij_id, vandaag(), n);
-        return `<button class="${nu ? 'nu' : wacht ? 'wacht' : ''}" ${magLijnenSsor() && sl ? `onclick='lijnPopOpen(${j},${esc(JSON.stringify(k.partij_id))})'` : 'disabled'} title="${nu ? 'Loopt nu' : 'Wissel in SSOR naar deze partij'}">${nu ? '▶ ' : wacht ? '⏳ ' : ''}<b>${esc(lsPartijTekst(k.partij_id))}</b><small>${g ? fmt(g) : 0}${+k.aantal > 0 ? ' / ' + fmt(+k.aantal) : ''} bakken${k.stapelhoogte ? ' · ' + k.stapelhoogte + '/pallet' : ''}</small></button>`; }).join('')}</div>` : '';
-      return `<div class="lpBlok"><button class="lpKaart" onclick='lijnPopOpen(${j})'><div class="lpKop"><b>${esc(lijnKort(n))}</b><small>${sl ? 'SSOR: ' + esc(sl) : '⚠️ nog niet aan een SSOR-lijn gekoppeld'}</small></div>
+      const planH = plan.length ? `<div class="lpPlan"><small>📋 Gepland:</small>${plan.map(k => { const nu = k.partij_id === app?.partij_id, wacht = k.partij_id === app?.wacht_partij_id, g = kpGekiept(k.partij_id, vandaag(), n), klaar = nu && !!app?.wacht_partij_id;
+        return `<button class="${klaar ? 'klaar' : nu ? 'nu' : wacht ? 'wacht' : ''}" ${magLijnenSsor() && sl && isCtPlek() ? `onclick='lijnPopOpen(${j},${esc(JSON.stringify(k.partij_id))})'` : 'disabled'} title="${klaar ? 'Kieper: alle bakken gekiept' : nu ? 'Loopt nu' : 'Wissel in SSOR naar deze partij'}">${klaar ? '✅ ' : nu ? '▶ ' : wacht ? '⏳ ' : ''}<b>${esc(lsPartijTekst(k.partij_id))}</b><small>${klaar ? `alles gekiept${app.wacht_sinds ? ' ' + tijdKort(app.wacht_sinds) : ''} · ` : ''}${g ? fmt(g) : 0}${+k.aantal > 0 ? ' / ' + fmt(+k.aantal) : ''} bakken${k.stapelhoogte ? ' · ' + k.stapelhoogte + '/pallet' : ''}</small></button>`; }).join('')}</div>` : '';
+      return `<div class="lpBlok"><button class="lpKaart" onclick="${ctKaart(j).replace(/"/g, '&quot;')}"><div class="lpKop"><b>${esc(lijnKort(n))}</b><small>${sl ? 'SSOR: ' + esc(sl) : '⚠️ nog niet aan een SSOR-lijn gekoppeld'}</small></div>
         ${st && st.partij ? `<div>Partij <b>${esc(st.partij)}</b>${st.perceel ? ' · ' + esc(st.perceel) : ''}</div>` : sl ? '<div style="opacity:.7">Geen partij op de lijn</div>' : ''}
         ${st?.kleuren?.length ? `<div class="lpChips">${st.kleuren.map(k => `<span>${kleurBlokje(ssorKleurNaam(k.kleur))}${esc(kistSoort(k.sortering_id)?.naam || '#' + k.sortering_id)}</span>`).join('')}</div>` : ''}
         ${op ? `<div>${ssorOpdrachtStatus(op)}</div>` : ''}${app?.wacht_partij_id ? `<div style="color:#ffb74d">⏳ Kieper is begonnen met ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}: wissel als de lijn leeg is</div>` : ''}</button>${planH}${acties}</div>`; }).join('') || '<div class="kiepUitleg">Nog geen sorteerlijnen opgegeven.</div>'}
     ${beh ? '<button class="kiepLijnSync" style="background:#37474f" onclick="ssorKoppelInstellen()">🔗 App-lijnen koppelen aan SSOR-lijnen</button>' : ''}
+    ${beh || !isTabletPlek() ? `<button class="kiepLijnSync" style="background:${isCtPlek() ? '#2e7d32' : '#37474f'}" onclick="ctPlekZet(${!isCtPlek()})">${isCtPlek() ? '✓ Dit is de Control Tower-pc (uitzetten)' : '🖥️ Dit is de Control Tower-pc'}</button>` : ''}
     <div class="kiepUitleg" style="opacity:.6">SSOR bijgewerkt: ${D.stand?.[0]?.bijgewerkt ? datumKort(D.stand[0].bijgewerkt) + ' ' + tijdKort(D.stand[0].bijgewerkt) : 'nog niet'} (elk half uur, of na ✔)</div>`;
 }
 // beheer: welke app-lijn hoort bij welke SSOR-lijn (PRODUCTIONLINE.NAME = tabblad in de Control Tower)
@@ -21646,20 +21662,24 @@ function kiepPlanLijst(alle, groot) {
   const nogOp = lijn => alle.filter(k => (k.lijn || '') === lijn && !kpRijAf(k, d)).length;
   const knoppen = metLijn ? `<div class="kpLijnKnoppen">${lijnen.map(n => `<button class="${n === kies ? 'aan' : ''}" onclick='kiepPlanLijn(${esc(JSON.stringify(n))})'><b>${n ? esc(lijnKort(n)) : 'Zonder lijn'}</b><small>${nogOp(n) ? nogOp(n) + ' te doen' : '✅ klaar'}</small></button>`).join('')}</div>
     ${kies == null ? '<div class="kiepUitleg" style="color:#ffd54f">👆 Tik op de lijn waar je kiept.</div>' : ''}` : '';
-  const l = metLijn && kies != null ? alle.filter(k => (k.lijn || '') === kies) : metLijn && groot ? [] : alle;
+  let l = metLijn && kies != null ? alle.filter(k => (k.lijn || '') === kies) : metLijn && groot ? [] : alle;
   // wat er nu op de lijn loopt (volgens de lijnstand) is de regel "nu"; anders de eerste die nog niet klaar is
-  const stNu = kies ? (S.lijnStand || {})[kies] : null, eerste = l.find(k => k.partij_id && stNu?.partij_id === k.partij_id && !kpRijAf(k, d)) || l.find(k => !kpRijAf(k, d));
+  const stNu = kies ? (S.lijnStand || {})[kies] : null;
+  const eerste = (stNu?.wacht_partij_id && l.find(k => k.partij_id === stNu.wacht_partij_id)) || l.find(k => k.partij_id && stNu?.partij_id === k.partij_id && !kpRijAf(k, d)) || l.find(k => !kpRijAf(k, d));
   if (!l.length) return groot ? knoppen : '';
+  // nummer = de plek op het plan; de actuele soort staat bovenaan (groot), de rest in de volgorde van het plan
+  const nrVan = new Map(l.map((k, i) => [k, i + 1]));
+  if (groot && eerste) l = [eerste, ...l.filter(k => k !== eerste)];
   const kc = kiepKcLijst(), ow = new Map((() => { try { return kcOnderweg().map(o => [o.pid, o.nog]); } catch { return []; } })());
   const wacht = stNu?.wacht_partij_id ? (S.partijen || []).find(p => p.id === stNu.wacht_partij_id) : null;
-  return `${groot ? knoppen : ''}${groot && wacht ? `<div class="kiepUitleg" style="color:#ffb74d">⏳ ${esc(partijKort(wacht))} wacht tot het printstation "lijn is leeg" tikt</div>` : ''}<div class="kiepPlan ${groot ? 'groot' : ''}">${groot ? '' : '<div class="kiepKop2" style="margin-top:4px">📋 Vandaag kiepen</div>'}${l.map((k, i) => { const y = (S.partijen || []).find(p => p.id === k.partij_id) || {}, g = kpGekiept(k.partij_id, d, k.lijn), af = kpRijAf(k, d);
+  return `${groot ? knoppen : ''}${groot && wacht ? `<div class="kiepUitleg" style="color:#ffb74d">⏳ Je kiept ${esc(partijKort(wacht))}; de Control Tower wisselt de lijn zodra de laatste kistjes van de vorige soort eraf zijn</div>` : ''}<div class="kiepPlan ${groot ? 'groot' : ''}">${groot ? '' : '<div class="kiepKop2" style="margin-top:4px">📋 Vandaag kiepen</div>'}${l.map((k, i) => { const y = (S.partijen || []).find(p => p.id === k.partij_id) || {}, g = kpGekiept(k.partij_id, d, k.lijn), af = kpRijAf(k, d);
     // waar staan ze: elke koelcel (ook laden & lossen of buiten) en van het veld, de oudste eerst
     const plekken = kpPlekken(k.partij_id).map(o => { const cel = o.waarde, w = ow.get(k.partij_id) || 0;
       if (cel) { const kan = kc.some(z => z.pid === k.partij_id && z.cel === cel); return {klik: kan ? `kiepKcOpen(${esc(JSON.stringify(k.partij_id))},${esc(JSON.stringify(cel))})` : '', tekst: `${kcIcoon(kcPlek(cel))} ${esc(cel)} · <b>${getal(o.n)}</b>${o.sinds ? ` <small>sinds ${datumKort(o.sinds + 'T12:00')}</small>` : ''}`}; }
       return {klik: `kiepTikVeld('${k.partij_id}')`, tekst: `🚜 veld · <b>${getal(o.n)}</b>${w ? ` <small>(🚛 ${getal(w)} onderweg)</small>` : ''}`}; });
     // tik op de regel = uit de koelcel kiepen (oudste eerst); alleen als er niets in een koelcel staat: van het veld
     const celP = plekken.filter((p, j) => p.klik && !/kiepTik/.test(p.klik)), hoofd = celP[0] || (plekken.length === 1 ? plekken[0] : null), een = !!hoofd?.klik;
-    return `<div class="kiepPlanRij ${af ? 'af' : ''} ${een ? 'klik' : ''} ${k === eerste ? 'nu' : ''}" ${een ? `onclick="${hoofd.klik}"` : ''}><span class="nr">${af ? '✅' : k === eerste ? '▶' : i + 1}</span>
+    return `<div class="kiepPlanRij ${af ? 'af' : ''} ${een ? 'klik' : ''} ${k === eerste ? 'nu' : ''}" ${een ? `onclick="${hoofd.klik}"` : ''}><span class="nr">${af ? '✅' : ''}${k === eerste && !af ? '▶' : ''}<small>${nrVan.get(k) || i + 1}</small></span>
       <span class="t"><b>${esc(partijRas(y) || '?')} ${esc(y.batch || '')}</b>${k.notitie ? `<small>${esc(k.notitie)}</small>` : ''}
         <span class="kpPlekken">${plekken.map(p => p === hoofd ? `<span class="kpPlek">${p.tekst}</span>` : `<button class="kpPlek" ${p.klik ? `onclick="event.stopPropagation();${p.klik}"` : 'disabled'}>${p.tekst}</button>`).join('') || '<small>Staat nergens meer (alles gekiept?)</small>'}</span></span>
       <span class="n"><b>${getal(g)}${k.aantal ? ' / ' + getal(+k.aantal) : ''}</b>gekiept</span></div>`; }).join('')}</div>`;
