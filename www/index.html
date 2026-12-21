@@ -1242,7 +1242,7 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .lpScan{background:#1e3a26;border-radius:10px;padding:10px;margin:8px 0}.lpScan button{background:none;border:0;color:#ffcc80;font-size:16px;cursor:pointer}
 .lpPlan{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.lpPlan>small{opacity:.75;margin-right:2px}.lpPlan button{display:flex;flex-direction:column;align-items:flex-start;padding:8px 12px;border-radius:10px;border:2px solid #546e7a;background:#263238;color:#fff;font:inherit;cursor:pointer}.lpPlan button small{opacity:.75;font-size:12px}.lpPlan button.nu{border-color:#43a047;background:#1b3d22}.lpPlan button.wacht{border-color:#ffb74d;background:#4a3410}.lpPlan button:disabled{cursor:default;opacity:.8}
 .lpRegel{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:12px;width:100%;margin:6px 0;padding:14px 16px;border-radius:12px;border:2px solid #2e7d32;background:#22412c;color:#fff;font:inherit;text-align:left;cursor:pointer}.lpRegel .ln{font-size:19px}.lpRegel .sb{font-size:17px;min-width:0}.lpRegel .sb i{opacity:.6}.lpRegel .st{font-weight:800;padding:6px 12px;border-radius:20px;background:#1b5e20;white-space:nowrap}
-.lpRegel.uit{border-color:#546e7a;background:#263238}.lpRegel.uit .st{background:#455a64}.lpRegel.wissel{border-color:#ffb74d;background:#4a3410}.lpRegel.wissel .st{background:#ef6c00}.lpRegel.bezig .st{background:#1565c0}.lpRegel.geen{opacity:.6}.lpRegel.geen .st{background:#5d4037}
+.lpRegel.uit{border-color:#546e7a;background:#263238}.lpRegel.uit .st{background:#455a64}.lpRegel.wissel{border-color:#ffb74d;background:#4a3410}.lpRegel.wissel .st{background:#ef6c00}.lpRegel.bezig .st{background:#1565c0}.lpRegel.geen{opacity:.6}.lpRegel.fout{border-color:#e57373}.lpRegel.fout .st{background:#c62828}.lpRegel.geen .st{background:#5d4037}
 .lpBlok.open{border:2px solid #ffd54f;border-radius:14px;padding:8px}.lpDicht,.lpMeer{width:100%;padding:10px;margin:4px 0 6px;border:0;border-radius:10px;background:#37474f;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .lpAlle{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 12px}.lpAlle button{padding:20px 14px;border:0;border-radius:14px;font:inherit;font-size:19px;font-weight:800;color:#fff;cursor:pointer}.lpAlle .start{background:#2e7d32;box-shadow:inset 0 0 0 3px #a5d6a7}.lpAlle .stop{background:#c62828;box-shadow:inset 0 0 0 3px #ef9a9a}
 .lpBlok{margin:8px 0}.lpBlok .lpKaart{margin:0}.lpActies{display:flex;gap:8px;margin-top:6px}.lpActies button{flex:1;padding:13px;border-radius:10px;border:0;font:inherit;font-weight:700;cursor:pointer;background:#37474f;color:#fff}.lpActies button.start{background:#2e7d32}.lpActies button.stop{background:#c62828}.lpVink{display:block;width:100%;margin-top:6px;padding:14px;border-radius:10px;border:2px solid #ffb74d;background:#2b2416;color:#fff;font:inherit;font-size:17px;font-weight:700;text-align:left;cursor:pointer}.lpVink.aan{border-color:#66bb6a;background:#1b3d22}
@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v447';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v448';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12070,8 +12070,8 @@ async function ctAlleStarten() {
     const rijen = plan.filter(k => k.lijn === lijn).sort((a, b) => (a.volgorde ?? 999) - (b.volgorde ?? 999));
     const doel = rijen.find(k => k.partij_id === app?.partij_id && !kpRijAf(k)) || rijen.find(k => !kpRijAf(k)) || rijen[0];
     const y = (S.partijen || []).find(z => z.id === doel.partij_id), zelfde = !!(y && st.partij && [y.nak, y.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim()));
-    const gestopt = op?.soort === 'lijn_leeg' && op.status !== 'fout' || (!op && st.gestopt);
-    if (op && (op.status === 'wacht' || op.status === 'bezig')) { al.push({lijn, waarom: 'er loopt al een opdracht'}); continue; }
+    const gestopt = op?.soort === 'lijn_leeg' && (op.status === 'klaar' || opBezig(op)) || (!op && st.gestopt);
+    if (opBezig(op)) { al.push({lijn, waarom: 'er loopt al een opdracht'}); continue; }
     if (zelfde && !gestopt) { al.push({lijn, waarom: 'loopt al'}); continue; }
     const dag = dagtaakStandaard(lijn, sl, st);
     const pk = planKleuren(lijn, doel.partij_id), planKl = pk.n && !pk.mist.length ? Object.entries(pk.kleuren).map(([kleur, id]) => ({kleur: +kleur, sortering_id: +id})) : null;
@@ -12103,8 +12103,8 @@ async function ctAlleStoppen() {
   // alleen de lijnen van de planning en de lijnen waar in de app iets op ligt (andere lijnen staan vaak niet open in de Control Tower)
   const inGebruik = new Set([...kpPlanRijen().map(k => k.lijn), ...Object.keys(S.lijnStand || {}).filter(x => S.lijnStand[x]?.partij_id || S.lijnStand[x]?.wacht_partij_id)]);
   const l = sorteerLijnen().filter(lijn => inGebruik.has(lijn)).map(lijn => { const sl = ssorLijnVan(lijn), st = sl && ssorStandVan(sl), op = sl && ssorOpdrachtVan(sl);
-    const gestopt = op?.soort === 'lijn_leeg' && op.status !== 'fout' || (!op && st?.gestopt);
-    return sl && st?.partij && !gestopt && !(op && (op.status === 'wacht' || op.status === 'bezig')) ? {lijn, sl} : null; }).filter(Boolean);
+    const gestopt = op?.soort === 'lijn_leeg' && (op.status === 'klaar' || opBezig(op)) || (!op && st?.gestopt);
+    return sl && st?.partij && !gestopt && !(opBezig(op)) ? {lijn, sl} : null; }).filter(Boolean);
   if (!l.length) { toast('Er loopt geen lijn'); return; }
   if (!await bevestigJa('⏹ Alle lijnen stoppen?', `Deze lijnen stoppen in de Control Tower:<br><b>${l.map(r => esc(lijnKort(r.lijn))).join(', ')}</b><br><br>Partij en kistjes blijven staan; met ▶ start je ze weer.`, 'Alles stoppen')) return;
   let fout = 0;
@@ -12186,9 +12186,9 @@ function ctVolgen() {
     if (!isCtPlek()) return;
     await Promise.all([ssorLijnenLaden(true), lijnStandLaden(true)]).catch(() => {});
     if (!$('#lpPop')) kiepVerversen();
-    const loopt = (S.ssorL?.opdrachten || []).some(o => o.status === 'wacht' || o.status === 'bezig');
+    const loopt = (S.ssorL?.opdrachten || []).some(opBezig);
     ctVolgen.t2 = Date.now(); if (loopt || kiepTab === 'lijnen') ctVolgen();
-  }, (S.ssorL?.opdrachten || []).some(o => o.status === 'wacht' || o.status === 'bezig') ? 8000 : 20000);
+  }, (S.ssorL?.opdrachten || []).some(opBezig) ? 8000 : 20000);
 }
 async function lijnStopNu(lijn) {
   const sl = ssorLijnVan(lijn); if (!sl) return;
@@ -12199,6 +12199,10 @@ async function lijnStopNu(lijn) {
 }
 const kleurBlokje = naam => `<i class="lpKl" style="background:${SSOR_KLEUR_CSS[naam] || '#999'}"></i>`;
 // het tabblad 🏭 Lijnen op de kieptelefoon
+// een opdracht telt als 'loopt nog' tot 10 minuten na het maken; daarna is er iets misgegaan op de Control Tower-pc
+// en mag je het opnieuw proberen (anders bleef een lijn eeuwig op ⏳ staan)
+const opBezig = o => !!o && (o.status === 'wacht' || o.status === 'bezig') && Date.now() - new Date(o.gemaakt_op || 0).getTime() < 10 * 60e3;
+const opVast = o => !!o && (o.status === 'wacht' || o.status === 'bezig') && !opBezig(o);
 const LS = {pid: null}, LPO = {open: null, alle: false};   // LPO: Control Tower-pc, welke lijn is opengeklapt en of de niet-geplande lijnen zichtbaar zijn
 // 21 dec: alleen de Control Tower-pc wisselt, stopt en start lijnen in SSOR. Een kiepertablet kijkt alleen mee (er kunnen nog kistjes van de vorige soort komen).
 const isCtPlek = () => isCtAccount() || pkLs('control_tower_plek', '0') === '1';
@@ -12215,10 +12219,10 @@ function kiepLijnenHtml() {
   return `${ct ? `<div class="lpAlle"><button class="start" onclick="ctAlleStarten()">▶ Alle lijnen starten volgens de planning</button><button class="stop" onclick="ctAlleStoppen()">⏹ Alle lijnen stoppen</button></div>` : ''}<div class="kiepUitleg">${isCtPlek() ? 'Geplande lijnen staan bovenaan. Tik op een lijn voor alle info: wisselen, 🧹 Lijn leeg of 🌙 Blijft liggen (de lijn stopt dan).' : 'Hier zie je wat er op de lijnen loopt en wat er gepland staat. Wisselen en stoppen gebeurt op de Control Tower-pc.'}</div>
     ${ct ? '' : `<div class="lpScan">${y ? `📦 Gescand: <b>${esc(partijKort(y))}</b>${y.nak && y.nak !== y.batch ? ` <small>NAK ${esc(y.nak)}</small>` : ''} <button onclick="LS.pid=null;kiepVerversen()">✖</button>` : '📷 Nog geen box gescand. Je kunt ook meteen een lijn aantikken.'}</div>`}
     ${lijnen.map(n => { const sl = ssorLijnVan(n), st = sl ? ssorStandVan(sl) : null, op = sl && ssorOpdrachtVan(sl), j = esc(JSON.stringify(n));
-      const app = (S.lijnStand || {})[n], gestopt = op?.soort === 'lijn_leeg' && op.status !== 'fout' || (!op && st?.gestopt), iets = st?.partij || app?.partij_id;
+      const app = (S.lijnStand || {})[n], gestopt = op?.soort === 'lijn_leeg' && (op.status === 'klaar' || opBezig(op)) || (!op && st?.gestopt), iets = st?.partij || app?.partij_id;
       const vink = !!app?.wacht_partij_id && LPV[n] === app.wacht_sinds;
       const ay = app?.partij_id && (S.partijen || []).find(z => z.id === app.partij_id), ssorZelfde = !!(ay && st?.partij && [ay.nak, ay.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim()));
-      const opLoopt = op && op.status !== 'klaar' && op.status !== 'fout', naStop = !gestopt || !op?.klaar_op || String(app?.laatst || app?.sinds || '') > String(op.klaar_op);
+      const opLoopt = opBezig(op), naStop = !gestopt || !op?.klaar_op || String(app?.laatst || app?.sinds || '') > String(op.klaar_op);
       const goedkeuring = !!(sl && app?.partij_id && !app.wacht_partij_id && !opLoopt && (gestopt || !ssorZelfde) && naStop);
       if (goedkeuring && ct) ctGoedkeurMelding(n, app);
       const acties = !sl || !magLijnenSsor() ? '' : !isCtPlek() ? (app?.wacht_partij_id ? '<div class="lpKlaar" style="color:#ffd54f">Wisselen kan alleen op de Control Tower-pc (zet onderaan 🖥️ Dit is de Control Tower-pc aan).</div>' : '')
@@ -12227,7 +12231,9 @@ function kiepLijnenHtml() {
           ${vink ? `<div class="lpActies"><button class="wissel" onclick='lijnPopOpen(${j},${esc(JSON.stringify(app.wacht_partij_id))})'>🔁 Wissel naar ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}</button>${gestopt ? '' : `<button onclick='lijnStopNu(${j})'>⏹ Alleen stoppen</button>`}</div>` : ''}`
         : goedkeuring ? `<div class="lpKlaar" style="color:#ffcc80">🔔 De kieper is begonnen met <b>${esc(lsPartijTekst(app.partij_id, app.ras))}</b>${app.sinds ? ' (' + tijdKort(app.sinds) + ')' : ''}, maar de lijn ${gestopt ? 'staat uit' : 'staat in SSOR op een andere partij'}. Controleer en start de lijn:</div>
           <div class="lpActies"><button class="wissel" onclick='lijnPopOpen(${j},${esc(JSON.stringify(app.partij_id))})'>▶ Starten met ${esc(lsPartijTekst(app.partij_id, app.ras))}</button></div>`
-        : op && op.status !== 'klaar' && op.status !== 'fout' ? `<div class="lpKlaar" style="color:#90caf9">⏳ De Control Tower-pc is ermee bezig (opdracht van ${tijdKort(op.gemaakt_op)}). Dit scherm ververst vanzelf.</div>`
+        : opVast(op) ? `<div class="lpKlaar" style="color:#ef9a9a">⚠️ De Control Tower-pc heeft de opdracht van ${tijdKort(op.gemaakt_op)} niet afgemaakt. Kijk of de lijn in de Control Tower open staat (Lijn keuze) en probeer het opnieuw:</div>
+          <div class="lpActies"><button class="stop" onclick='lijnStopNu(${j})'>⏹ Lijn stoppen</button><button class="start" onclick='lijnStartNu(${j})'>▶ Lijn starten</button><button onclick='lijnPopOpen(${j})'>✏️ Instellen</button></div>`
+        : opBezig(op) ? `<div class="lpKlaar" style="color:#90caf9">⏳ De Control Tower-pc is ermee bezig (opdracht van ${tijdKort(op.gemaakt_op)}). Dit scherm ververst vanzelf.</div>`
         : gestopt ? `<div class="lpActies"><button class="start" onclick='lijnStartNu(${j})'>▶ Lijn starten</button><button onclick='lijnPopOpen(${j})'>✏️ Andere partij / kistjes</button></div>`
         : st?.partij ? `<div class="lpActies"><button class="stop" onclick='lijnStopNu(${j})'>⏹ Lijn stoppen</button></div><div class="lpActies"><button onclick='lijnEindeDag(${j},"leeg")'>🧹 Lijn leeg</button><button onclick='lijnEindeDag(${j},"nacht")'>🌙 Blijft liggen</button></div>`
         : `<div class="lpActies"><button class="start" onclick='lijnPopOpen(${j})'>▶ Lijn instellen en starten</button></div>`;
@@ -12237,7 +12243,7 @@ function kiepLijnenHtml() {
         return `<button class="${klaar ? 'klaar' : nu ? 'nu' : wacht ? 'wacht' : ''}" ${magLijnenSsor() && sl && isCtPlek() ? `onclick='lijnPopOpen(${j},${esc(JSON.stringify(k.partij_id))})'` : 'disabled'} title="${klaar ? 'Kieper: alle bakken gekiept' : nu ? 'Loopt nu' : 'Wissel in SSOR naar deze partij'}">${klaar ? '✅ ' : nu ? '▶ ' : wacht ? '⏳ ' : ''}<b>${esc(lsPartijTekst(k.partij_id))}</b><small>${klaar ? `alles gekiept${app.wacht_sinds ? ' ' + tijdKort(app.wacht_sinds) : ''} · ` : ''}${g ? fmt(g) : 0}${+k.aantal > 0 ? ' / ' + fmt(+k.aantal) : ''} bakken${k.stapelhoogte ? ' · ' + k.stapelhoogte + '/pallet' : ''}</small></button>`; }).join('')}</div>` : '';
       if (ct && LPO.open !== n) {
         const soortT = app?.partij_id ? lsPartijTekst(app.partij_id, app.ras) : st?.partij ? `partij ${st.partij}` : '';
-        const [cls, stat] = !sl ? ['geen', '⚠️ niet gekoppeld'] : goedkeuring ? ['wissel', '🔔 Wacht op goedkeuring'] : app?.wacht_partij_id ? ['wissel', `🔁 Wisselen naar ${lsPartijTekst(app.wacht_partij_id, app.wacht_ras)}`] : op && op.status !== 'klaar' && op.status !== 'fout' ? ['bezig', op.soort === 'lijn_leeg' ? '⏳ wordt gestopt…' : '⏳ wordt gezet…'] : gestopt ? ['uit', '⏹ Staat uit'] : st?.partij ? ['aan', '🟢 Staat aan'] : ['uit', '— leeg'];
+        const [cls, stat] = !sl ? ['geen', '⚠️ niet gekoppeld'] : goedkeuring ? ['wissel', '🔔 Wacht op goedkeuring'] : app?.wacht_partij_id ? ['wissel', `🔁 Wisselen naar ${lsPartijTekst(app.wacht_partij_id, app.wacht_ras)}`] : opBezig(op) ? ['bezig', op.soort === 'lijn_leeg' ? '⏳ wordt gestopt…' : '⏳ wordt gezet…'] : opVast(op) ? ['fout', '⚠️ geen antwoord'] : op?.status === 'fout' && Date.now() - new Date(op.klaar_op || op.gemaakt_op || 0).getTime() < 30 * 60e3 ? ['fout', '⚠️ niet gelukt'] : gestopt ? ['uit', '⏹ Staat uit'] : st?.partij ? ['aan', '🟢 Staat aan'] : ['uit', '— leeg'];
         return `<button class="lpRegel ${cls}" onclick='LPO.open=${j};kiepVerversen()'><b class="ln">${esc(lijnKort(n))}</b><span class="sb">${soortT ? esc(soortT) : '<i>niets op de lijn</i>'}</span><span class="st">${esc(stat)}</span></button>`;
       }
       return `<div class="lpBlok ${ct ? 'open' : ''}">${ct ? `<button class="lpDicht" onclick="LPO.open=null;kiepVerversen()">▲ ${esc(lijnKort(n))} inklappen</button>` : ''}<button class="lpKaart" onclick="${ctKaart(j).replace(/"/g, '&quot;')}"><div class="lpKop"><b>${esc(lijnKort(n))}</b><small>${sl ? 'SSOR: ' + esc(sl) : '⚠️ nog niet aan een SSOR-lijn gekoppeld'}</small></div>
