@@ -5948,7 +5948,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v426';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v427';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11797,10 +11797,16 @@ const sorteerLijnen = () => {
 };
 const kiepLijnNu = () => { const p = mijnProfiel(); if (p && 'kiep_lijn' in p) return p.kiep_lijn || ''; try { return localStorage.getItem('kiepLijn') || ''; } catch { return ''; } };
 const lijnKort = n => String(n || '').replace(/lijn\/linia\s*/i, '').replace(/\s*-\s*/, ' ').trim();
+let KIEP_ALLE_LIJNEN = false;
 function kiepLijnHtml() {
-  const l = sorteerLijnen(), nu = kiepLijnNu(), beh = mag('voorraad_beheren') || isBeheerder();
+  const alle = sorteerLijnen(), nu = kiepLijnNu(), beh = mag('voorraad_beheren') || isBeheerder();
+  // alleen de lijnen die vandaag op het sorteerplan staan (plus de lijn waar je nu op kiept); geen plan = alle lijnen
+  const plan = [...new Set(kpPlanRijen().map(k => k.lijn).filter(Boolean))];
+  const opPlan = plan.length ? [...plan.sort((a, b) => (alle.indexOf(a) + 1 || 999) - (alle.indexOf(b) + 1 || 999)), ...(nu && !plan.includes(nu) ? [nu] : [])] : alle;
+  const l = KIEP_ALLE_LIJNEN || !plan.length ? alle : opPlan;
+  const wissel = plan.length && alle.length > opPlan.length ? `<button class="kiepLijnInst" onclick="KIEP_ALLE_LIJNEN=!KIEP_ALLE_LIJNEN;kiepVerversen()" title="${KIEP_ALLE_LIJNEN ? 'Alleen de lijnen van het sorteerplan' : 'Ook lijnen die niet op het plan staan'}">${KIEP_ALLE_LIJNEN ? '📅 Alleen plan' : '＋ Andere lijn'}</button>` : '';
   if (!l.length) return beh ? `<div class="kiepUitleg">🏭 Nog geen sorteerlijnen. <button class="kiepLijnInst" onclick="sorteerLijnenInstellen()">⚙️ Sorteerlijnen opgeven</button></div>` : '';
-  return `<div class="kiepLijnen"><span>🏭 Ik kiep op:</span>${l.map(n => `<button class="${n === nu ? 'aan' : ''}" onclick='kiepZetLijn(${esc(JSON.stringify(n))})' title="${esc(n)}">${esc(lijnKort(n))}</button>`).join('')}${beh ? '<button class="kiepLijnInst" onclick="sorteerLijnenInstellen()" title="Sorteerlijnen aanpassen">⚙️</button>' : ''}</div>
+  return `<div class="kiepLijnen"><span>🏭 Ik kiep op:</span>${l.map(n => `<button class="${n === nu ? 'aan' : ''}" onclick='kiepZetLijn(${esc(JSON.stringify(n))})' title="${esc(n)}">${esc(lijnKort(n))}</button>`).join('')}${wissel}${beh ? '<button class="kiepLijnInst" onclick="sorteerLijnenInstellen()" title="Sorteerlijnen aanpassen">⚙️</button>' : ''}</div>
     ${beh && !sorteerLijnenOpgeslagen().length ? '<button class="kiepLijnSync" onclick="sorteerLijnenAutoOpslaan()">📤 Zet deze lijnen op alle tablets en apparaten</button>' : ''}
     ${beh && !isTabletPlek() ? '<button class="kiepLijnSync" style="background:#37474f" onclick="kcQrAfdrukken(true)">🖨️ Streepjescodes van de lijnen afdrukken</button>' : ''}
     ${nu ? kiepLijnStandHtml(nu) : '<div class="kiepUitleg" style="color:#ffd54f">⚠️ Kies eerst op welke lijn je kiept.</div>'}`;
@@ -11931,8 +11937,9 @@ async function lijnLeegMaken(lijn = kiepLijnNu(), zonderVraag) {
   if (error) { toast(/lijn_leeg|schema cache/i.test(error.message) ? 'Draai eerst lijn-stand.sql in Supabase' : foutTekst(error), 1); return false; }
   S.lijnStand = {...(S.lijnStand || {}), [lijn]: {lijn, partij_id: null, ras: null, sinds: null, leeg_op: new Date().toISOString(), leeg_door: naamMe()}};
   toast(`🧹 ${lijnKort(lijn)} is leeg`);
-  // ook de lijn stoppen in de Control Tower (partij en kleuren blijven daar staan; een nieuwe instelling start hem weer)
-  if (magLijnenSsor()) { await ssorLijnenLaden(); const sl = ssorLijnVan(lijn);
+  // NIET meer automatisch stoppen in de Control Tower (21 dec, wens Siem): er kunnen nog kistjes van de vorige soort komen.
+  // De control tower / het printstation aan de lijn krijgt de melding en wisselt zelf (lsLeeg → lsSsor).
+  if (false && magLijnenSsor()) { await ssorLijnenLaden(); const sl = ssorLijnVan(lijn);
     if (sl) { const {error: e2} = await sb.rpc('ssor_lijn_opdracht', {p_ssor_lijn: sl, p_soort: 'lijn_leeg', p_app_lijn: lijn});
       if (e2) toast('Lijn niet gestopt in SSOR: ' + (/ssor_lijn_opdracht|schema cache|function/i.test(e2.message) ? 'draai eerst ssor-lijnen-dagtaak.sql' : foutTekst(e2)), 1);
       else { toast(`⏹ ${lijnKort(lijn)} wordt gestopt in de Control Tower`); ssorLijnenLaden(true).then(() => kiepVerversen()); } } }
