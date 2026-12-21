@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v444';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v446';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12110,6 +12110,63 @@ async function ctAlleStoppen() {
   toast(`⏹ ${l.length - fout} ${l.length - fout === 1 ? 'lijn wordt' : 'lijnen worden'} gestopt (op de achtergrond)`);
   ctVolgen(); await ssorLijnenLaden(true).catch(() => {}); kiepVerversen();
 }
+// 🖨️ uitdraai op de Control Tower-pc: de dagopdracht van vandaag (per lijn een A4), dezelfde als bij de sorteerplanning
+// 🖨️ uitdraai op de Control Tower-pc: lijnen aantikken (alle of enkele), dan per lijn de gekiepte bakken per partij
+// en de gescande kistjes uit SSOR per sortering, van vandaag
+const CTU = {kies: new Set()};
+function ctUitdraaiKies() {
+  const plan = [...new Set(kpPlanRijen().map(k => k.lijn).filter(Boolean))], alle = sorteerLijnen(), l = [...plan, ...alle.filter(x => !plan.includes(x))];
+  if (!CTU.kies.size) plan.forEach(x => CTU.kies.add(x));
+  let el = $('#ctUdPop'); if (!el) { el = document.createElement('div'); el.id = 'ctUdPop'; document.body.appendChild(el); }
+  el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  const knop = x => `<button onclick='CTU.kies.has(${esc(JSON.stringify(x))})?CTU.kies.delete(${esc(JSON.stringify(x))}):CTU.kies.add(${esc(JSON.stringify(x))});ctUitdraaiKies()' style="padding:12px 14px;border-radius:10px;border:2px solid ${CTU.kies.has(x) ? '#2e7d32' : '#546e7a'};background:${CTU.kies.has(x) ? '#2e7d32' : '#263238'};color:#fff;font:inherit;font-weight:700;cursor:pointer">${CTU.kies.has(x) ? '☑' : '☐'} ${esc(lijnKort(x))}${plan.includes(x) ? '' : ' <small style="opacity:.6">(niet gepland)</small>'}</button>`;
+  el.innerHTML = `<div style="background:#1b2a20;color:#fff;border-radius:16px;padding:18px;max-width:720px;width:100%;max-height:90vh;overflow:auto">
+    <div style="font-size:20px;font-weight:800;margin-bottom:10px">🖨️ Uitdraai van vandaag</div>
+    <p style="margin:0 0 10px;opacity:.85">Tik de lijnen aan. Per lijn: gekiepte bakken per partij en de gescande kistjes uit SSOR per sortering.</p>
+    <div style="display:flex;gap:8px;margin-bottom:10px"><button class="lsKlein" onclick="${plan.map(x => `CTU.kies.add(${esc(JSON.stringify(x))})`).join(';') || 'void 0'};ctUitdraaiKies()">Alle geplande</button><button class="lsKlein" onclick="CTU.kies.clear();CTU.kies.add('_');CTU.kies.delete('_');ctUitdraaiKies()">Niets</button></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">${l.slice(0, plan.length).map(knop).join('')}</div>
+    ${l.length > plan.length ? `<details style="margin-top:10px"><summary style="cursor:pointer">Andere lijnen (${l.length - plan.length})</summary><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${l.slice(plan.length).map(knop).join('')}</div></details>` : ''}
+    <div style="display:flex;gap:10px;margin-top:16px"><button onclick="$('#ctUdPop').remove()" style="flex:1;padding:14px;border:0;border-radius:10px;background:#37474f;color:#fff;font:inherit;font-weight:700;cursor:pointer">Annuleren</button>
+      <button onclick="ctUitdraai()" ${CTU.kies.size ? '' : 'disabled'} style="flex:2;padding:14px;border:0;border-radius:10px;background:#1565c0;color:#fff;font:inherit;font-weight:800;cursor:pointer">🖨️ Uitdraai maken (${CTU.kies.size} ${CTU.kies.size === 1 ? 'lijn' : 'lijnen'})</button></div></div>`;
+}
+async function ctUitdraai() {
+  const lijnen = sorteerLijnen().filter(l => CTU.kies.has(l)).concat([...CTU.kies].filter(l => !sorteerLijnen().includes(l)));
+  if (!lijnen.length) return; $('#ctUdPop')?.remove(); toast('🖨️ Uitdraai maken…');
+  const d = vandaag();
+  // vers ophalen: kiepen van vandaag en SSOR van vandaag
+  const [{data: kp}] = await Promise.all([sb.from('res_invoer').select('*').eq('soort', 'kiepen').eq('datum', d), sorLaad(d, d, true)]).catch(() => [{data: null}]);
+  const kiepen = (kp || (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === d)).filter(i => n0(i.bakken) !== 0 && !/^📦/u.test(String(i.opmerking || '')));
+  const regels = (sorKoppel(sorCache[d + '|' + d]?.data?.regels) || []).filter(r => String(r.datum || d).slice(0, 10) === d);
+  const ssorFout = sorCache[d + '|' + d]?.fout;
+  const pNaam = pid => { const y = (S.partijen || []).find(z => z.id === pid); return y ? partijKort(y) : '?'; };
+  const blad = lijn => {
+    const sl = scSleutel(lijn), sls = scSleutel(ssorLijnVan(lijn));
+    const kpL = kiepen.filter(i => i.lijn === lijn), perP = new Map();
+    kpL.forEach(i => perP.set(i.partij_id, (perP.get(i.partij_id) || 0) + n0(i.bakken)));
+    const rg = regels.filter(r => r.lijn && [sl, sls].includes(scSleutel(r.lijn))), perS = new Map();
+    rg.forEach(r => { const k = (r.partij_id || r.nak || r.sublocatie || '?') + '|' + (r.sortering || r.sortering_id || '?'); let o = perS.get(k);
+      if (!o) perS.set(k, o = {p: r.partij_id ? pNaam(r.partij_id) : (r.nak || r.sublocatie || '?'), sort: r.sortering || ('Sortering ' + (r.sortering_id ?? '?')), kist: 0, metKist: false, planten: 0});
+      o.planten += n0(r.planten); if (r.kistjes != null) { o.kist += n0(r.kistjes); o.metKist = true; } });
+    const sRijen = [...perS.values()].sort((a, b) => a.p.localeCompare(b.p, 'nl') || a.sort.localeCompare(b.sort, 'nl', {numeric: true}));
+    const kistjes = o => o.metKist ? Math.round(o.kist) : (() => { const per = lpPerKist(o.sort); return per ? Math.round(o.planten / per) : null; })();
+    const totB = [...perP.values()].reduce((a, b) => a + b, 0), totK = sRijen.reduce((a, o) => a + (kistjes(o) || 0), 0);
+    return `<section class="blad"><h1>${esc(lijnKort(lijn))} <small>${esc(sorDatum(d))} · uitgedraaid ${tijdKort(new Date().toISOString())}</small></h1>
+      <h2>🧺 Gekiept</h2>${perP.size ? `<table><tr><th>Partij</th><th class="r">Bakken</th></tr>${[...perP].map(([pid, n]) => `<tr><td>${esc(pNaam(pid))}</td><td class="r">${fmt(n)}</td></tr>`).join('')}<tr class="t"><td>Totaal</td><td class="r">${fmt(totB)}</td></tr></table>` : '<p>Vandaag niets gekiept op deze lijn.</p>'}
+      <h2>📦 Gescand in SSOR</h2>${sRijen.length ? `<table><tr><th>Partij</th><th>Sortering</th><th class="r">Kistjes</th><th class="r">Planten</th></tr>${sRijen.map(o => `<tr><td>${esc(o.p)}</td><td>${esc(o.sort)}</td><td class="r">${kistjes(o) == null ? '?' : fmt(kistjes(o))}${o.metKist ? '' : ' <small>≈</small>'}</td><td class="r">${fmt(o.planten)}</td></tr>`).join('')}<tr class="t"><td colspan="2">Totaal</td><td class="r">${fmt(totK)}</td><td class="r">${fmt(sRijen.reduce((a, o) => a + o.planten, 0))}</td></tr></table>`
+        : `<p>${ssorFout ? 'SSOR niet bereikbaar: ' + esc(ssorFout) : 'Nog niets gescand in SSOR op deze lijn (SSOR wordt elk half uur bijgewerkt).'}</p>`}</section>`;
+  };
+  const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Uitdraai lijnen ${esc(sorDatum(d))}</title><style>
+    @page{size:A4;margin:12mm 14mm}body{font-family:Calibri,Carlito,Arial,sans-serif;color:#111;margin:0}
+    .blad{max-width:182mm;margin:0 auto 8mm;page-break-after:always;break-after:page}.blad:last-of-type{page-break-after:auto;break-after:auto}
+    h1{font-size:26px;margin:0 0 4mm;border-bottom:2px solid #111;padding-bottom:2mm}h1 small{font-size:13px;font-weight:400;color:#555}h2{font-size:17px;margin:5mm 0 2mm}
+    table{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid #444;padding:4px 6px;text-align:left}th{background:#eee}.r{text-align:right}tr.t td{font-weight:700;background:#f4f4f4}
+    .knoppen{position:sticky;top:0;background:#fff;padding:8px;text-align:center;border-bottom:1px solid #ddd}.knoppen button{font-size:16px;padding:8px 16px}@media print{.knoppen{display:none}}
+    </style></head><body><div class="knoppen"><button onclick="print()">🖨️ Afdrukken</button></div>${lijnen.map(blad).join('')}</body></html>`;
+  const win = window.open('', '_blank');
+  if (win) { win.document.write(html); win.document.close(); setTimeout(() => { try { win.focus(); win.print(); } catch {} }, 500); return; }
+  const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
+  fr.contentDocument.write(html); fr.contentDocument.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch {} setTimeout(() => fr.remove(), 2000); }, 500);
+}
 async function lijnStartNu(lijn) {
   const sl = ssorLijnVan(lijn); if (!sl) return;
   const st = ssorStandVan(sl) || {}, dt = (S.ssorL?.dagtaken || []).find(d => +d.id === +st.dagtaak_id);
@@ -12185,6 +12242,7 @@ function kiepLijnenHtml() {
         ${st && st.partij ? `<div>Partij <b>${esc(st.partij)}</b>${st.perceel ? ' · ' + esc(st.perceel) : ''}</div>` : sl ? '<div style="opacity:.7">Geen partij op de lijn</div>' : ''}
         ${st?.kleuren?.length ? `<div class="lpChips">${st.kleuren.map(k => `<span>${kleurBlokje(ssorKleurNaam(k.kleur))}${esc(kistSoort(k.sortering_id)?.naam || '#' + k.sortering_id)}</span>`).join('')}</div>` : ''}
         ${op ? `<div>${ssorOpdrachtStatus(op)}</div>` : ''}${app?.wacht_partij_id ? `<div style="color:#ffb74d">⏳ Kieper is begonnen met ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}: wissel als de lijn leeg is</div>` : ''}</button>${planH}${acties}</div>`; }).join('') || '<div class="kiepUitleg">Nog geen sorteerlijnen opgegeven.</div>'}
+    ${ct ? '<button class="kiepLijnSync" style="background:#1565c0" onclick="ctUitdraaiKies()">🖨️ Uitdraai: gekiept en gescand per lijn</button>' : ''}
     ${verborgen.length ? `<button class="lpMeer" onclick="LPO.alle=!LPO.alle;kiepVerversen()">${LPO.alle ? '▲ Niet-geplande lijnen verbergen' : `▼ Niet-geplande lijnen (${verborgen.length})`}</button>` : ''}
     ${beh ? '<button class="kiepLijnSync" style="background:#37474f" onclick="ssorKoppelInstellen()">🔗 App-lijnen koppelen aan SSOR-lijnen</button>' : ''}
     ${beh || !isTabletPlek() ? `<button class="kiepLijnSync" style="background:${isCtPlek() ? '#2e7d32' : '#37474f'}" onclick="ctPlekZet(${!isCtPlek()})">${isCtPlek() ? '✓ Dit is de Control Tower-pc (uitzetten)' : '🖥️ Dit is de Control Tower-pc'}</button>` : ''}
