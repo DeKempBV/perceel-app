@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v449';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v451';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12222,7 +12222,14 @@ function kiepLijnenHtml() {
       const app = (S.lijnStand || {})[n], gestopt = op?.soort === 'lijn_leeg' && (op.status === 'klaar' || opBezig(op)) || (!op && st?.gestopt), iets = st?.partij || app?.partij_id;
       const vink = !!app?.wacht_partij_id && LPV[n] === app.wacht_sinds;
       const ay = app?.partij_id && (S.partijen || []).find(z => z.id === app.partij_id), ssorZelfde = !!(ay && st?.partij && [ay.nak, ay.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim()));
-      const opLoopt = opBezig(op), naStop = !gestopt || !op?.klaar_op || String(app?.laatst || app?.sinds || '') > String(op.klaar_op);
+      const opLoopt = opBezig(op), naStop = (() => {
+        // 21 dec: alleen goedkeuring als de KIEPER na de laatste geslaagde instelling/stop van de Control Tower iets nieuws deed.
+        // Lijn uit: opnieuw gekiept na het stoppen. Lijn aan op een andere partij: de kieper begon met zijn partij na het instellen
+        // (zet de toren zelf een andere partij, dan is dat geen goedkeuring).
+        const lk = (S.ssorL?.opdrachten || []).filter(o => o.ssor_lijn === sl && o.status === 'klaar' && o.klaar_op).sort((a, b) => String(b.klaar_op).localeCompare(String(a.klaar_op)))[0];
+        if (!lk) return true;
+        return String(gestopt ? (app?.laatst || app?.sinds || '') : (app?.sinds || '')) > String(lk.klaar_op);
+      })();
       const goedkeuring = !!(sl && app?.partij_id && !app.wacht_partij_id && !opLoopt && (gestopt || !ssorZelfde) && naStop);
       if (goedkeuring && ct) ctGoedkeurMelding(n, app);
       const acties = !sl || !magLijnenSsor() ? '' : !isCtPlek() ? (app?.wacht_partij_id ? '<div class="lpKlaar" style="color:#ffd54f">Wisselen kan alleen op de Control Tower-pc (zet onderaan 🖥️ Dit is de Control Tower-pc aan).</div>' : '')
@@ -12470,7 +12477,39 @@ async function kiepScanCode(raw) {
   if (ri?.data?.length) { const ids = new Set(ri.data.map(z => z.id)); S.res_invoer = [...(S.res_invoer || []).filter(z => !ids.has(z.id)), ...ri.data]; }
   kiepVerversen();
 }
+// 21 dec: heeft de Control Tower de lijn van de kieper op een andere partij gezet terwijl er in de app nog een andere soort
+// op de lijn ligt, dan krijgt de kieper de vraag "Is de lijn leeg?". Ja = de oude soort is klaar, hij kiept verder met de nieuwe.
+const KTC = {gevraagd: {}, t: 0};
+async function kiepTorenCheck() {
+  if (isCtPlek() || KTC.bezig) return;
+  const lijn = kiepLijnNu(), sl = lijn && ssorLijnVan(lijn); if (!sl) return;
+  KTC.bezig = true;
+  try {
+    await Promise.all([ssorLijnenLaden(true), lijnStandLaden(true)]).catch(() => {});
+    const app = (S.lijnStand || {})[lijn], st = ssorStandVan(sl) || {};
+    if (!app?.partij_id || app.wacht_partij_id || !st.partij) return;
+    const y = (S.partijen || []).find(z => z.id === app.partij_id);
+    if (y && [y.nak, y.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim())) return;   // zelfde partij
+    const lk = (S.ssorL?.opdrachten || []).filter(o => o.ssor_lijn === sl && o.soort === 'lijn_instellen' && o.status === 'klaar' && o.klaar_op).sort((a, b) => String(b.klaar_op).localeCompare(String(a.klaar_op)))[0];
+    if (!lk || String(lk.klaar_op) < String(app.sinds || '')) return;   // de kieper begon pas ná het instellen: dat is zijn eigen wissel
+    const sleutel = lk.id + '|' + app.partij_id, eerder = KTC.gevraagd[sleutel];
+    if (eerder && Date.now() - eerder < 5 * 60e3) return;   // "nee" gezegd: over 5 minuten nog een keer vragen
+    KTC.gevraagd[sleutel] = Date.now();
+    const nieuw = (S.partijen || []).find(z => [z.nak, z.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim()));
+    const nTekst = nieuw ? partijKort(nieuw) : 'partij ' + st.partij;
+    try { navigator.vibrate?.([120, 80, 120]); } catch {}
+    const k = await keuze(`🧹 ${esc(lijnKort(lijn))}: is de lijn leeg?`,
+      `<div style="font-size:20px;margin:6px 0">De Control Tower heeft de lijn op <b>${esc(nTekst)}</b> gezet</div>Zijn alle bakken van <b>${esc(lijnStandTekst(app))}</b> gekiept?`,
+      [['ja', `✅ Ja, lijn is leeg: verder met ${esc(nTekst)}`], ['nee', '⏳ Nee, er ligt nog wat']]);
+    if (k !== 'ja') return;
+    const {error} = await sb.rpc('lijn_leeg', {p_lijn: lijn});
+    if (error) { toast(foutTekst(error), 1); return; }
+    delete KTC.gevraagd[sleutel]; toast(`✅ ${lijnKort(lijn)} is leeg; de volgende bak telt voor ${nTekst}`);
+    await lijnStandLaden(true).catch(() => {}); kiepVerversen();
+  } finally { KTC.bezig = false; }
+}
 function kiepInhoud() {
+  if (!isCtPlek() && Date.now() - KTC.t > 30000) { KTC.t = Date.now(); setTimeout(kiepTorenCheck, 500); clearTimeout(KTC.v); KTC.v = setTimeout(() => { if (tab === 'reskiep' || $('#kiepScherm')) kiepVerversen(); }, 31000); }
   if (kiepModus === 'scan') return kiepScanInhoud();
   const kc = kiepKcLijst(), l = kiepVeldLijst(), mijnVandaag = (S.res_invoer || []).filter(i => i.soort === 'kiepen' && i.datum === vandaag()).reduce((a, i) => a + n0(i.bakken), 0), lt = kiepOepsKnop();
   const lx = lt && (S.partijen || []).find(x => x.id === lt.partij_id);
