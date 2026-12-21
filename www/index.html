@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v443';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v444';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6029,7 +6029,7 @@ function renderPaneel() {
   if (isKoelcelPlek()) {   // koelcel-tablet: vast scherm zoals de trekkertablet, geen menu
     if (!plekTabs().includes(tab)) tab = plekStart();
     $('#tabs').innerHTML = `<div class="paginaKop kcPlekKop"><div class="pkTitel"><span>🚜 ${esc(mijnProfiel()?.naam || 'Heftruck')}</span><button class="pkKnop licht kcSlot" onclick="tmUitloggen()" title="Uitloggen (wachtwoord nodig)">🔒</button></div>
-      ${(isPrintPlek() ? [['lijnstation', '🏭 Printstation lijn'], ['printlijst', '🖨️ Palletkaarten'], ['etiketten', '🏷️ Etiketten']] : isKieperPlek() ? [['reskiep', '🧺 Kieplijst'], ['voorraad', '🧊 Koelcellen']] : [['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['voorraad', '🧊 Koelcellen'], ['hftotaal', '📦 Totaal'], ['reskiep', '🧺 Kieplijst'], ...(lsMag() ? [['lijnstation', '🏭 Printstation lijn']] : []), ['etiketten', '🏷️ Etiketten'], ['verplaats', '🚚 Interfiliaal']]).map(([k, l]) => `<button class="pkKnop ${tab === k ? '' : 'licht'}" onclick="zetTab('${k}')">${l}</button>`).join('')}
+      ${(isPrintPlek() ? [['lijnstation', '🏭 Printstation lijn'], ['printlijst', '🖨️ Palletkaarten'], ['etiketten', '🏷️ Etiketten']] : isCtAccount() ? [['reskiep', '🏭 Lijnen'], ['lijnstation', '🏭 Printstation lijn'], ['etiketten', '🏷️ Etiketten']] : isKieperPlek() ? [['reskiep', '🧺 Kieplijst'], ['voorraad', '🧊 Koelcellen']] : [['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['voorraad', '🧊 Koelcellen'], ['hftotaal', '📦 Totaal'], ['reskiep', '🧺 Kieplijst'], ...(lsMag() ? [['lijnstation', '🏭 Printstation lijn']] : []), ['etiketten', '🏷️ Etiketten'], ['verplaats', '🚚 Interfiliaal']]).map(([k, l]) => `<button class="pkKnop ${tab === k ? '' : 'licht'}" onclick="zetTab('${k}')">${l}</button>`).join('')}
       </div>`;
   } else
   { const bl = {i: blokIcoon(sectie), naam: blokNaam(sectie)}, inf = tegelInfo(tab, (TAB_INFO[tab] || [])[0], (TAB_INFO[tab] || [])[1] || tab), n = (tellers[tab] || [])[0], toggle = tab !== '_blok' && !isMobiel() && !isKoelcelPlek() ? (!isVol() ? `<button class="pkKnop licht" onclick="kaartTonen(false)" title="Kaart weg, hele scherm">⛶ Volledig</button>` : `<button class="pkKnop licht" onclick="kaartTonen(true)" title="De kaart erbij">🗺️ Kaart erbij</button>`) : '';
@@ -7438,6 +7438,7 @@ function htmlTeam() {
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.prikklok ? 'checked' : ''} onchange="zetPrikklok('${u.id}',this.checked)"> ⏰ Prikklok (iPad in de kantine om in te klokken)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'kiep' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'kiep':null)"> 🧺 Kieplijst (telefoon van de heftruck bij de sorteerlijn)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'koelcel' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'koelcel':null)"> 🚜 Heftruck / koelcel (scannen, koelcellen en kiepen; mag op meerdere tablets tegelijk ingelogd zijn)</label>
+            <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'controltower' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'controltower':null)"> 🖥️ Control Tower (pc bij de Control Tower: lijnen starten/stoppen/wisselen, printstation en etiketten)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'kieper' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'kieper':null)"> 🧺 Kieper (tablet bij de kieper: alleen koelcellen en kieplijst, geen lijnen in SSOR)</label>
             <label class="vinkje klein" style="margin:0"><input type="checkbox" ${u.werkplek === 'print' ? 'checked' : ''} onchange="zetWerkplek('${u.id}',this.checked?'print':null)"> 🖨️ Printaccount (computer bij de printer: palletkaarten van de sorteerlijnen, met de hand of automatisch)</label>` : ''}
           ${u.rol !== 'beheerder' && u.id !== me.id && magTeam() ? `<div class="aiVelden"><span>⭐ Soort / functie</span><select class="veld" onchange="if(this.value)sjabloonVoor('${u.id}',this.value)"><option value="">${u.rechten?._soort ? esc(u.rechten._soort) : '— kies —'}</option>${Object.entries(alleSjablonen()).map(([k, x]) => `<option value="${k}">${esc(x.naam)}</option>`).join('')}</select></div>` : ''}
@@ -8714,7 +8715,7 @@ const blokkenVolgorde = () => { const v = mijnMenu().volgorde || [], alle = BLOK
   return uit; };
 const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = TAB_INFO[k] || [i, l, '']; return [t.i || inf[0] || i, t.naam || inf[1] || l, t.uitleg ?? inf[2] ?? '']; };
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
-const sectieTabsGefilterd = s => isKieperPlek() ? (s === 'voorraad' ? [['reskiep', '🧺 Kieplijst'], ...sectieTabsBasis(s).filter(t => t[0] === 'voorraad')] : []) : isKoelcelPlek() ? (s === 'voorraad' ? [...(lsMag() ? [['lijnstation', '🏭 Printstation lijn']] : []), ['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
+const sectieTabsGefilterd = s => isCtAccount() ? (s === 'voorraad' ? [['reskiep', '🏭 Lijnen'], ['lijnstation', '🏭 Printstation lijn'], ['etiketten', '🏷️ Etiketten']] : []) : isKieperPlek() ? (s === 'voorraad' ? [['reskiep', '🧺 Kieplijst'], ...sectieTabsBasis(s).filter(t => t[0] === 'voorraad')] : []) : isKoelcelPlek() ? (s === 'voorraad' ? [...(lsMag() ? [['lijnstation', '🏭 Printstation lijn']] : []), ['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
 // deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
 const VASTE_PLEK = {kieplijsten: 'kiepen', bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', sorteercontrole: 'sorteren', sorteerplanning: 'sorteren', nakaangifte: 'poten', stektellingen: 'poten', bemestingschema: 'gewas', kassen: 'gewas', kasindeling: 'gewas', voorraadtelling: 'gewas', pootregistratie: 'poten', aspergeribes: 'oogst', licenties: 'verkoop', kistkaartenfust: 'voorraad', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
 const logMag = () => !isApparaat() && (ziet('historie_bekijken') || isBeheerder());
@@ -10499,8 +10500,10 @@ const klokIn = () => klokZet(true), klokUit = m => klokZet(false, Math.max(0, m 
 async function zetWerkplek(id, w) {
   const {error} = await sb.rpc('zet_werkplek', {p_id: id, p_werkplek: w});
   if (error) { toast(/zet_werkplek|function/i.test(error.message || '') ? 'Voer eerst het nieuwe beheer.sql uit in Supabase' : foutTekst(error), 1); return; }
-  const u = S.profielen.find(x => x.id === id); if (u) { u.werkplek = w; if (w === 'kiep') u.apparaat = true; if (w === 'koelcel' || w === 'kieper') { u.apparaat = false; u.rechten = {...(u.rechten || {}), voorraad_bekijken: true, voorraad_beheren: true, etiketten_printen: true}; } }
+  const u = S.profielen.find(x => x.id === id); if (u) { u.werkplek = w; if (w === 'kiep') u.apparaat = true; if (w === 'controltower') { u.apparaat = false; u.rechten = {...(u.rechten || {}), voorraad_bekijken: true, voorraad_beheren: true, etiketten_printen: true, lijnen_instellen: true}; }
+  if (w === 'koelcel' || w === 'kieper') { u.apparaat = false; u.rechten = {...(u.rechten || {}), voorraad_bekijken: true, voorraad_beheren: true, etiketten_printen: true}; } }
   if (w === 'kieper') { render(true); toast('🧺 Dit account opent voortaan de kieplijst en de koelcellen, verder niets'); return; }
+  if (w === 'controltower') { render(true); toast('🖥️ Dit account opent voortaan de lijnen, het printstation en de etiketten'); return; }
   if (w === 'koelcel') toast('🚜 Dit account opent voortaan meteen het heftruckscherm');
   render(true);
   toast(w ? '🧺 Dit account opent nu meteen de kieplijst. Log daarmee in op de telefoon van de heftruck.' : 'Geen kieplijst-telefoon meer');
@@ -11734,13 +11737,15 @@ async function kistNaamZet(sid, naam) {
    ===================================================================================== */
 const isKiep = () => mijnProfiel()?.werkplek === 'kiep';
 // koelcel-account: ziet alleen de koelcellen, de orders en de bakken onderweg (geen percelen, taken, mensen …)
-const isKoelcelPlek = () => ['koelcel', 'print', 'kieper'].includes(mijnProfiel()?.werkplek) && !isBeheerder();
+const isKoelcelPlek = () => ['koelcel', 'print', 'kieper', 'controltower'].includes(mijnProfiel()?.werkplek) && !isBeheerder();
+const isCtAccount = () => mijnProfiel()?.werkplek === 'controltower' && !isBeheerder();   // account van de Control Tower-pc: alleen lijnen, printstation en etiketten (21 dec)
 const isKieperPlek = () => mijnProfiel()?.werkplek === 'kieper' && !isBeheerder();   // tablet van de kieper: alleen koelcellen en kieplijst (21 dec)
 const isPrintPlek = () => mijnProfiel()?.werkplek === 'print' && !isBeheerder();   // printaccount: alleen palletkaarten van de lijnen
 const KOELCEL_TABS = ['hfscan', 'hforders', 'voorraad', 'hftotaal', 'reskiep', 'etiketten', 'verplaats', 'printlijst', 'lijnstation'];   // lijnstation alleen op een pc (lsMag)
 const PRINT_TABS = ['printlijst', 'lijnstation', 'etiketten'];
 const KIEPER_TABS = ['reskiep', 'voorraad'];
-const plekTabs = () => isPrintPlek() ? PRINT_TABS : isKieperPlek() ? KIEPER_TABS : KOELCEL_TABS;
+const CT_TABS = ['reskiep', 'lijnstation', 'etiketten'];
+const plekTabs = () => isPrintPlek() ? PRINT_TABS : isKieperPlek() ? KIEPER_TABS : isCtAccount() ? CT_TABS : KOELCEL_TABS;
 const plekStart = () => isPrintPlek() ? 'printlijst' : isKieperPlek() ? 'reskiep' : 'hfscan';
 // bakken die uit een koelcel zijn weggehaald zonder te kiepen (levering, uitval, naar het veld): die hoeven niet meer gekiept te worden
 function kuubWegAnders() {
@@ -12137,7 +12142,7 @@ const kleurBlokje = naam => `<i class="lpKl" style="background:${SSOR_KLEUR_CSS[
 // het tabblad 🏭 Lijnen op de kieptelefoon
 const LS = {pid: null}, LPO = {open: null, alle: false};   // LPO: Control Tower-pc, welke lijn is opengeklapt en of de niet-geplande lijnen zichtbaar zijn
 // 21 dec: alleen de Control Tower-pc wisselt, stopt en start lijnen in SSOR. Een kiepertablet kijkt alleen mee (er kunnen nog kistjes van de vorige soort komen).
-const isCtPlek = () => pkLs('control_tower_plek', '0') === '1';
+const isCtPlek = () => isCtAccount() || pkLs('control_tower_plek', '0') === '1';
 function ctPlekZet(aan) { pkLsZet('control_tower_plek', aan ? '1' : '0'); toast(aan ? '🖥️ Dit apparaat is de Control Tower: hier wissel en stop je de lijnen' : 'Dit apparaat kijkt alleen mee'); kiepVerversen(); }
 const ctKaart = j => isCtPlek() ? `lijnPopOpen(${j})` : `toast('Wisselen en stoppen gebeurt op de Control Tower-pc')`;
 function kiepLijnenHtml() {
@@ -12540,6 +12545,7 @@ async function kiepBakWeg(pid) {
 function kiepVerversen() { if (kiepLijnNu() && S.lijnStandT && Date.now() - S.lijnStandT > 1500) S.lijnStandT = 0; kiepVerversen0(); }
 function kiepVerversen0() { if ($('#kiepScherm')) toonKiep(true); else if (tab === 'reskiep') render(true); }
 function htmlKiepPaneel() {
+  if (isCtAccount()) return `<section class="kaartje kiepPaneel">${kiepLijnenHtml()}</section>`;
   return `<section class="kaartje"><h4>🧺 Kieplijst</h4>${isKoelcelPlek() ? '' : '<p class="hint">Dit ziet de heftruckchauffeur op zijn telefoon. Maak bij Mensen en uren → Team een account met het vinkje 🧺 Kieplijst; dat opent meteen dit scherm.</p>'}</section>
     <section class="kaartje kiepPaneel">${kiepInhoud()}</section>`;
 }
@@ -20395,7 +20401,7 @@ async function vpAfronden(v, deels) {
    Werkt met sql/2026-12-16-sorteerplan-printstation.sql. */
 // alleen op een computer (muis, geen Android/iPad), ook als daar het koelcel- of printaccount op staat; niet op de tablets
 const lsOpPc = () => { try { return !/Android|iPad|iPhone|Mobile/i.test(navigator.userAgent) && matchMedia('(any-pointer: fine)').matches && !matchMedia('(pointer: coarse)').matches; } catch { return false; } };
-const lsMag = () => !archief && (!isTabletPlek() || isPrintPlek() || (isKoelcelPlek() && lsOpPc())) && (magEtiket() || isPrintPlek() || isKoelcelPlek() || mag('voorraad_beheren') || isBeheerder());
+const lsMag = () => !archief && (!isTabletPlek() || isPrintPlek() || isCtAccount() || (isKoelcelPlek() && lsOpPc())) && (magEtiket() || isPrintPlek() || isKoelcelPlek() || mag('voorraad_beheren') || isBeheerder());
 const LST = {lijn: null, gezien: {}, pop: null, ssor: {}, scanCode: '', scanT: 0, bezig: false, timer: null,
   log: (() => { try { return JSON.parse(pkLs('lijnstation_log', '[]')) || []; } catch { return []; } })(),
   kaartjes: (() => { try { const o = JSON.parse(pkLs('lijnstation_kaartjes', '{}')) || {}; return o.dag === vandaag() ? o : {dag: vandaag(), n: {}}; } catch { return {dag: vandaag(), n: {}}; } })()};
@@ -20415,8 +20421,9 @@ function lsVerversen() {
   const el = $('#lsBlok'); if (!el || document.activeElement?.id === 'lsCodeIn') return;
   const sc = $('#lsScherm')?.scrollTop; el.innerHTML = lsHtml(); if (sc != null && $('#lsScherm')) $('#lsScherm').scrollTop = sc;
 }
-const lsLijnen = () => [...new Set([...sorteerLijnen(), ...kpPlanRijen().map(k => k.lijn), ...Object.keys(S.lijnStand || {}).filter(l => S.lijnStand[l]?.partij_id || S.lijnStand[l]?.wacht_partij_id)])].filter(Boolean)
-  .sort((a, b) => String(a).localeCompare(String(b), 'nl', {numeric: true}));
+const lsLijnen = () => { const plan = kpPlanRijen().map(k => k.lijn).filter(Boolean), wacht = Object.keys(S.lijnStand || {}).filter(l => S.lijnStand[l]?.wacht_partij_id);
+  return [...new Set(plan.length ? [...plan, ...wacht] : [...sorteerLijnen(), ...Object.keys(S.lijnStand || {}).filter(l => S.lijnStand[l]?.partij_id || S.lijnStand[l]?.wacht_partij_id)])].filter(Boolean)
+  .sort((a, b) => String(a).localeCompare(String(b), 'nl', {numeric: true})); };
 const lsPartij = id => id && (S.partijen || []).find(y => y.id === id) || null;
 const lsPartijTekst = (id, ras) => { const y = lsPartij(id); return y ? partijKort(y) : (ras || '?'); };
 // de planregels (sorteringen) van een partij op een lijn vandaag
@@ -20595,8 +20602,7 @@ function lsKaartHtml(r) {
   const y = lsPartij(r.partij_id), kl = SSOR_KLEUR_CSS[r.kaartkleur] || kleurVanNaam(r.kaartkleur) || '#fff', code = 'SK' + r.kaart_nr;
   const ras = y ? (partijRas(y) || '') : r.ras || '', batch = y ? (y.batch || y.nak || '') : r.batch || '', sort = [r.sortering, r.maat].filter(Boolean).join(' ');
   let per = +r.planten_per_fe || null; if (!per) { try { per = spPerKist(r.sortering, r.partij_id)[0] || null; } catch {} }
-  return `<div class="skBlad"><div class="skBand" style="background:${kl};color:${etTekstKleur(kl)}">${esc(r.kaartkleur || '')}</div>
-    <div class="skRas" style="font-size:${etPt(ras, 80, 11)}pt">${esc(ras)}</div>
+  return `<div class="skBlad"><div class="skRas" style="font-size:${etPt(ras, 80, 11)}pt">${esc(ras)}</div>
     <div class="skVak"><span>Batch</span><b style="font-size:${etPt(batch, 96, 8)}pt">${esc(batch)}</b></div>
     <div class="skVak"><span>Sortering</span><b style="font-size:${etPt(sort, 96, 9)}pt">${esc(sort)}</b></div>
     <div class="skVak"><span>Per kist</span><b style="font-size:72pt">${per ? getal(per) : '?'}</b></div>
