@@ -5960,7 +5960,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v469';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v470';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11985,7 +11985,10 @@ const magLijnenSsor = () => LIJN_SSOR && !archief && (isKiep() || isKoelcelPlek?
 // de SSOR-lijn bij een app-lijn: eerst de vaste koppeling, anders alleen bij precies dezelfde naam
 const sorteerLijnenUit = () => { const u = ssorKoppeling().__uit; return Array.isArray(u) ? u.map(String) : []; };
 const ssorLijnVan = appLijn => { const k = ssorKoppeling()[appLijn]; if (k) return k; const l = (S.ssorL?.lijnen || []).find(x => x.naam === appLijn); return l ? l.naam : ''; };
+const SSORL_CACHE = 'ssorL_cache_v1';
+function ssorLCacheLees() { try { const c = JSON.parse(localStorage.getItem(SSORL_CACHE) || 'null'); return c?.lijnen ? c : null; } catch { return null; } }
 async function ssorLijnenLaden(forceer) {
+  if (!S.ssorL) { const c = ssorLCacheLees(); if (c) S.ssorL = {...c, t: 0, uitGeheugen: true}; }   // meteen de laatste bekende stand (ook zonder verbinding)
   if (!forceer && S.ssorL && Date.now() - S.ssorL.t < 60000) return S.ssorL;
   if (ssorLijnenLaden.bezig) return ssorLijnenLaden.bezig;
   ssorLijnenLaden.bezig = (async () => {
@@ -11993,12 +11996,14 @@ async function ssorLijnenLaden(forceer) {
       const [l, st, kl, ks, op, dt] = await Promise.all([sb.from('ssor_lijnen').select('*').order('naam'), sb.from('ssor_lijn_stand').select('*'), sb.from('ssor_lijn_kleuren').select('*'),
         S.ssorL?.kistsoorten?.length && !forceer ? Promise.resolve({data: S.ssorL.kistsoorten}) : sb.from('ssor_kistsoorten').select('id,naam,aantal,kleur').order('naam'),
         sb.from('ssor_opdrachten').select('*').order('id', {ascending: false}).limit(40), sb.rpc('ssor_dagtaken_vandaag')]);
+      if (l.error && !/ssor_lijnen|schema cache|does not exist/i.test(l.error.message || '') && ssorLCacheLees()) { S.ssorL = {...ssorLCacheLees(), t: Date.now(), offline: foutTekst(l.error)}; return S.ssorL; }
       if (l.error) { S.ssorL = {fout: /ssor_lijnen|schema cache|does not exist/i.test(l.error.message) ? 'Draai eerst ssor-lijnen.sql in Supabase' : foutTekst(l.error), t: Date.now(), lijnen: [], kistsoorten: []}; return S.ssorL; }
       const ids = [...new Set((st.data || []).flatMap(r => [r.locatie_id, r.sublocatie_id]).filter(Boolean))];
       const pl = ids.length ? (await sb.from('ssor_plekken').select('id,naam,nak').in('id', ids)).data || [] : [];
       setTimeout(() => { try { sorteerLijnenNieuw(); } catch {} }, 0);
       S.ssorL = {lijnen: l.data || [], stand: st.data || [], kleuren: kl.data || [], kistsoorten: ks.data || [], opdrachten: op.data || [], dagtaken: dt.error ? null : dt.data || [], plekken: Object.fromEntries(pl.map(p => [p.id, p])), t: Date.now()};
-    } catch (e) { S.ssorL = {fout: foutTekst(e), t: Date.now(), lijnen: [], kistsoorten: []}; }
+      try { const {t, fout, offline, uitGeheugen, ...bewaar} = S.ssorL; localStorage.setItem(SSORL_CACHE, JSON.stringify({...bewaar, bewaard: new Date().toISOString()})); } catch {}
+    } catch (e) { const c = ssorLCacheLees(); S.ssorL = c ? {...c, t: Date.now(), offline: foutTekst(e)} : {fout: foutTekst(e), t: Date.now(), lijnen: [], kistsoorten: []}; }
     finally { ssorLijnenLaden.bezig = null; }
     return S.ssorL;
   })();
@@ -12240,7 +12245,8 @@ function kiepLijnenHtml() {
   const ct = isCtPlek(), alleL = sorteerLijnen(), opPlan = new Set(kpPlanRijen().map(k => k.lijn)), bezig = n => (S.lijnStand || {})[n]?.wacht_partij_id;
   const zichtbaar = ct ? alleL.filter(n => opPlan.has(n) || bezig(n)) : alleL, verborgen = ct ? alleL.filter(n => !zichtbaar.includes(n)) : [];
   const lijnen = ct ? [...zichtbaar, ...(LPO.alle ? verborgen : [])] : alleL, beh = mag('voorraad_beheren') || isBeheerder(), y = LS.pid && (S.partijen || []).find(z => z.id === LS.pid);
-  return `${ct ? `<div class="lpAlle"><button class="start" onclick="ctAlleStarten()">▶ Alle lijnen starten volgens de planning</button><button class="stop" onclick="ctAlleStoppen()">⏹ Alle lijnen stoppen</button></div>` : ''}<div class="kiepUitleg">${isCtPlek() ? 'Geplande lijnen staan bovenaan. Tik op een lijn voor alle info: wisselen, 🧹 Lijn leeg of 🌙 Blijft liggen (de lijn stopt dan).' : 'Hier zie je wat er op de lijnen loopt en wat er gepland staat. Wisselen en stoppen gebeurt op de Control Tower-pc.'}</div>
+  const offl = S.ssorL?.offline || SPK.offline;
+  return `${offl ? `<div class="kiepUitleg" style="color:#ffcc80">📴 Geen verbinding met de database: je ziet de laatst bewaarde stand${S.ssorL?.bewaard ? ' van ' + tijdKort(S.ssorL.bewaard) : ''}. Lijnen bedienen kan pas weer als de verbinding terug is.</div>` : ''}${ct ? `<div class="lpAlle"><button class="start" onclick="ctAlleStarten()">▶ Alle lijnen starten volgens de planning</button><button class="stop" onclick="ctAlleStoppen()">⏹ Alle lijnen stoppen</button></div>` : ''}<div class="kiepUitleg">${isCtPlek() ? 'Geplande lijnen staan bovenaan. Tik op een lijn voor alle info: wisselen, 🧹 Lijn leeg of 🌙 Blijft liggen (de lijn stopt dan).' : 'Hier zie je wat er op de lijnen loopt en wat er gepland staat. Wisselen en stoppen gebeurt op de Control Tower-pc.'}</div>
     ${ct ? '' : `<div class="lpScan">${y ? `📦 Gescand: <b>${esc(partijKort(y))}</b>${y.nak && y.nak !== y.batch ? ` <small>NAK ${esc(y.nak)}</small>` : ''} <button onclick="LS.pid=null;kiepVerversen()">✖</button>` : '📷 Nog geen box gescand. Je kunt ook meteen een lijn aantikken.'}</div>`}
     ${lijnen.map(n => { const sl = ssorLijnVan(n), st = sl ? ssorStandVan(sl) : null, op = sl && ssorOpdrachtVan(sl), j = esc(JSON.stringify(n));
       const app = (S.lijnStand || {})[n], gestopt = op?.soort === 'lijn_leeg' && (op.status === 'klaar' || opBezig(op)) || (!op && st?.gestopt), iets = st?.partij || app?.partij_id;
@@ -21776,10 +21782,15 @@ async function kpPlanLaad(vers) {
   SPK.laadt = true;
   try { const {data, error} = await sb.rpc('sorteerplan_dag', {p_dag: d});
     const oud = JSON.stringify(SPK.rijen); SPK.dag = d; SPK.t = Date.now();
-    if (error) { SPK.rijen = []; SPK.fout = /sorteerplan_dag|schema cache|Could not find/i.test(error.message || '') ? 'Plak eerst 2026-12-16-sorteerplan-printstation.sql in Supabase' : foutTekst(error); }
-    else { SPK.rijen = data || []; SPK.fout = ''; }
+    const schema = error && /sorteerplan_dag|schema cache|Could not find/i.test(error.message || '');
+    if (error && !schema) {   // geen verbinding: het plan dat we al hadden (of het bewaarde plan van vandaag) blijft staan
+      if (!SPK.rijen?.length) { try { const c = JSON.parse(localStorage.getItem('sorteerplan_' + d) || 'null'); if (Array.isArray(c)) SPK.rijen = c; } catch {} }
+      SPK.fout = ''; SPK.offline = foutTekst(error); }
+    else if (error) { SPK.rijen = []; SPK.fout = 'Plak eerst 2026-12-16-sorteerplan-printstation.sql in Supabase'; }
+    else { SPK.rijen = data || []; SPK.fout = ''; SPK.offline = ''; try { localStorage.setItem('sorteerplan_' + d, JSON.stringify(SPK.rijen)); Object.keys(localStorage).filter(x => x.startsWith('sorteerplan_') && x !== 'sorteerplan_' + d).forEach(x => localStorage.removeItem(x)); } catch {} }
     if (oud !== JSON.stringify(SPK.rijen)) { try { kiepVerversen(); } catch {} if (typeof lsVerversen === 'function') lsVerversen(); }
-  } catch {} finally { SPK.laadt = false; }
+  } catch { if (!SPK.rijen?.length) { try { const c = JSON.parse(localStorage.getItem('sorteerplan_' + d) || 'null'); if (Array.isArray(c)) { SPK.rijen = c; SPK.dag = d; SPK.t = Date.now(); } } catch {} } }
+  finally { SPK.laadt = false; }
   return SPK.rijen;
 }
 // de planregels van vandaag samengevat per lijn en partij (de sorteringen erbij), in de volgorde van het plan
