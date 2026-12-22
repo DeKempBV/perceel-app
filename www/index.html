@@ -5962,7 +5962,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v471';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v472';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12032,10 +12032,11 @@ const kistSoort = id => (S.ssorL?.kistsoorten || []).find(k => +k.id === +id);
 const kistSoortTekst = k => k ? `${k.naam}${k.aantal ? ' · ' + getal(+k.aantal) + ' per kist' : ''}` : '?';
 const ssorOpdrachtVan = ssorLijn => (S.ssorL?.opdrachten || []).find(o => o.ssor_lijn === ssorLijn);
 function lpDagHtml(n, sl, v) {
-  const dt = S.ssorL?.dagtaken || [], j = esc(JSON.stringify(n)), de = dagtaakVanId(v.echt);
-  return `<div class="lpDagM ${v.goed === false ? 'mis' : v.goed ? 'ok' : ''}"><div><b>📋 Dagtaak voor ${esc(lijnKort(n))}:</b> <select onchange='dagtaakMoetZet(${j},this.value)'><option value="">— kies —</option>${dt.map(d => `<option value="${d.id}" ${+d.id === +v.moet ? 'selected' : ''}>${esc(dagtaakTekst(d))}${d.op_lijn && d.op_lijn !== sl ? ' (op ' + esc(d.op_lijn) + ')' : ''}</option>`).join('')}</select></div>
-    <div>In SSOR staat nu: <b>${de ? esc(dagtaakTekst(de)) : v.echt ? 'een oude dagtaak (niet van vandaag)' : 'geen dagtaak'}</b></div>
-    ${v.goed === false && v.dm ? `<div class="lpDagUit">⚠️ Zet in de Control Tower bij <b>${esc(sl)}</b>: Dagtaak nr <b>${esc(dagtaakNr(v.dm))}</b> → Zoeken → dubbelklik op <b>${esc(String(v.dm.naam || '').trim())}</b>. (Lijn eerst stoppen, anders is het veld grijs.)</div>` : v.goed ? '<div>✓ Klopt</div>' : '<div style="opacity:.7">Kies hierboven welke dagtaak op deze lijn hoort.</div>'}</div>`;
+  const de = dagtaakVanId(v.echt);
+  return `<div class="lpDagM ${v.goed === false ? 'mis' : v.goed ? 'ok' : ''}">
+    <div>📋 <b>Dagtaak die erop moet:</b> ${v.dm ? `<b>${esc(dagtaakTekst(v.dm))}</b>` : '<i>nog niet gekozen</i>'}</div>
+    <div>In SSOR staat nu: <b>${de ? esc(dagtaakTekst(de)) : v.echt ? 'een oude dagtaak (niet van vandaag)' : 'geen dagtaak'}</b>${v.goed ? ' ✓' : ''}</div>
+    ${v.goed === false || !v.dm ? '<div class="lpDagUit">Tik hieronder op de partij om de dagtaak te kiezen of te wisselen; de Control Tower zet hem dan zelf.</div>' : ''}</div>`;
 }
 function ssorOpdrachtStatus(o) {
   if (!o) return '';
@@ -12220,7 +12221,7 @@ function ctVolgen() {
   ctVolgen.t = setTimeout(async () => {
     if (!isCtPlek()) return;
     await Promise.all([ssorLijnenLaden(true), lijnStandLaden(true)]).catch(() => {});
-    if (!$('#lpPop') && !document.activeElement?.closest?.('.lpDagM')) kiepVerversen();
+    if (!$('#lpPop')) kiepVerversen();
     const loopt = (S.ssorL?.opdrachten || []).some(opBezig);
     ctVolgen.t2 = Date.now(); if (loopt || kiepTab === 'lijnen') ctVolgen();
   }, (S.ssorL?.opdrachten || []).some(opBezig) ? 8000 : 20000);
@@ -12352,12 +12353,16 @@ const naamGelijk = (a, b) => String(a || '').replace(/\s+/g, '').toLowerCase() =
 const DGM_KEY = () => 'ct_dagtaak_' + vandaag();
 const dagMoetLijst = () => { try { return JSON.parse(pkLs(DGM_KEY(), '{}')) || {}; } catch { return {}; } };
 const dagtaakVanId = id => id && (S.ssorL?.dagtaken || []).find(d => +d.id === +id);
-function dagtaakEcht(ssorLijn) {   // wat SSOR zelf op de lijn heeft staan (niet wat de app gevraagd heeft)
+// wat er echt in SSOR op de lijn staat. De stand uit SSOR komt met vertraging binnen; een geslaagde opdracht die nieuwer is telt ook,
+// want de Control Tower-pc controleert na het instellen in SSOR zelf of de dagtaak klopt (anders meldt hij fout).
+function dagtaakEcht(ssorLijn) {
   const D = S.ssorL || {}, l = (D.lijnen || []).find(x => x.naam === ssorLijn), st = l && (D.stand || []).find(s => +s.lijn_id === +l.id);
+  const op = (D.opdrachten || []).filter(o => o.ssor_lijn === ssorLijn && o.soort === 'lijn_instellen' && o.status === 'klaar' && o.dagtaak_id && o.klaar_op)
+    .sort((a, b) => String(b.klaar_op).localeCompare(String(a.klaar_op)))[0];
+  if (op && (!st?.bijgewerkt || new Date(op.klaar_op) > new Date(st.bijgewerkt))) return op.dagtaak_id;
   return st?.dagtaak_id || null;
 }
 function dagtaakMoet(appLijn, ssorLijn) {
-  const g = dagMoetLijst()[appLijn]; if (g && dagtaakVanId(g)) return +g;
   const vd = vandaag(), op = (S.ssorL?.opdrachten || []).filter(o => o.ssor_lijn === ssorLijn && o.soort === 'lijn_instellen' && o.dagtaak_id && String(o.gemaakt_op || '').slice(0, 10) === vd && dagtaakVanId(o.dagtaak_id))
     .sort((a, b) => String(b.gemaakt_op).localeCompare(String(a.gemaakt_op)))[0];
   if (op) return +op.dagtaak_id;
