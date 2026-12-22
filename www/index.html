@@ -1242,6 +1242,8 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .lpScan{background:#1e3a26;border-radius:10px;padding:10px;margin:8px 0}.lpScan button{background:none;border:0;color:#ffcc80;font-size:16px;cursor:pointer}
 .lpPlan{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.lpPlan>small{opacity:.75;margin-right:2px}.lpPlan button{display:flex;flex-direction:column;align-items:flex-start;padding:8px 12px;border-radius:10px;border:2px solid #546e7a;background:#263238;color:#fff;font:inherit;cursor:pointer}.lpPlan button small{opacity:.75;font-size:12px}.lpPlan button.nu{border-color:#43a047;background:#1b3d22}.lpPlan button.wacht{border-color:#ffb74d;background:#4a3410}.lpPlan button:disabled{cursor:default;opacity:.8}
 .lpRegel{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:12px;width:100%;margin:6px 0;padding:14px 16px;border-radius:12px;border:2px solid #2e7d32;background:#22412c;color:#fff;font:inherit;text-align:left;cursor:pointer}.lpRegel .ln{font-size:19px}.lpRegel .sb{font-size:17px;min-width:0}.lpRegel .sb i{opacity:.6}.lpRegel .st{font-weight:800;padding:6px 12px;border-radius:20px;background:#1b5e20;white-space:nowrap}
+.lpRegel .sb small.dg{display:block;font-size:13px;margin-top:3px;opacity:.85}.lpRegel .sb small.dg.ok{color:#a5d6a7}.lpRegel .sb small.dg.mis{color:#ffcc80;opacity:1;font-weight:700}
+.lpDagM{margin:8px 0;padding:10px 12px;border-radius:10px;background:#1e2a30;border:2px solid #546e7a;color:#fff;font-size:15px;line-height:1.5}.lpDagM.ok{border-color:#2e7d32}.lpDagM.mis{border-color:#ffb74d}.lpDagM select{font:inherit;padding:4px 6px;border-radius:6px;max-width:100%}.lpDagUit{color:#ffcc80;margin-top:4px}
 .lpRegel.uit{border-color:#546e7a;background:#263238}.lpRegel.uit .st{background:#455a64}.lpRegel.wissel{border-color:#ffb74d;background:#4a3410}.lpRegel.wissel .st{background:#ef6c00}.lpRegel.bezig .st{background:#1565c0}.lpRegel.geen{opacity:.6}.lpRegel.fout{border-color:#e57373}.lpRegel.fout .st{background:#c62828}.lpRegel.geen .st{background:#5d4037}
 .lpBlok.open{border:2px solid #ffd54f;border-radius:14px;padding:8px}.lpDicht,.lpMeer{width:100%;padding:10px;margin:4px 0 6px;border:0;border-radius:10px;background:#37474f;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .lpAlle{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 12px}.lpAlle button{padding:20px 14px;border:0;border-radius:14px;font:inherit;font-size:19px;font-weight:800;color:#fff;cursor:pointer}.lpAlle .start{background:#2e7d32;box-shadow:inset 0 0 0 3px #a5d6a7}.lpAlle .stop{background:#c62828;box-shadow:inset 0 0 0 3px #ef9a9a}
@@ -5960,7 +5962,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v470';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v471';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12029,10 +12031,16 @@ function ssorStandVan(ssorLijn) {
 const kistSoort = id => (S.ssorL?.kistsoorten || []).find(k => +k.id === +id);
 const kistSoortTekst = k => k ? `${k.naam}${k.aantal ? ' · ' + getal(+k.aantal) + ' per kist' : ''}` : '?';
 const ssorOpdrachtVan = ssorLijn => (S.ssorL?.opdrachten || []).find(o => o.ssor_lijn === ssorLijn);
+function lpDagHtml(n, sl, v) {
+  const dt = S.ssorL?.dagtaken || [], j = esc(JSON.stringify(n)), de = dagtaakVanId(v.echt);
+  return `<div class="lpDagM ${v.goed === false ? 'mis' : v.goed ? 'ok' : ''}"><div><b>📋 Dagtaak voor ${esc(lijnKort(n))}:</b> <select onchange='dagtaakMoetZet(${j},this.value)'><option value="">— kies —</option>${dt.map(d => `<option value="${d.id}" ${+d.id === +v.moet ? 'selected' : ''}>${esc(dagtaakTekst(d))}${d.op_lijn && d.op_lijn !== sl ? ' (op ' + esc(d.op_lijn) + ')' : ''}</option>`).join('')}</select></div>
+    <div>In SSOR staat nu: <b>${de ? esc(dagtaakTekst(de)) : v.echt ? 'een oude dagtaak (niet van vandaag)' : 'geen dagtaak'}</b></div>
+    ${v.goed === false && v.dm ? `<div class="lpDagUit">⚠️ Zet in de Control Tower bij <b>${esc(sl)}</b>: Dagtaak nr <b>${esc(dagtaakNr(v.dm))}</b> → Zoeken → dubbelklik op <b>${esc(String(v.dm.naam || '').trim())}</b>. (Lijn eerst stoppen, anders is het veld grijs.)</div>` : v.goed ? '<div>✓ Klopt</div>' : '<div style="opacity:.7">Kies hierboven welke dagtaak op deze lijn hoort.</div>'}</div>`;
+}
 function ssorOpdrachtStatus(o) {
   if (!o) return '';
   if (o.status === 'klaar') return o.soort === 'lijn_leeg' ? `<span class="lpFout">⏹ gestopt in SSOR ${tijdKort(o.klaar_op)}</span>` : `<span class="lpOk">✔ in SSOR gezet ${tijdKort(o.klaar_op)}</span>`;
-  if (o.status === 'fout') return o.fout === 'Vervangen door een nieuwere opdracht' ? '' : `<span class="lpFout">⚠️ ${esc(o.fout || 'Mislukt')}</span>`;
+  if (o.status === 'fout') return o.fout === 'Vervangen door een nieuwere opdracht' ? '' : `<span class="lpFout">⚠️ ${esc(dagIdsNaarNr(o.fout) || 'Mislukt')}</span>`;
   const oud = Date.now() - new Date(o.gemaakt_op) > 10 * 60e3;
   return oud && o.status === 'wacht' ? `<span class="lpFout">⚠️ Control Tower niet bereikbaar (wacht sinds ${tijdKort(o.gemaakt_op)})</span>` : `<span class="lpBezig">⏳ ${o.soort === 'lijn_leeg' ? 'lijn wordt gestopt in SSOR…' : o.status === 'bezig' ? 'wordt nu in SSOR gezet…' : 'wacht op de Control Tower…'}</span>`;
 }
@@ -12212,7 +12220,7 @@ function ctVolgen() {
   ctVolgen.t = setTimeout(async () => {
     if (!isCtPlek()) return;
     await Promise.all([ssorLijnenLaden(true), lijnStandLaden(true)]).catch(() => {});
-    if (!$('#lpPop')) kiepVerversen();
+    if (!$('#lpPop') && !document.activeElement?.closest?.('.lpDagM')) kiepVerversen();
     const loopt = (S.ssorL?.opdrachten || []).some(opBezig);
     ctVolgen.t2 = Date.now(); if (loopt || kiepTab === 'lijnen') ctVolgen();
   }, (S.ssorL?.opdrachten || []).some(opBezig) ? 8000 : 20000);
@@ -12280,19 +12288,20 @@ function kiepLijnenHtml() {
         const doel = opBezig(op) && op.soort === 'lijn_instellen' && (op.partij_id === k.partij_id || (ky && op.partij && [ky.nak, ky.batch].map(v => String(v || '').trim()).includes(String(op.partij).trim())));
         const nu = app?.partij_id ? k.partij_id === app.partij_id : ssorNu, wacht = k.partij_id === app?.wacht_partij_id || doel, g = kpGekiept(k.partij_id, vandaag(), n), klaar = nu && !!app?.wacht_partij_id;
         return `<button class="${klaar ? 'klaar' : nu ? 'nu' : wacht ? 'wacht' : ''}" ${magLijnenSsor() && sl && isCtPlek() ? `onclick='lijnPopOpen(${j},${esc(JSON.stringify(k.partij_id))})'` : 'disabled'} title="${klaar ? 'Kieper: alle bakken gekiept' : nu ? 'Loopt nu' : 'Wissel in SSOR naar deze partij'}">${klaar ? '✅ ' : nu ? '▶ ' : wacht ? '⏳ ' : ''}<b>${esc(lsPartijTekst(k.partij_id))}</b><small>${klaar ? `alles gekiept${app.wacht_sinds ? ' ' + tijdKort(app.wacht_sinds) : ''} · ` : ''}${g ? fmt(g) : 0}${+k.aantal > 0 ? ' / ' + fmt(+k.aantal) : ''} bakken${k.stapelhoogte ? ' · ' + k.stapelhoogte + '/pallet' : ''}</small></button>`; }).join('')}</div>` : '';
+      const dgV = ct && sl ? dagtaakVergelijk(n, sl) : null;
       if (ct && LPO.open !== n) {
         // soort + batch: uit de app, anders de partij die SSOR op de lijn heeft (batchnummer → soort opzoeken)
         const sy = !app?.partij_id && st?.partij && (S.partijen || []).find(z => [z.nak, z.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim()));
         const soortT = app?.partij_id ? lsPartijTekst(app.partij_id, app.ras) : sy ? lsPartijTekst(sy.id) : st?.partij ? `partij ${st.partij}${st.perceel ? ' · ' + st.perceel : ''}` : '';
         const [cls, stat] = !sl ? ['geen', '⚠️ niet gekoppeld'] : goedkeuring ? ['wissel', '🔔 Wacht op goedkeuring'] : app?.wacht_partij_id ? ['wissel', `🔁 Wisselen naar ${lsPartijTekst(app.wacht_partij_id, app.wacht_ras)}`] : opBezig(op) ? ['bezig', op.soort === 'lijn_leeg' ? '⏳ wordt gestopt…' : `⏳ wisselt naar ${opDoelTekst(op) || '…'}`] : opVast(op) ? ['fout', '⚠️ geen antwoord'] : op?.status === 'fout' && Date.now() - new Date(op.klaar_op || op.gemaakt_op || 0).getTime() < 30 * 60e3 ? ['fout', '⚠️ niet gelukt'] : ssorLooptVandaag(st, gestopt) ? ['aan', '🟢 Staat aan'] : st?.partij ? ['uit', '⏹ Staat uit'] : ['uit', '— leeg'];
-        return `<button class="lpRegel ${cls}" onclick='LPO.open=${j};kiepVerversen()'><b class="ln">${esc(lijnKort(n))}</b><span class="sb">${soortT ? esc(soortT) : '<i>niets op de lijn</i>'}</span><span class="st">${esc(stat)}</span></button>`;
+        return `<button class="lpRegel ${cls}" onclick='LPO.open=${j};kiepVerversen()'><b class="ln">${esc(lijnKort(n))}</b><span class="sb">${soortT ? esc(soortT) : '<i>niets op de lijn</i>'}${dgV ? `<small class="dg ${dgV.goed === false ? 'mis' : dgV.goed ? 'ok' : ''}">📋 ${esc(dgV.kort)}</small>` : ''}</span><span class="st">${esc(stat)}</span></button>`;
       }
       const a4Pid = app?.partij_id || (() => { const y = st?.partij && (S.partijen || []).find(z => [z.nak, z.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim())); return y?.id; })();
       const a4 = ct && a4Pid && lsRegels(n, a4Pid).length ? `<div class="lpActies"><button onclick='lsA4Lijn(${j},${esc(JSON.stringify(a4Pid))})'>🖨️ A4'tjes per sortering (${lsRegels(n, a4Pid).length})</button></div>` : '';
       return `<div class="lpBlok ${ct ? 'open' : ''}">${ct ? `<button class="lpDicht" onclick="LPO.open=null;kiepVerversen()">▲ ${esc(lijnKort(n))} inklappen</button>` : ''}<button class="lpKaart" onclick="${ctKaart(j).replace(/"/g, '&quot;')}"><div class="lpKop"><b>${esc(lijnKort(n))}</b><small>${sl ? 'SSOR: ' + esc(sl) : '⚠️ nog niet aan een SSOR-lijn gekoppeld'}</small></div>
         ${st && st.partij ? `<div>Partij <b>${esc(st.partij)}</b>${st.perceel ? ' · ' + esc(st.perceel) : ''}</div>` : sl ? '<div style="opacity:.7">Geen partij op de lijn</div>' : ''}
         ${st?.kleuren?.length ? `<div class="lpChips">${st.kleuren.map(k => `<span>${kleurBlokje(ssorKleurNaam(k.kleur))}${esc(kistSoort(k.sortering_id)?.naam || '#' + k.sortering_id)}</span>`).join('')}</div>` : ''}
-        ${op ? `<div>${ssorOpdrachtStatus(op)}</div>` : ''}${app?.wacht_partij_id ? `<div style="color:#ffb74d">⏳ Kieper is begonnen met ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}: wissel als de lijn leeg is</div>` : ''}</button>${planH}${acties}${a4}</div>`; }).join('') || '<div class="kiepUitleg">Nog geen sorteerlijnen opgegeven.</div>'}
+        ${op ? `<div>${ssorOpdrachtStatus(op)}</div>` : ''}${app?.wacht_partij_id ? `<div style="color:#ffb74d">⏳ Kieper is begonnen met ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}: wissel als de lijn leeg is</div>` : ''}</button>${dgV ? lpDagHtml(n, sl, dgV) : ''}${planH}${acties}${a4}</div>`; }).join('') || '<div class="kiepUitleg">Nog geen sorteerlijnen opgegeven.</div>'}
     ${ct ? '<button class="kiepLijnSync" style="background:#1565c0" onclick="ctUitdraaiKies()">🖨️ Uitdraai: gekiept en gescand per lijn</button>' : ''}
     ${verborgen.length ? `<button class="lpMeer" onclick="LPO.alle=!LPO.alle;kiepVerversen()">${LPO.alle ? '▲ Niet-geplande lijnen verbergen' : `▼ Niet-geplande lijnen (${verborgen.length})`}</button>` : ''}
     ${beh ? '<button class="kiepLijnSync" style="background:#37474f" onclick="sorteerLijnenInstellen()">⚙️ Welke lijnen zijn actief?</button><button class="kiepLijnSync" style="background:#37474f" onclick="ssorKoppelInstellen()">🔗 App-lijnen koppelen aan SSOR-lijnen</button>' : ''}
@@ -12338,7 +12347,37 @@ async function lijnScan(raw) {
 const dagtaakNr = d => `${d.datum ? +String(d.datum).slice(8, 10) : ''}${d.nr ?? ''}`;
 const dagtaakTekst = d => `${dagtaakNr(d)} · ${String(d.naam || '').trim()}`;
 const naamGelijk = (a, b) => String(a || '').replace(/\s+/g, '').toLowerCase() === String(b || '').replace(/\s+/g, '').toLowerCase();
+// 22 dec: welke dagtaak hoort op de lijn, en welke staat er echt in SSOR? De Control Tower-pc zet de dagtaak niet zelf
+// (dat liep steeds vast), dus de toren ziet per lijn het nummer dat hij 's ochtends met de hand moet invullen.
+const DGM_KEY = () => 'ct_dagtaak_' + vandaag();
+const dagMoetLijst = () => { try { return JSON.parse(pkLs(DGM_KEY(), '{}')) || {}; } catch { return {}; } };
+const dagtaakVanId = id => id && (S.ssorL?.dagtaken || []).find(d => +d.id === +id);
+function dagtaakEcht(ssorLijn) {   // wat SSOR zelf op de lijn heeft staan (niet wat de app gevraagd heeft)
+  const D = S.ssorL || {}, l = (D.lijnen || []).find(x => x.naam === ssorLijn), st = l && (D.stand || []).find(s => +s.lijn_id === +l.id);
+  return st?.dagtaak_id || null;
+}
+function dagtaakMoet(appLijn, ssorLijn) {
+  const g = dagMoetLijst()[appLijn]; if (g && dagtaakVanId(g)) return +g;
+  const vd = vandaag(), op = (S.ssorL?.opdrachten || []).filter(o => o.ssor_lijn === ssorLijn && o.soort === 'lijn_instellen' && o.dagtaak_id && String(o.gemaakt_op || '').slice(0, 10) === vd && dagtaakVanId(o.dagtaak_id))
+    .sort((a, b) => String(b.gemaakt_op).localeCompare(String(a.gemaakt_op)))[0];
+  if (op) return +op.dagtaak_id;
+  const dt = S.ssorL?.dagtaken || [], zelf = dt.find(d => naamGelijk(d.naam, appLijn) && (!d.op_lijn || d.op_lijn === ssorLijn));
+  return zelf ? +zelf.id : null;
+}
+function dagtaakMoetZet(appLijn, id) { const m = dagMoetLijst(); if (id) m[appLijn] = +id; else delete m[appLijn]; pkLsZet(DGM_KEY(), JSON.stringify(m)); kiepVerversen(); }
+// [kort, lang, goed]: 'Dagtaak 2233 ✓' of 'Dagtaak 2233 · in SSOR 2235'
+function dagtaakVergelijk(appLijn, ssorLijn) {
+  if (!ssorLijn || !Array.isArray(S.ssorL?.dagtaken)) return null;
+  const moet = dagtaakMoet(appLijn, ssorLijn), echt = dagtaakEcht(ssorLijn), dm = dagtaakVanId(moet), de = dagtaakVanId(echt);
+  const echtT = de ? dagtaakNr(de) : echt ? 'oude dagtaak (niet van vandaag)' : 'geen';
+  if (!dm) return {goed: null, kort: `Dagtaak in SSOR: ${echtT}`, moet: null, echt};
+  const goed = +moet === +echt;
+  return {goed, kort: goed ? `Dagtaak ${dagtaakNr(dm)} ✓` : `Dagtaak moet ${dagtaakNr(dm)} · in SSOR ${echtT}`, moet, echt, dm};
+}
+const dagIdsNaarNr = t => String(t || '').replace(/dagtaak: in SSOR (\d*), gevraagd (\d+)/, (m, a, b) => { const da = dagtaakVanId(a), db = dagtaakVanId(b);
+  return `dagtaak: in SSOR ${da ? dagtaakNr(da) : a ? 'een andere (niet van vandaag)' : 'geen'}, gevraagd ${db ? dagtaakNr(db) : b}`; });
 function dagtaakStandaard(appLijn, ssorLijn, st) {
+  { const m = dagtaakMoet(appLijn, ssorLijn); if (m) return m; }
   const dt = S.ssorL?.dagtaken || [], vrij = d => !d.op_lijn || d.op_lijn === ssorLijn;
   const zelf = dt.find(d => naamGelijk(d.naam, appLijn) && vrij(d));
   if (zelf) return zelf.id;
