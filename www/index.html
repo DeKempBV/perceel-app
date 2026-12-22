@@ -5958,7 +5958,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v456';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v458';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12259,10 +12259,12 @@ function kiepLijnenHtml() {
         const [cls, stat] = !sl ? ['geen', '⚠️ niet gekoppeld'] : goedkeuring ? ['wissel', '🔔 Wacht op goedkeuring'] : app?.wacht_partij_id ? ['wissel', `🔁 Wisselen naar ${lsPartijTekst(app.wacht_partij_id, app.wacht_ras)}`] : opBezig(op) ? ['bezig', op.soort === 'lijn_leeg' ? '⏳ wordt gestopt…' : `⏳ wisselt naar ${opDoelTekst(op) || '…'}`] : opVast(op) ? ['fout', '⚠️ geen antwoord'] : op?.status === 'fout' && Date.now() - new Date(op.klaar_op || op.gemaakt_op || 0).getTime() < 30 * 60e3 ? ['fout', '⚠️ niet gelukt'] : gestopt ? ['uit', '⏹ Staat uit'] : st?.partij ? ['aan', '🟢 Staat aan'] : ['uit', '— leeg'];
         return `<button class="lpRegel ${cls}" onclick='LPO.open=${j};kiepVerversen()'><b class="ln">${esc(lijnKort(n))}</b><span class="sb">${soortT ? esc(soortT) : '<i>niets op de lijn</i>'}</span><span class="st">${esc(stat)}</span></button>`;
       }
+      const a4Pid = app?.partij_id || (() => { const y = st?.partij && (S.partijen || []).find(z => [z.nak, z.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim())); return y?.id; })();
+      const a4 = ct && a4Pid && lsRegels(n, a4Pid).length ? `<div class="lpActies"><button onclick='lsA4Lijn(${j},${esc(JSON.stringify(a4Pid))})'>🖨️ A4'tjes per sortering (${lsRegels(n, a4Pid).length})</button></div>` : '';
       return `<div class="lpBlok ${ct ? 'open' : ''}">${ct ? `<button class="lpDicht" onclick="LPO.open=null;kiepVerversen()">▲ ${esc(lijnKort(n))} inklappen</button>` : ''}<button class="lpKaart" onclick="${ctKaart(j).replace(/"/g, '&quot;')}"><div class="lpKop"><b>${esc(lijnKort(n))}</b><small>${sl ? 'SSOR: ' + esc(sl) : '⚠️ nog niet aan een SSOR-lijn gekoppeld'}</small></div>
         ${st && st.partij ? `<div>Partij <b>${esc(st.partij)}</b>${st.perceel ? ' · ' + esc(st.perceel) : ''}</div>` : sl ? '<div style="opacity:.7">Geen partij op de lijn</div>' : ''}
         ${st?.kleuren?.length ? `<div class="lpChips">${st.kleuren.map(k => `<span>${kleurBlokje(ssorKleurNaam(k.kleur))}${esc(kistSoort(k.sortering_id)?.naam || '#' + k.sortering_id)}</span>`).join('')}</div>` : ''}
-        ${op ? `<div>${ssorOpdrachtStatus(op)}</div>` : ''}${app?.wacht_partij_id ? `<div style="color:#ffb74d">⏳ Kieper is begonnen met ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}: wissel als de lijn leeg is</div>` : ''}</button>${planH}${acties}</div>`; }).join('') || '<div class="kiepUitleg">Nog geen sorteerlijnen opgegeven.</div>'}
+        ${op ? `<div>${ssorOpdrachtStatus(op)}</div>` : ''}${app?.wacht_partij_id ? `<div style="color:#ffb74d">⏳ Kieper is begonnen met ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}: wissel als de lijn leeg is</div>` : ''}</button>${planH}${acties}${a4}</div>`; }).join('') || '<div class="kiepUitleg">Nog geen sorteerlijnen opgegeven.</div>'}
     ${ct ? '<button class="kiepLijnSync" style="background:#1565c0" onclick="ctUitdraaiKies()">🖨️ Uitdraai: gekiept en gescand per lijn</button>' : ''}
     ${verborgen.length ? `<button class="lpMeer" onclick="LPO.alle=!LPO.alle;kiepVerversen()">${LPO.alle ? '▲ Niet-geplande lijnen verbergen' : `▼ Niet-geplande lijnen (${verborgen.length})`}</button>` : ''}
     ${beh ? '<button class="kiepLijnSync" style="background:#37474f" onclick="ssorKoppelInstellen()">🔗 App-lijnen koppelen aan SSOR-lijnen</button>' : ''}
@@ -12406,6 +12408,7 @@ async function lijnPopOpslaan() {
   if (error) { toast(/ssor_lijn_opdracht|schema cache/i.test(error.message) ? 'Draai eerst ssor-lijnen.sql in Supabase' : foutTekst(error), 1); lijnPopTeken(); return; }
   // opgeslagen: de pop-up gaat dicht, de rest gebeurt op de achtergrond (de uitvoerder op de Control Tower-pc kijkt elke minuut)
   const id = data, appLijn = LP.appLijn, ssorLijn = LP.ssorLijn, pid = LP.pid, leegGezegd = LP.leegGezegd;
+  const wissel = String(LP.st?.partij || '').trim() !== String(LP.partijNaam || '').trim() || !!LP.st?.gestopt;
   toast(`⏳ ${lijnKort(appLijn)} wordt in SSOR gezet (op de achtergrond)`);
   // gewisseld naar de partij waar de kieper al mee begonnen is: in de app nu ook de lijn omzetten (de wachtende partij gaat erop)
   const ast = (S.lijnStand || {})[appLijn];
@@ -12419,6 +12422,7 @@ async function lijnPopOpslaan() {
     S.ssorL.opdrachten = [o, ...(S.ssorL.opdrachten || []).filter(x => x.id !== o.id)];
     if (o.status === 'klaar' || o.status === 'fout') { clearInterval(poll);
       if (o.status === 'klaar') { try { navigator.vibrate?.(80); } catch {} toast(`✔ ${lijnKort(appLijn)} staat in SSOR`);
+        if (pid && wissel && isCtPlek()) setTimeout(() => lsA4Lijn(appLijn, pid, true), 800);   // 22 dec: per sortering een A4
         if (o.dagtaak_id && S.ssorL?.dagtaken) S.ssorL.dagtaken = S.ssorL.dagtaken.map(d => +d.id === +o.dagtaak_id ? {...d, op_lijn: ssorLijn} : d.op_lijn === ssorLijn ? {...d, op_lijn: null} : d);
         ssorLijnenLaden(true).catch(() => {}); }
       else toast(`⚠️ ${lijnKort(appLijn)}: ${o.fout || 'niet gelukt in SSOR'}`, 1); }
@@ -20053,6 +20057,10 @@ function pkSortKies(code, y, opties, al) {
     };
   });
 }
+// de eerste (unieke) palletkaart van een pallet van de lijn: het hele vlak in de kleur van het kistje
+const pkBladenKleur = e => { const v = e.data || {}, kl = SSOR_KLEUR_CSS[v.kaartkleur] || kleurVanNaam(v.kaartkleur) || ''; if (!kl) return pkBladen(e, 1);
+  const tk = etTekstKleur(kl);
+  return `<style>.pkKleur,.pkKleur .etBlad,.pkKleur .etT td,.pkKleur .etT th{background:${kl} !important;color:${tk} !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pkKleur svg{background:#fff}</style><div class="etPagina pkKleur" style="background:${kl}">${etPalletHtml(v, e.code, e.nr)}</div>`; };
 const pkBladen = (e, n) => Array(n).fill(`<div class="etPagina">${etPalletHtml(e.data || {}, e.code, e.nr)}</div>`).join('');
 async function pkKaartMaken(box, y, k) {
   if (PK.bezig) { toast('Even wachten, de vorige palletkaart wordt nog gemaakt…', 1); return; }
@@ -20725,26 +20733,37 @@ async function lsSsor(lijn, pid) {
 
 // ---- klein kaartje: batch, soort, sortering en de code van de planregel (SK + nummer) ----
 function lsKaartHtml(r) {
-  const y = lsPartij(r.partij_id), kl = SSOR_KLEUR_CSS[r.kaartkleur] || kleurVanNaam(r.kaartkleur) || '#fff', code = 'SK' + r.kaart_nr;
+  // 22 dec: per sortering één A4, het hele vlak in de kleur van het kistje; 5 vakken: soort, sortering, batch, stapel, barcode (zo groot mogelijk)
+  // 22 dec: het vak Soort in de kleur van de soort (zoals op de palletkaart), het vak Sortering in de kleur van de sortering (kistje)
+  const y = lsPartij(r.partij_id), code = 'SK' + r.kaart_nr;
   const ras = y ? (partijRas(y) || '') : r.ras || '', batch = y ? (y.batch || y.nak || '') : r.batch || '', sort = [r.sortering, r.maat].filter(Boolean).join(' ');
-  let per = +r.planten_per_fe || null; if (!per) { try { per = spPerKist(r.sortering, r.partij_id)[0] || null; } catch {} }
-  return `<div class="skBlad"><div class="skRas" style="font-size:${etPt(ras, 80, 11)}pt">${esc(ras)}</div>
-    <div class="skVak"><span>Batch</span><b style="font-size:${etPt(batch, 96, 8)}pt">${esc(batch)}</b></div>
-    <div class="skVak"><span>Sortering</span><b style="font-size:${etPt(sort, 96, 9)}pt">${esc(sort)}</b></div>
-    <div class="skVak"><span>Per kist</span><b style="font-size:72pt">${per ? getal(per) : '?'}</b></div>
-    <div class="skVoet">${bcBlok(code, 150, 30, 22)}<small>${esc(lijnKort(r.lijn))} · ${etDatum(vandaag())} · ${r.stapelhoogte || '?'} kistjes per pallet</small></div></div>`;
+  const klS = (() => { try { return etKleur(ras); } catch { return ''; } })() || '#ffffff';
+  const klK = SSOR_KLEUR_CSS[r.kaartkleur] || kleurVanNaam(r.kaartkleur) || (() => { try { return etSorteerKleur({ras, sortering: r.sortering}); } catch { return ''; } })() || '#ffffff';
+  const vlak = kl => `background:${kl};color:${etTekstKleur(kl)}`;
+  const stapel = r.stapelhoogte ? `${getal(+r.stapelhoogte)}` : '?';
+  return `<div class="skBlad">
+    <div class="skVak" style="${vlak(klS)}"><span>Soort</span><b style="font-size:${etPt(ras, 80, 11)}pt">${esc(ras)}</b></div>
+    <div class="skVak" style="${vlak(klK)}"><span>Sortering${r.kaartkleur ? ' · ' + esc(r.kaartkleur) : ''}</span><b style="font-size:${etPt(sort, 80, 10)}pt">${esc(sort)}</b></div>
+    <div class="skVak"><span>Batchnummer</span><b style="font-size:${etPt(batch, 80, 9)}pt">${esc(batch)}</b></div>
+    <div class="skVak"><span>Stapel (kistjes per pallet)</span><b style="font-size:72pt">${esc(stapel)}</b></div>
+    <div class="skVak skCode"><div class="skWit">${bcBlok(code, 170, 58, 26)}</div><small>${esc(lijnKort(r.lijn))} · ${etDatum(vandaag())}</small></div></div>`;
 }
-const LS_KAART_CSS = `@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:#fff;font-family:Arial,sans-serif}
-  .skBlad{width:194mm;height:280mm;box-sizing:border-box;display:flex;flex-direction:column;gap:4mm;page-break-after:always;break-after:page;overflow:hidden}
-  .skBand{font:700 26pt Arial;text-align:center;padding:3mm;border:.8mm solid #000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .skRas{font-weight:700;line-height:1.05;text-align:center;overflow-wrap:anywhere}
-  .skVak{display:flex;flex-direction:column;align-items:center;border-top:.6mm solid #000;padding-top:2mm}
-  .skVak span{font-size:16pt;color:#333}.skVak b{line-height:1.05;text-align:center;overflow-wrap:anywhere}
-  .skVoet{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:2mm}.skVoet small{font-size:13pt}`;
+const LS_KAART_CSS = `@page{size:A4 portrait;margin:0}html,body{margin:0;background:#fff;font-family:Arial,sans-serif}
+  .skBlad{width:210mm;height:296mm;box-sizing:border-box;padding:8mm;display:grid;grid-template-rows:1fr 1fr 1fr 1fr 1.9fr;page-break-after:always;break-after:page;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .skVak{display:flex;flex-direction:column;align-items:center;justify-content:center;border:.8mm solid #000;-webkit-print-color-adjust:exact;print-color-adjust:exact;margin-top:-.8mm;padding:1mm 3mm;overflow:hidden;min-height:0}
+  .skVak span{font-size:15pt;opacity:.85}.skVak b{line-height:1.02;text-align:center;overflow-wrap:anywhere}
+  .skCode{gap:2mm}.skWit{background:#fff;color:#000;padding:2mm 4mm}.skCode small{font-size:13pt}`;
 function lsPrintStil(html, css) {
   const doc = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Kaartje</title><style>${css}</style></head><body>${html}</body></html>`;
   const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
   fr.contentDocument.write(doc); fr.contentDocument.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch {} setTimeout(() => fr.remove(), 3000); }, 500);
+}
+function lsA4Lijn(lijn, pid, stil) {
+  const rijen = lsRegels(lijn, pid).filter(r => r.kaart_nr != null);
+  if (!rijen.length) { if (!stil) toast('Voor deze partij staat op deze lijn niets op het sorteerplan (of draai eerst 2026-12-16-sorteerplan-printstation.sql)', 1); return 0; }
+  lsPrintStil(rijen.map(lsKaartHtml).join(''), LS_KAART_CSS);
+  rijen.forEach(r => { LST.kaartjes.n[r.id] = (LST.kaartjes.n[r.id] || 0) + 1; }); try { pkLsZet('lijnstation_kaartjes', JSON.stringify(LST.kaartjes)); } catch {}
+  toast(`🖨️ ${rijen.length} A4'tje${rijen.length === 1 ? '' : 's'} voor ${lijnKort(lijn)} (${rijen.map(r => r.sortering).join(', ')})`); return rijen.length;
 }
 function lsKaartje(id) {
   const r = SPK.rijen.find(x => x.id === id); if (!r) { toast('Deze regel staat niet (meer) op het plan', 1); return; }
@@ -20787,15 +20806,16 @@ async function lsScan(raw) {
     const y = lsPartij(r.partij_id) || {}, sp = (() => { try { return kkSortSplits(r.sortering) || {}; } catch { return {}; } })();
     const d = {datum: vandaag(), ras: partijRas(y) || r.ras || '', batch: y.batch || r.batch || r.nak || '', klasse: y.klasse || '', perceel: r.perceel || partijPerceelNaam(y) || y.perceel_tekst || '',
       bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || r.sortering || '', maat: r.maat || '', fust: r.fust || '', per_kist: r.planten_per_fe || sp.per || lpPerKist(r.sortering, r.partij_id) || '',
-      kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, sorteerkaart: code, kaartkleur: r.kaartkleur || '', station: naar || PS_NAAM || '', gescand_door: naamMe()};
+      kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, sorteerkaart: code, kaartkleur: r.kaartkleur || '', station: naar || PS_NAAM || '', gescand_door: naamMe(),
+      rest: 'wacht'};   // 22 dec: eerst één kaart (in kleur), de andere 3 als de heftruck de pallet scant
     const {rijen, fout} = await etNummersMaken('pallet', 1, r.partij_id || null, d);
     if (fout || !rijen?.length) throw fout || new Error('palletkaart maken mislukt');
-    const e = rijen[0], bladen = pkBladen(e, LS_KAART_N);
+    const e = rijen[0], bladen = pkBladen(e, 1);
     if (naar) {
-      const {error: f} = await sb.from('print_opdrachten').insert({station: naar, titel: `Palletkaart ${e.code} (${LS_KAART_N}×)`, html: bladen, door: naamMe()});
+      const {error: f} = await sb.from('print_opdrachten').insert({station: naar, titel: `Palletkaart ${e.code} (1×)`, html: bladen, door: naamMe()});
       if (f) throw new Error(`pallet ${e.code} is gemaakt, maar de printopdracht ging niet weg (${foutTekst(f)}). Print hem opnieuw vanaf de pc achter.`);
-      meld(`🧱 Pallet ${e.code} · ${d.ras} ${d.batch} · ${d.sortering}: ${LS_KAART_N} palletkaarten komen uit bij ${naar}`);
-    } else { etPrintVenster(bladen, true); meld(`🧱 Pallet ${e.code}: ${LS_KAART_N} palletkaarten`); }
+      meld(`🧱 Pallet ${e.code} · ${d.ras} ${d.batch} · ${d.sortering}: palletkaart komt uit bij ${naar}; de andere ${PK_REST_N} als de heftruck hem scant`);
+    } else { etPrintVenster(bladen, true); meld(`🧱 Pallet ${e.code}: palletkaart; de andere ${PK_REST_N} als de heftruck hem scant`); }
     lsLogBij({pallet: e.code, tekst: `${code} → ${e.code} · ${d.ras} ${d.batch} · ${d.sortering}${naar ? ' → ' + naar : ''}`});
     try { navigator.vibrate?.(60); } catch {}
   } catch (x) { lsLogBij({fout: true, tekst: `${code}: ${foutTekst(x)}`}); meld(`${code}: ${foutTekst(x)}`, 1); try { navigator.vibrate?.([90, 60, 90]); } catch {} }
@@ -21318,6 +21338,7 @@ async function hfScan(raw, cam) {
       hfPalErbij(e);
       if (HF.palTel >= 3) { HF.palTel = 0; await hfPalletAanpassen(e); return; }
       hfMeld(`Pallet ${e.nr} heb je al gescand · nog ${3 - HF.palTel} keer = kistjes erbij of eraf`); return; }
+    if (pkRestWacht(e) && e.data?.sorteerkaart) pkRestPrint(e, {n: +e.data.kistjes || 0}).catch(() => {});
     try { const {data} = await sb.from('etiketten').select('*').eq('op_pallet', e.code); if (data?.length) { const ids = new Set(data.map(x => x.id)); S.etiketten = [...data, ...(S.etiketten || []).filter(x => !ids.has(x.id))]; } } catch {}
     if (HF.kist.some(k => k.n > 0 && !k.pal)) {   // kistjes in je hand → op deze pallet
       if (pkRestWacht(e)) pkRestPrint(e, {n: HF.kist.filter(k => k.n > 0 && !k.pal && !k.af).reduce((a, k) => a + k.n, 0)}).catch(() => {});
