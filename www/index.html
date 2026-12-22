@@ -5960,7 +5960,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v468';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v469';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12098,8 +12098,8 @@ async function ctAlleStarten() {
     hand.length ? `Ter controle (scherm gaat één voor één open, ingevuld volgens het plan):<br>${hand.map(t).join('<br>')}` : '', al.length ? `<small>Overgeslagen: ${al.map(r => esc(lijnKort(r.lijn)) + ' (' + r.waarom + ')').join(', ')}</small>` : ''].filter(Boolean).join('<br><br>'), 'Starten')) return;
   let fout = 0;
   for (const r of auto) {
-    const {error} = await sb.rpc('ssor_lijn_opdracht', {p_ssor_lijn: r.sl, p_partij: r.st.partij, p_perceel: r.st.perceel || null, p_kleuren: r.st.kleuren, p_partij_id: r.pid, p_app_lijn: r.lijn, p_dagtaak_id: r.dag, p_soort: 'lijn_instellen'});
-    if (error) { fout++; toast(`${lijnKort(r.lijn)}: ${foutTekst(error)}`, 1); }
+    const {data: opId, error} = await sb.rpc('ssor_lijn_opdracht', {p_ssor_lijn: r.sl, p_partij: r.st.partij, p_perceel: r.st.perceel || null, p_kleuren: r.st.kleuren, p_partij_id: r.pid, p_app_lijn: r.lijn, p_dagtaak_id: r.dag, p_soort: 'lijn_instellen'});
+    if (error) { fout++; toast(`${lijnKort(r.lijn)}: ${foutTekst(error)}`, 1); } else ctA4NaKlaar(opId, r.lijn, r.pid);
   }
   if (auto.length) toast(`▶ ${auto.length - fout} ${auto.length - fout === 1 ? 'lijn wordt' : 'lijnen worden'} gestart (op de achtergrond)`);
   ctVolgen(); await ssorLijnenLaden(true).catch(() => {}); kiepVerversen();
@@ -12180,14 +12180,25 @@ async function ctUitdraai() {
   const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
   fr.contentDocument.write(html); fr.contentDocument.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch {} setTimeout(() => fr.remove(), 2000); }, 500);
 }
+// opdracht volgen tot hij klaar is en dan op de Control Tower-pc de A4'tjes per sortering printen
+function ctA4NaKlaar(id, lijn, pid) {
+  if (!id || !pid || !isCtPlek()) return; const t0 = Date.now();
+  const kijk = async () => { if (Date.now() - t0 > 20 * 60e3) return;
+    try { const {data: o} = await sb.from('ssor_opdrachten').select('id,status').eq('id', id).maybeSingle();
+      if (o?.status === 'klaar') { lsA4Lijn(lijn, pid, true); return; } if (o?.status === 'fout') return; } catch {}
+    setTimeout(kijk, 6000); };
+  setTimeout(kijk, 6000);
+}
+const ssorPartijId = st => { const y = st?.partij && (S.partijen || []).find(z => [z.nak, z.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim())); return y?.id || null; };
 async function lijnStartNu(lijn) {
   const sl = ssorLijnVan(lijn); if (!sl) return;
   const st = ssorStandVan(sl) || {}, dt = (S.ssorL?.dagtaken || []).find(d => +d.id === +st.dagtaak_id);
   if (!st.partij || !st.kleuren?.length || !dt) { toast('Kies eerst de partij, kistjes en de dagtaak van vandaag'); return lijnPopOpen(lijn); }
   if (!await bevestigJa(`▶ ${lijnKort(lijn)} starten?`, `Met partij <b>${esc(st.partij)}</b>${st.perceel ? ' · ' + esc(st.perceel) : ''} en dagtaak <b>${esc(dagtaakTekst(dt))}</b>, zoals het nu in de Control Tower staat.`, 'Starten')) return;
   const app = (S.lijnStand || {})[lijn];
-  const {error} = await sb.rpc('ssor_lijn_opdracht', {p_ssor_lijn: sl, p_partij: st.partij, p_perceel: st.perceel || null, p_kleuren: st.kleuren, p_partij_id: app?.partij_id || null, p_app_lijn: lijn, p_dagtaak_id: st.dagtaak_id, p_soort: 'lijn_instellen'});
+  const {data: opId, error} = await sb.rpc('ssor_lijn_opdracht', {p_ssor_lijn: sl, p_partij: st.partij, p_perceel: st.perceel || null, p_kleuren: st.kleuren, p_partij_id: app?.partij_id || null, p_app_lijn: lijn, p_dagtaak_id: st.dagtaak_id, p_soort: 'lijn_instellen'});
   if (error) { toast(foutTekst(error), 1); return; }
+  ctA4NaKlaar(opId, lijn, app?.partij_id || ssorPartijId(st));
   toast(`⏳ ${lijnKort(lijn)} wordt gestart (op de achtergrond)`); ctVolgen(); await ssorLijnenLaden(true).catch(() => {}); kiepVerversen();
 }
 // Control Tower-pc: zolang er een opdracht loopt het overzicht elke 8 seconden verversen (ook als er geen venster open is)
@@ -12420,7 +12431,7 @@ async function lijnPopOpslaan() {
   if (error) { toast(/ssor_lijn_opdracht|schema cache/i.test(error.message) ? 'Draai eerst ssor-lijnen.sql in Supabase' : foutTekst(error), 1); lijnPopTeken(); return; }
   // opgeslagen: de pop-up gaat dicht, de rest gebeurt op de achtergrond (de uitvoerder op de Control Tower-pc kijkt elke minuut)
   const id = data, appLijn = LP.appLijn, ssorLijn = LP.ssorLijn, pid = LP.pid, leegGezegd = LP.leegGezegd;
-  const wissel = String(LP.st?.partij || '').trim() !== String(LP.partijNaam || '').trim() || !!LP.st?.gestopt;
+  const wissel = true;   // 22 dec: ook bij starten (niet alleen bij wisselen) de A4'tjes per sortering
   toast(`⏳ ${lijnKort(appLijn)} wordt in SSOR gezet (op de achtergrond)`);
   // gewisseld naar de partij waar de kieper al mee begonnen is: in de app nu ook de lijn omzetten (de wachtende partij gaat erop)
   const ast = (S.lijnStand || {})[appLijn];
