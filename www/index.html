@@ -1245,6 +1245,7 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .lpRegel.uit{border-color:#546e7a;background:#263238}.lpRegel.uit .st{background:#455a64}.lpRegel.wissel{border-color:#ffb74d;background:#4a3410}.lpRegel.wissel .st{background:#ef6c00}.lpRegel.bezig .st{background:#1565c0}.lpRegel.geen{opacity:.6}.lpRegel.fout{border-color:#e57373}.lpRegel.fout .st{background:#c62828}.lpRegel.geen .st{background:#5d4037}
 .lpBlok.open{border:2px solid #ffd54f;border-radius:14px;padding:8px}.lpDicht,.lpMeer{width:100%;padding:10px;margin:4px 0 6px;border:0;border-radius:10px;background:#37474f;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .lpAlle{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 12px}.lpAlle button{padding:20px 14px;border:0;border-radius:14px;font:inherit;font-size:19px;font-weight:800;color:#fff;cursor:pointer}.lpAlle .start{background:#2e7d32;box-shadow:inset 0 0 0 3px #a5d6a7}.lpAlle .stop{background:#c62828;box-shadow:inset 0 0 0 3px #ef9a9a}
+.psRollen{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}.psRol{padding:9px 12px;border-radius:10px;border:2px solid #b0bec5;background:#fff;color:#37474f;font:inherit;font-weight:700;cursor:pointer}.psRol.aan{border-color:#2e7d32;background:#e8f5e9;color:#1b5e20}
 .lpBlok{margin:8px 0}.lpBlok .lpKaart{margin:0}.lpActies{display:flex;gap:8px;margin-top:6px}.lpActies button{flex:1;padding:13px;border-radius:10px;border:0;font:inherit;font-weight:700;cursor:pointer;background:#37474f;color:#fff}.lpActies button.start{background:#2e7d32}.lpActies button.stop{background:#c62828}.lpVink{display:block;width:100%;margin-top:6px;padding:14px;border-radius:10px;border:2px solid #ffb74d;background:#2b2416;color:#fff;font:inherit;font-size:17px;font-weight:700;text-align:left;cursor:pointer}.lpVink.aan{border-color:#66bb6a;background:#1b3d22}
 .lpKlaar{margin-top:6px;padding:8px 10px;border-radius:8px;background:#1b3d22;color:#a5d6a7}.lpPlan button.klaar{border-color:#66bb6a;background:#1b3d22;opacity:.85}.lpActies button.wissel{background:#ef6c00;font-size:17px;padding:16px}
 .lpKaart{display:block;width:100%;text-align:left;background:#22412c;border:2px solid #2e7d32;color:#fff;border-radius:12px;padding:12px;margin:8px 0;font:inherit;cursor:pointer}.lpKop{display:flex;justify-content:space-between;gap:8px;font-size:18px;margin-bottom:4px}.lpKop small{font-size:13px;opacity:.75;align-self:center}
@@ -5958,7 +5959,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v458';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v461';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -11804,6 +11805,7 @@ function sorteerLijnenNieuw() {
   if (!(mag('voorraad_beheren') || magInstellingen()) || Date.now() - sorteerLijnenNieuwT < 60000) return;
   const oud = sorteerLijnenOpgeslagen(); if (!oud.length) return;   // nog geen lijst: die wordt al uit SSOR opgebouwd
   const zie = new Set(oud.map(String)), nieuw = new Set();
+  sorteerLijnenUit().forEach(x => zie.add(x));   // uitgezet = niet vanzelf terugzetten
   (S.ssorL?.lijnen || []).forEach(l => { if (l?.naam && !zie.has(String(l.naam))) nieuw.add(String(l.naam)); });
   Object.values(sorCache || {}).forEach(c => (c?.data?.regels || []).forEach(r => { if (r.lijn && !zie.has(String(r.lijn))) nieuw.add(String(r.lijn)); }));
   if (!nieuw.size) return;
@@ -11978,6 +11980,7 @@ const ssorKoppeling = () => { try { return JSON.parse(S.inst?.ssor_lijn_koppelin
 const LIJN_SSOR = true;   // lijnen in SSOR besturen vanuit de app (weer aan, 21 dec 2026)
 const magLijnenSsor = () => LIJN_SSOR && !archief && (isKiep() || isKoelcelPlek?.() || recht('lijnen_instellen') || recht('voorraad_beheren') || isBeheerder());
 // de SSOR-lijn bij een app-lijn: eerst de vaste koppeling, anders alleen bij precies dezelfde naam
+const sorteerLijnenUit = () => { const u = ssorKoppeling().__uit; return Array.isArray(u) ? u.map(String) : []; };
 const ssorLijnVan = appLijn => { const k = ssorKoppeling()[appLijn]; if (k) return k; const l = (S.ssorL?.lijnen || []).find(x => x.naam === appLijn); return l ? l.naam : ''; };
 async function ssorLijnenLaden(forceer) {
   if (!forceer && S.ssorL && Date.now() - S.ssorL.t < 60000) return S.ssorL;
@@ -12267,8 +12270,8 @@ function kiepLijnenHtml() {
         ${op ? `<div>${ssorOpdrachtStatus(op)}</div>` : ''}${app?.wacht_partij_id ? `<div style="color:#ffb74d">⏳ Kieper is begonnen met ${esc(lsPartijTekst(app.wacht_partij_id, app.wacht_ras))}: wissel als de lijn leeg is</div>` : ''}</button>${planH}${acties}${a4}</div>`; }).join('') || '<div class="kiepUitleg">Nog geen sorteerlijnen opgegeven.</div>'}
     ${ct ? '<button class="kiepLijnSync" style="background:#1565c0" onclick="ctUitdraaiKies()">🖨️ Uitdraai: gekiept en gescand per lijn</button>' : ''}
     ${verborgen.length ? `<button class="lpMeer" onclick="LPO.alle=!LPO.alle;kiepVerversen()">${LPO.alle ? '▲ Niet-geplande lijnen verbergen' : `▼ Niet-geplande lijnen (${verborgen.length})`}</button>` : ''}
-    ${beh ? '<button class="kiepLijnSync" style="background:#37474f" onclick="ssorKoppelInstellen()">🔗 App-lijnen koppelen aan SSOR-lijnen</button>' : ''}
-    ${beh || !isTabletPlek() ? `<button class="kiepLijnSync" style="background:${isCtPlek() ? '#2e7d32' : '#37474f'}" onclick="ctPlekZet(${!isCtPlek()})">${isCtPlek() ? '✓ Dit is de Control Tower-pc (uitzetten)' : '🖥️ Dit is de Control Tower-pc'}</button>` : ''}
+    ${beh ? '<button class="kiepLijnSync" style="background:#37474f" onclick="sorteerLijnenInstellen()">⚙️ Welke lijnen zijn actief?</button><button class="kiepLijnSync" style="background:#37474f" onclick="ssorKoppelInstellen()">🔗 App-lijnen koppelen aan SSOR-lijnen</button>' : ''}
+    ${!isCtAccount() && (beh || !isTabletPlek()) ? `<button class="kiepLijnSync" style="background:${isCtPlek() ? '#2e7d32' : '#37474f'}" onclick="ctPlekZet(${!isCtPlek()})">${isCtPlek() ? '✓ Dit is de Control Tower-pc (uitzetten)' : '🖥️ Dit is de Control Tower-pc'}</button>` : ''}
     <div class="kiepUitleg" style="opacity:.6">SSOR bijgewerkt: ${D.stand?.[0]?.bijgewerkt ? datumKort(D.stand[0].bijgewerkt) + ' ' + tijdKort(D.stand[0].bijgewerkt) : 'nog niet'} (elk half uur, of na ✔)</div>`;
 }
 // beheer: welke app-lijn hoort bij welke SSOR-lijn (PRODUCTIONLINE.NAME = tabblad in de Control Tower)
@@ -12281,9 +12284,10 @@ async function ssorKoppelInstellen() {
     ...app.map((n, i) => ({k: 'l' + i, label: lijnKort(n) + '  (' + n + ')', type: 'select', waarde: k[n] || (sl.includes(n) ? n : ''), opties: [['', '— niet gekoppeld —'], ...sl.map(x => [x, x])]}))], 'Opslaan');
   if (!w) return;
   const obj = {}; app.forEach((n, i) => { if (w['l' + i]) obj[n] = w['l' + i]; });
+  if (sorteerLijnenUit().length) obj.__uit = sorteerLijnenUit();
   const {error} = await sb.rpc('zet_instelling', {p_sleutel: 'ssor_lijn_koppeling', p_waarde: JSON.stringify(obj)});
   if (error) { toast(/Onbekende instelling/.test(error.message) ? 'Draai eerst ssor-lijnen.sql in Supabase' : foutTekst(error), 1); return; }
-  S.inst = {...(S.inst || {}), ssor_lijn_koppeling: JSON.stringify(obj)}; toast(`🔗 ${Object.keys(obj).length} lijnen gekoppeld`); kiepVerversen();
+  S.inst = {...(S.inst || {}), ssor_lijn_koppeling: JSON.stringify(obj)}; toast(`🔗 ${Object.keys(obj).filter(x => x !== '__uit').length} lijnen gekoppeld`); kiepVerversen();
 }
 // partij uit een gescande code (box, pallet of kistkaart)
 async function lijnPartijUitCode(raw) {
@@ -12434,15 +12438,44 @@ async function kiepZetLijn(n) {
   const {error} = await sb.rpc('zet_kiep_lijn', {p_lijn: nieuw}); if (error) { toast(/zet_kiep_lijn|schema cache/i.test(error.message) ? 'Draai eerst sorteerlijnen.sql in Supabase' : foutTekst(error), 1); return; }
   if (p) p.kiep_lijn = nieuw || null; try { localStorage.setItem('kiepLijn', nieuw); } catch {} toast(nieuw ? `🏭 Je kiept nu op ${lijnKort(nieuw)}` : 'Geen lijn gekozen'); kiepVerversen();
 }
+// 22 dec: welke lijnen hebben we / zijn actief. Aangevinkt = actief (overal te kiezen); uit = verborgen en komt niet vanzelf terug uit SSOR.
+const SLI = {aan: null};
 async function sorteerLijnenInstellen() {
-  const nu = sorteerLijnen();
-  const w = await formulier('🏭 Sorteerlijnen', [{type: 'uitleg', waarde: 'Eén lijn per regel. Gebruik dezelfde namen als in SSOR (bijv. "HAL - Lijn/linia 1a"), dan kunnen de kiep en het sorteren later per lijn naast elkaar gezet worden.'},
-    {k: 'lijnen', label: 'Lijnen', type: 'textarea', rows: 10, waarde: nu.join('\n'), placeholder: 'HAL - Lijn/linia 1a\nHAL - Lijn/linia 1b\nKAS - Team K1'}], 'Opslaan');
-  if (!w) return;
-  const l = [...new Set(String(w.lijnen || '').split('\n').map(x => x.trim()).filter(Boolean))];
-  const {error} = await sb.rpc('zet_instelling', {p_sleutel: 'sorteerlijnen', p_waarde: JSON.stringify(l)});
+  await ssorLijnenLaden(true).catch(() => {});
+  const nu = sorteerLijnenOpgeslagen().length ? sorteerLijnenOpgeslagen().map(String) : sorteerLijnen().map(String);
+  const alle = [...new Set([...nu, ...sorteerLijnenUit(), ...(S.ssorL?.lijnen || []).map(l => String(l.naam || '')).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'nl', {numeric: true}));
+  SLI.aan = new Set(nu); SLI.alle = alle; sliTeken();
+}
+function sliTeken() {
+  let el = $('#sliPop'); if (!el) { el = document.createElement('div'); el.id = 'sliPop'; document.body.appendChild(el); }
+  el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  const knop = x => { const a = SLI.aan.has(x), j = esc(JSON.stringify(x));
+    return `<button onclick='SLI.aan.has(${j})?SLI.aan.delete(${j}):SLI.aan.add(${j});sliTeken()' style="padding:10px 12px;border-radius:10px;border:2px solid ${a ? '#1565c0' : '#b0bec5'};background:${a ? '#1565c0' : '#fff'};color:${a ? '#fff' : '#455a64'};font:inherit;font-weight:700;cursor:pointer">${a ? '✓ ' : ''}${esc(lijnKort(x))}</button>`; };
+  el.innerHTML = `<div style="background:#fff;color:#111;border-radius:16px;padding:18px;max-width:900px;width:100%;max-height:90vh;overflow:auto">
+    <div style="font-size:20px;font-weight:800">🏭 Welke lijnen zijn actief?</div>
+    <p class="hint" style="margin:6px 0 10px">Tik een lijn aan of uit. Alleen de actieve lijnen zie je bij "Ik kiep op", de sorteerplanning, het printstation en de Lijnen. Uitgezette lijnen komen niet vanzelf terug uit SSOR.</p>
+    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="knop licht klein" style="width:auto" onclick="SLI.alle.forEach(x=>SLI.aan.add(x));sliTeken()">Alles aan</button>
+      <button class="knop licht klein" style="width:auto" onclick="SLI.alle.filter(x=>/^HAL/i.test(lijnKort(x))).forEach(x=>SLI.aan.add(x));SLI.alle.filter(x=>!/^HAL/i.test(lijnKort(x))).forEach(x=>SLI.aan.delete(x));sliTeken()">Alleen HAL</button>
+      <button class="knop licht klein" style="width:auto" onclick="SLI.aan.clear();sliTeken()">Alles uit</button>
+      <button class="knop licht klein" style="width:auto" onclick="sliNieuw()">＋ Lijn toevoegen</button></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">${SLI.alle.map(knop).join('')}</div>
+    <div style="display:flex;gap:10px;margin-top:16px"><button class="knop licht" onclick="$('#sliPop').remove()">Annuleren</button><button class="knop" onclick="sliOpslaan()">💾 Opslaan (${SLI.aan.size} actief)</button></div></div>`;
+}
+async function sliNieuw() {
+  const w = await formulier('＋ Lijn toevoegen', [{k: 'n', label: 'Naam van de lijn (zoals in SSOR, bijv. "HAL 3b")', waarde: ''}], 'Toevoegen', r => r.n?.trim() ? '' : ['Vul een naam in', 'n']);
+  if (!w) return; const n = w.n.trim(); if (!SLI.alle.includes(n)) SLI.alle.push(n); SLI.aan.add(n); sliTeken();
+}
+async function sliOpslaan() {
+  const aan = SLI.alle.filter(x => SLI.aan.has(x)), uit = SLI.alle.filter(x => !SLI.aan.has(x));
+  if (!aan.length) { toast('Zet minstens één lijn aan', 1); return; }
+  const {error} = await sb.rpc('zet_instelling', {p_sleutel: 'sorteerlijnen', p_waarde: JSON.stringify(aan)});
   if (error) { toast(/Onbekende instelling/.test(error.message) ? 'Draai eerst sorteerlijnen.sql in Supabase' : foutTekst(error), 1); return; }
-  S.inst = {...(S.inst || {}), sorteerlijnen: JSON.stringify(l)}; toast(`🏭 ${l.length} sorteerlijnen opgeslagen`); kiepVerversen();
+  const k = {...ssorKoppeling(), __uit: uit};
+  const r2 = await sb.rpc('zet_instelling', {p_sleutel: 'ssor_lijn_koppeling', p_waarde: JSON.stringify(k)});
+  S.inst = {...(S.inst || {}), sorteerlijnen: JSON.stringify(aan), ...(r2.error ? {} : {ssor_lijn_koppeling: JSON.stringify(k)})};
+  $('#sliPop')?.remove(); toast(`🏭 ${aan.length} lijnen actief${uit.length ? `, ${uit.length} uitgezet` : ''}`);
+  const kop = $('#modal.open .kbDoos h3')?.textContent || '';
+  if (kop) { try { /Sorteerplan/.test(kop) ? spTeken() : kbTeken(); } catch {} } else render(true);
 }
 function kiepModusKnoppen() {
   return `<div class="kiepModus"><button class="${kiepModus === 'hand' ? 'aan' : ''}" onclick="kiepZetModus('hand')">✋ Handmatig</button><button class="${kiepModus === 'scan' ? 'aan' : ''}" onclick="kiepZetModus('scan')">📷 Scannen</button></div>`;
@@ -19671,7 +19704,7 @@ let psOpdrAan = (() => { try { return localStorage.getItem('printstation_opdrach
 let PS_OPDR_T = 0, PS_LIJST = [], PS_LIJST_T = 0, psOpdrLog = [], psOpdrTimer = null, psOpdrBezig = false;
 const psRollen = () => [psAan && 'box', psPalAan && 'pallet', psOpdrAan && 'opdracht', pkScanAan && 'boxscan', pkRestAan && 'rest', typeof lsAchter !== 'undefined' && lsAchter && 'achter'].filter(Boolean);
 // een pc met het koelcelaccount mag ook printstation zijn (op de heftrucktablet niet)
-const psMagStation = () => !(isTabletPlek() && !isPrintPlek()) || (typeof lsOpPc === 'function' && lsOpPc());
+const psMagStation = () => !(isTabletPlek() && !isPrintPlek()) || isCtAccount() || (typeof lsOpPc === 'function' && lsOpPc());
 const PS_ROL_NAAM = {box: 'boxkaarten', pallet: 'palletkaarten', opdracht: 'opdrachten', boxscan: 'palletkaart bij boxscan', rest: 'palletkaarten na heftruckscan', achter: 'palletkaarten achter (klein kaartje)'};
 async function psAanmelden() {   // elke minuut: "dit station leeft" (tablets zien alleen stations die de laatste 5 minuten iets lieten horen)
   if (!PS_NAAM || !me || !psRollen().length || !psMagStation()) return;
@@ -19798,11 +19831,21 @@ function psBoxHtml() {
         ${r.codes?.length ? `<span class="logknoppen"><button class="weg" title="Opnieuw afdrukken" onclick="etOpnieuw(${esc(JSON.stringify(r.codes))})">🖨️</button></span>` : ''}</div>`).join('')}</div>` : '<p class="hint">Nog geen wagens geprint sinds het aanzetten.</p>'}` : ''}</section>`;
 }
 function psHtml() {
-  if (!magEtiket() || (isTabletPlek() && !isPrintPlek())) return '';
-  const online = PS_LIJST.filter(s => s.naam !== PS_NAAM); if (Date.now() - PS_LIJST_T > 60000) psStations(true).then(() => { if (tab === 'etiketten') render(true); });
+  if (!magEtiket() || (isTabletPlek() && !isPrintPlek() && !isCtAccount())) return '';
+  const online = PS_LIJST.filter(s => s.naam !== PS_NAAM);
+  // 22 dec: in één oogopslag aanvinken wat deze computer print
+  const rol = (aan, fn, tekst, uitleg) => `<button class="psRol ${aan ? 'aan' : ''}" onclick="${fn}(${!aan})" title="${esc(uitleg)}">${aan ? '☑' : '☐'} ${tekst}</button>`;
+  const wat = `<div class="psRollen"><small class="hint" style="width:100%;margin:0">Wat moet er op deze computer geprint worden?</small>
+    ${rol(psAan, 'psZet', '🧾 Boxkaarten van de wagens', 'Zodra de rooier een wagen terugstuurt')}
+    ${rol(psOpdrAan, 'psOpdrZet', '📨 Opdrachten van de tablets', 'Wat ze op een tablet naar dit printstation sturen')}
+    ${rol(pkScanAan, 'pkScanZet', '🧱 Palletkaart bij boxscan', 'Boxkaart scannen = één palletkaart')}
+    ${rol(lsAchter, 'lsAchterZet', '🏷️ Palletkaart bij scannen van het A4', 'Het A4 van de sortering scannen = één palletkaart')}
+    ${rol(pkRestAan, 'pkRestZet', `🧱 Andere ${PK_REST_N} palletkaarten na heftruckscan`, 'Als de heftruck de pallet scant')}
+    ${isCtPlek() ? '<span class="psRol aan" style="cursor:default" title="Gaat vanzelf op de Control Tower-pc">☑ 📄 A4 per sortering bij wisselen</span>' : ''}</div>`; if (Date.now() - PS_LIJST_T > 60000) psStations(true).then(() => { if (tab === 'etiketten') render(true); });
   return `<section class="kaartje psKaart ${psRollen().length ? 'aan' : ''}"><h4 style="margin:0 0 6px">🖨️ Deze computer als printstation</h4>
       <div class="rij" style="align-items:center;gap:10px;margin:0;flex-wrap:wrap"><div style="flex:1;min-width:200px"><small class="hint" style="margin:0">Naam</small><div style="font-size:20px;font-weight:800">${PS_NAAM ? esc(PS_NAAM) : '<span style="color:#c62828">nog geen naam</span>'}</div></div>
         <button class="knop licht klein" style="width:auto" onclick="psNaamZet()">✏️ ${PS_NAAM ? 'Naam wijzigen' : 'Naam geven'}</button></div>
+      ${wat}
       <details class="psUitleg" ${PS_NAAM ? '' : 'open'}><summary>Hoe zet je een computer in als printstation?</summary><ol class="hint" style="margin:6px 0 0 18px;padding:0">
         <li>Open de app op de computer naast de printer en log in met een account dat etiketten mag printen.</li>
         <li>Ga naar <b>Etiketten</b> en geef deze computer hierboven een <b>naam</b> (bijv. Sorteerhal).</li>
@@ -20093,8 +20136,13 @@ async function pkRestPrint(e, k) {
   if (!rij) return;
   Object.assign(e, rij); S.etiketten = [rij, ...(S.etiketten || []).filter(x => x.id !== rij.id)];
   const bladen = pkBladen(rij, PK_REST_N), titel = `Palletkaart ${rij.code} (${PK_REST_N}×)`;
+  // 22 dec: gescand op een computer die zelf deze kaarten print → hier; meer printstations → vragen welke
+  if (pkRestAan && PS_NAAM && psMagStation()) { etPrintVenster(bladen, true); hfMeld(`🖨️ De andere ${PK_REST_N} palletkaarten van ${rij.code} komen hier uit`); return; }
   const l = (await psStations(true)).filter(s => (s.rollen || []).includes('rest'));
-  const naar = l.length ? (l.find(s => s.naam === pkLs('rest_naar', '')) || l[0]).naam : null;
+  let naar = l.length === 1 ? l[0].naam : null;
+  if (l.length > 1) { const bekend = pkLs('rest_naar', ''), opt = [...l].sort((a, b) => (b.naam === bekend) - (a.naam === bekend));
+    naar = await keuze('🖨️ Op welke printer?', `Waar moeten de andere ${PK_REST_N} palletkaarten van ${esc(rij.code)} uitkomen?`, opt.map(s => [s.naam, '🖨️ ' + s.naam]));
+    if (naar) pkLsZet('rest_naar', naar); }
   if (naar) {
     const {error: f} = await sb.from('print_opdrachten').insert({station: naar, titel, html: bladen, door: naamMe()});
     if (!f) { hfMeld(`🖨️ De andere ${PK_REST_N} palletkaarten van ${rij.code} komen uit bij ${naar}`); return; }
@@ -20626,7 +20674,7 @@ async function lsAchterZet(aan) {
   if (aan && !PS_NAAM) { await psNaamZet(); if (!PS_NAAM) return false; }
   lsAchter = !!aan; pkLsZet('lijnstation_achter', aan ? '1' : '0');
   if (aan) toast(`📷 ${PS_NAAM}: hier komen de ${LS_KAART_N} palletkaarten uit als een klein kaartje gescand wordt (hier of op een heftruck)`);
-  try { psAanmelden(); psOpdrCheck(); } catch {} lsVerversen(); return true;
+  try { psAanmelden(); psOpdrCheck(); } catch {} lsVerversen(); if (tab === 'etiketten') render(true); return true;
 }
 async function lsSsorZet(m) {
   if (m === 'aan' && !await bevestigJa('SSOR echt aanpassen?', 'Bij "Lijn is leeg" zet de app dan voor die lijn de nieuwe partij en de kistjes per kaartkleur in de wachtrij van SSOR. Probeer eerst een paar dagen de proef: daar zie je wat hij zou sturen, zonder iets te veranderen.', 'Ja, echt')) return;
@@ -20825,8 +20873,9 @@ async function lsScan(raw) {
 async function lsAchterStation() {
   const l = (await psStations(true)).filter(s => (s.rollen || []).includes('achter'));
   if (!l.length) return null; if (l.length === 1) return l[0].naam;
-  const bekend = pkLs('achter_naar', ''); if (l.some(s => s.naam === bekend)) return bekend;
-  const k = await keuze('🖨️ Welke printer achter?', 'Er staan meer scanplekken achter aan. Waar moeten de palletkaarten uitkomen? (Dit apparaat onthoudt het.)', l.map(s => [s.naam, '🖨️ ' + s.naam]));
+  // 22 dec: meer printers voor hetzelfde: vragen waar (de vorige keuze bovenaan)
+  const bekend = pkLs('achter_naar', ''), opt = [...l].sort((a, b) => (b.naam === bekend) - (a.naam === bekend));
+  const k = await keuze('🖨️ Op welke printer?', 'Er staan meer printstations aan voor deze palletkaart. Waar moet hij uitkomen?', opt.map(s => [s.naam, '🖨️ ' + s.naam]));
   if (k) pkLsZet('achter_naar', k); return k || null;
 }
 // opnieuw printen: dezelfde pallet, geen nieuwe
@@ -28834,7 +28883,7 @@ function spTeken() {
         ${voorstelHtml(li, pi, p)}</div>` : ''}`; };
   m.innerHTML = `<div class="dialoog groot kbDoos"><h3>🗓️ Sorteerplan ${esc(sorDatum(SPB.dag))}</h3>
     <p class="hint" style="margin-top:0">Tik de lijnen aan en kies per lijn de partijen in de volgorde waarin ze gedraaid worden. Je kiest uit wat er staat (❄️ koelcel, 🚜 van het veld, 🌱 nog op het veld). Stapelhoogte, sorteringen, planten per kist en kleuren zijn voorgesteld: pas aan wat niet klopt. Bakken leeg = alles wat er van die partij staat of nog binnenkomt.</p>
-    <label>Op welke lijnen?</label>
+    <label>Op welke lijnen? ${mag('voorraad_beheren') || isBeheerder() ? '<button type="button" class="knop licht klein" style="width:auto;margin-left:8px" onclick="sorteerLijnenInstellen()">⚙️ Welke lijnen zijn actief?</button>' : ''}</label>
     <div class="kbLijnen">${alleL.map(n => `<button type="button" class="${aan.has(n) ? 'aan' : ''}" onclick='spLijn(${esc(JSON.stringify(n))})'>${aan.has(n) ? '✔ ' : ''}${esc(lijnKort(n))}</button>`).join('') || '<span class="hint">Er zijn nog geen sorteerlijnen; geef ze op bij de kieplijst (⚙️).</span>'}</div>
     ${SPB.lijnen.map((L, li) => `<div class="kbBlok"><div class="kbKop">🏭 ${esc(lijnKort(L.lijn))} <small>${L.partijen.length} ${L.partijen.length === 1 ? 'partij' : 'partijen'} · in deze volgorde sorteren</small></div>
       ${L.partijen.map((p, pi) => partij(L, li, p, pi)).join('')}
