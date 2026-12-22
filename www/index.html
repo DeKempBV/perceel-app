@@ -5960,7 +5960,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v465';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v468';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -8437,7 +8437,9 @@ async function schermWakker() {
   // trekker-tablet met een kastje: staat dat kastje uit (3 min niets van gehoord, trekker uit), dan mag de tablet weer slapen
   const tablet = isApparaat() || (typeof TM !== 'undefined' && TM.aan), tr = tablet ? tmTrekker() : null;
   const kastjeUit = !!tr?.kastje_gezien && Date.now() - new Date(tr.kastje_gezien).getTime() > 180e3;
-  const nodig = !kastjeUit && (tablet || !!rijdt || !!volgId);
+  // 22 dec: ook de Control Tower-pc en een printstation houden het scherm (en de pc) wakker zolang de app vooraan staat
+  const station = (() => { try { return isCtPlek() || (!!PS_NAAM && psRollen().length > 0 && psMagStation()); } catch { return false; } })();
+  const nodig = station || (!kastjeUit && (tablet || !!rijdt || !!volgId));
   const ka = window.Capacitor?.Plugins?.KeepAwake;
   if (ka && schermWakker.native !== nodig) { schermWakker.native = nodig; try { await (nodig ? ka.keepAwake() : ka.allowSleep()); } catch {} }
   const s = schermWakker.slot;
@@ -12004,7 +12006,10 @@ async function ssorLijnenLaden(forceer) {
 }
 // wat staat er volgens SSOR op een SSOR-lijn (of volgens de laatste gelukte opdracht als die nieuwer is dan de laatste sync)
 // 22 dec: loopt de lijn vandaag? SSOR geeft geen aan/uit door; een lijn telt als aan als hij niet gestopt is en op een dagtaak van vandaag staat
-const ssorLooptVandaag = (st, gestopt) => { if (!st?.partij || gestopt) return false; const dt = S.ssorL?.dagtaken; if (!Array.isArray(dt)) return true; return !!st.dagtaak_id && dt.some(d => +d.id === +st.dagtaak_id); };
+// aan = niet gestopt en: op een dagtaak van vandaag, óf vanuit de app gestart in de laatste 36 uur (een lijn kan doorlopen op de dagtaak van gisteren)
+const ssorLooptVandaag = (st, gestopt) => { if (!st?.partij || gestopt) return false; const dt = S.ssorL?.dagtaken; if (!Array.isArray(dt)) return true;
+  if (st.dagtaak_id && dt.some(d => +d.id === +st.dagtaak_id)) return true;
+  const naam = st.lijn?.naam; return !!naam && (S.ssorL?.opdrachten || []).some(o => o.ssor_lijn === naam && o.soort === 'lijn_instellen' && o.status === 'klaar' && Date.now() - new Date(o.klaar_op || 0).getTime() < 36 * 36e5); };
 function ssorStandVan(ssorLijn) {
   const D = S.ssorL || {}, l = (D.lijnen || []).find(x => x.naam === ssorLijn); if (!l && !ssorLijn) return null;
   const st = l && (D.stand || []).find(s => +s.lijn_id === +l.id), kl = l ? (D.kleuren || []).filter(k => +k.lijn_id === +l.id) : [];
@@ -12249,7 +12254,7 @@ function kiepLijnenHtml() {
         : opVast(op) ? `<div class="lpKlaar" style="color:#ef9a9a">⚠️ De Control Tower-pc heeft de opdracht van ${tijdKort(op.gemaakt_op)} niet afgemaakt. Kijk of de lijn in de Control Tower open staat (Lijn keuze) en probeer het opnieuw:</div>
           <div class="lpActies"><button class="stop" onclick='lijnStopNu(${j})'>⏹ Lijn stoppen</button><button class="start" onclick='lijnStartNu(${j})'>▶ Lijn starten</button><button onclick='lijnPopOpen(${j})'>✏️ Instellen</button></div>`
         : opBezig(op) ? `<div class="lpKlaar" style="color:#90caf9">⏳ ${op.soort === 'lijn_leeg' ? 'Wordt gestopt' : `Nu live: <b>${esc((() => { const sy = st?.partij && (S.partijen || []).find(z => [z.nak, z.batch].map(v => String(v || '').trim()).includes(String(st.partij).trim())); return sy ? lsPartijTekst(sy.id) : st?.partij ? 'partij ' + st.partij : 'niets'; })())}</b> → wisselt naar <b>${esc(opDoelTekst(op) || '?')}</b>`} (opdracht van ${tijdKort(op.gemaakt_op)}). Dit scherm ververst vanzelf.</div>`
-        : gestopt ? `<div class="lpActies"><button class="start" onclick='lijnStartNu(${j})'>▶ Lijn starten</button><button onclick='lijnPopOpen(${j})'>✏️ Andere partij / kistjes</button></div>`
+        : !ssorLooptVandaag(st, gestopt) && st?.partij ? `<div class="lpActies"><button class="start" onclick='lijnStartNu(${j})'>▶ Lijn starten</button><button onclick='lijnPopOpen(${j})'>✏️ Andere partij / kistjes</button></div>`
         : st?.partij ? `<div class="lpActies"><button class="stop" onclick='lijnStopNu(${j})'>⏹ Lijn stoppen</button></div><div class="lpActies"><button onclick='lijnEindeDag(${j},"leeg")'>🧹 Lijn leeg</button><button onclick='lijnEindeDag(${j},"nacht")'>🌙 Blijft liggen</button></div>`
         : `<div class="lpActies"><button class="start" onclick='lijnPopOpen(${j})'>▶ Lijn instellen en starten</button></div>`;
       // wat er vandaag op deze lijn gepland staat: tik op een partij om in SSOR naar die partij te wisselen
