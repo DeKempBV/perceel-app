@@ -1242,7 +1242,7 @@ body.mwAan #taalKiezer{display:none!important}   /* medewerker-app: taal kiezen 
 .lpScan{background:#1e3a26;border-radius:10px;padding:10px;margin:8px 0}.lpScan button{background:none;border:0;color:#ffcc80;font-size:16px;cursor:pointer}
 .lpPlan{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.lpPlan>small{opacity:.75;margin-right:2px}.lpPlan button{display:flex;flex-direction:column;align-items:flex-start;padding:8px 12px;border-radius:10px;border:2px solid #546e7a;background:#263238;color:#fff;font:inherit;cursor:pointer}.lpPlan button small{opacity:.75;font-size:12px}.lpPlan button.nu{border-color:#43a047;background:#1b3d22}.lpPlan button.wacht{border-color:#ffb74d;background:#4a3410}.lpPlan button:disabled{cursor:default;opacity:.8}
 .lpRegel{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:12px;width:100%;margin:6px 0;padding:14px 16px;border-radius:12px;border:2px solid #2e7d32;background:#22412c;color:#fff;font:inherit;text-align:left;cursor:pointer}.lpRegel .ln{font-size:19px}.lpRegel .sb{font-size:17px;min-width:0}.lpRegel .sb i{opacity:.6}.lpRegel .st{font-weight:800;padding:6px 12px;border-radius:20px;background:#1b5e20;white-space:nowrap}
-.srpHal{margin-top:26px;border:3px solid #1b5e20;padding-top:0;overflow:hidden}.srpHalKop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#1b5e20;color:#fff;margin:0 -14px 12px;padding:10px 14px}.srpHalKop .srpHalNaam{font-size:24px;font-weight:900;letter-spacing:.5px}.srpHalKop .knop.licht{background:#fff;color:#1b5e20}.srpHalKop .rood{color:#ffcdd2}
+.srpHal{margin-top:26px;border:3px solid #1b5e20;padding-top:0;overflow:hidden}.srpHalKop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#1b5e20;color:#fff;margin:0 -14px 12px;padding:10px 14px}.srpHalKop,.kaartje h4.srpHalKop{color:#fff;font-size:15px}.srpHalKop .srpHalNaam{font-size:26px;font-weight:900;letter-spacing:.5px;color:#fff;text-transform:none}.srpHalKop>span:last-child{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#fff}.srpHalKop>span:last-child .knop{margin:0!important}.srpHalKop .knop.licht{background:#fff;color:#1b5e20}.srpHalKop .rood{color:#ffcdd2}
 .prTabel tr.srpSoort td{padding-top:12px;padding-bottom:12px;border-top:3px solid #fff}.prTabel tr.srpSoort .icoon{background:rgba(255,255,255,.85);color:#111}
 .lpRegel .sb small.dg{display:block;font-size:13px;margin-top:3px;opacity:.85}.lpRegel .sb small.dg.ok{color:#a5d6a7}.lpRegel .sb small.dg.mis{color:#ffcc80;opacity:1;font-weight:700}
 .lpDagM{margin:8px 0;padding:10px 12px;border-radius:10px;background:#1e2a30;border:2px solid #546e7a;color:#fff;font-size:15px;line-height:1.5}.lpDagM.ok{border-color:#2e7d32}.lpDagM.mis{border-color:#ffb74d}.lpDagM select{font:inherit;padding:4px 6px;border-radius:6px;max-width:100%}.lpDagUit{color:#ffcc80;margin-top:4px}
@@ -3166,7 +3166,7 @@ const LOG_BLOK = {
   bussen:       {tab: {voertuigen: 1}},
   poten:        {tab: {plantplanning: 1, res_invoer: r => r.soort === 'poten'}},
   kiepen:       {tab: {kiep_planning: 1, res_invoer: r => r.soort === 'kiepen'}},
-  sorteren:     {tab: {res_invoer: r => r.soort === 'sorteren'}},
+  sorteren:     {tab: {kiep_planning: 1, res_invoer: r => r.soort === 'sorteren' || r.soort === 'kiepen'}},
   verkoop:      {tab: {voorraad_bestemmingen: 1, voorraad_reserveringen: 1}},
   instellingen: {tab: {soorten: 1, rassen: 1, seizoenen: 1, machines: 1, middelen: 1}, gb: ['instelling', 'ai', 'wens']}
 };   // vandaag: alles
@@ -5964,7 +5964,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v473';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v474';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -8674,7 +8674,9 @@ function sectieTabsBasis(s) {
     velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(bmoZiet() ? [['bemonsteringen', '🧫', 'Bemonsteringen']] : []), ...(!isApparaat() ? [['percelenregister', '📋', 'Register']] : []), ...(dtlMag() ? [['deelteelt', '🤝', 'Deelteelt']] : []), ...(ziet('weer_bekijken') ? [['water', '💧', 'Beregening']] : []), ...(grwMag() ? [['grondwater', '🚰', 'Grondwater']] : [])],
     werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning'], ...(vtpZiet() ? [['verkoopverwachting', '🔮', 'Verwachting']] : [])],
     poten: [['plantzaai', '🌱', 'Planten en zaaien'], ...(ptrMag() ? [['pootregistratie', '📝', 'Pootregistratie']] : []), ...(resIn ? [['respoten', '🌱', 'Gepoot']] : []), ...(resBek || mag('partijen_beheren') ? [['bmplan', '🧮', 'Basismateriaal']] : []), ...(nkaMag() ? [['nakaangifte', '📋', 'NAK-aangifte']] : []), ...(sttMag() ? [['stektellingen', '🍓', 'Stektellingen']] : [])],
-    sorteren: [...(resBek && sorMagOogst() ? [['ressorteren', '🗂️', 'Sorteren']] : []), ...(scMag() ? [['sorteercontrole', '⚖️', 'Controle']] : []), ...(srpMag() ? [['sorteerplanning', '🗓️', 'Planning']] : [])],
+    // 22 dec: het blok Kieplijsten is weg uit het hoofdmenu; Kieplijst, Kieplijsten en Printstation lijn staan nu onder Sorteerplanning
+    sorteren: [...(resBek && sorMagOogst() ? [['ressorteren', '🗂️', 'Sorteren']] : []), ...(scMag() ? [['sorteercontrole', '⚖️', 'Controle']] : []), ...(srpMag() ? [['sorteerplanning', '🗓️', 'Planning']] : []),
+      ...(resIn || mag('voorraad_beheren') ? [['reskiep', '🧺', 'Kieplijst']] : []), ...(kpMag() && !isKoelcelPlek() ? [['kieplijsten', '📋', 'Kieplijsten']] : []), ...(lsMag() ? [['lijnstation', '🏭', 'Printstation lijn']] : [])],
     kiepen: resIn || mag('voorraad_beheren') || magEtiket() ? [...(resIn || mag('voorraad_beheren') ? [['reskiep', '🧺', 'Kieplijst']] : []), ...(kpMag() && !isKoelcelPlek() ? [['kieplijsten', '📋', 'Kieplijsten']] : []), ...(lsMag() ? [['lijnstation', '🏭', 'Printstation lijn']] : [])] : [],
     verkoop: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['hforders', '🧾', 'Orders']] : []), ...(licMag() ? [['licenties', '🔐', 'Licenties en NPA']] : [])],
     rooien: [['rooiplanning', '🚜', 'Rooiplanning'], ...(resBek || mag('taken_beheren') ? [['rooihist', '📈', 'Rooigeschiedenis']] : [])],
@@ -8725,7 +8727,7 @@ const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = T
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
 const sectieTabsGefilterd = s => isCtAccount() ? (s === 'voorraad' ? [['reskiep', '🏭 Lijnen'], ['lijnstation', '🏭 Printstation lijn'], ['etiketten', '🏷️ Etiketten']] : []) : isKieperPlek() ? (s === 'voorraad' ? [['reskiep', '🧺 Kieplijst'], ...sectieTabsBasis(s).filter(t => t[0] === 'voorraad')] : []) : isKoelcelPlek() ? (s === 'voorraad' ? [...(lsMag() ? [['lijnstation', '🏭 Printstation lijn']] : []), ['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
 // deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
-const VASTE_PLEK = {kieplijsten: 'kiepen', bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', sorteercontrole: 'sorteren', sorteerplanning: 'sorteren', nakaangifte: 'poten', stektellingen: 'poten', bemestingschema: 'gewas', kassen: 'gewas', kasindeling: 'gewas', voorraadtelling: 'gewas', pootregistratie: 'poten', aspergeribes: 'oogst', licenties: 'verkoop', kistkaartenfust: 'voorraad', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
+const VASTE_PLEK = {kieplijsten: 'sorteren', bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', sorteercontrole: 'sorteren', sorteerplanning: 'sorteren', nakaangifte: 'poten', stektellingen: 'poten', bemestingschema: 'gewas', kassen: 'gewas', kasindeling: 'gewas', voorraadtelling: 'gewas', pootregistratie: 'poten', aspergeribes: 'oogst', licenties: 'verkoop', kistkaartenfust: 'voorraad', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
 const logMag = () => !isApparaat() && (ziet('historie_bekijken') || isBeheerder());
 function sectieTabs(s) {
   const l = sectieTabsRuw(s).filter(t => t[0] !== 'logboek' && (isKoelcelPlek() || !VASTE_PLEK[t[0]] || VASTE_PLEK[t[0]] === s || !BLOKKEN.some(b => b[0] === s)));
@@ -11295,7 +11297,6 @@ const BLOKKEN = [
   ['poten', '🌱', 'Poten en zaaien', 'Planten en zaaien, gepoot per partij'],
   ['gewas', '🧪', 'Gewasbescherming en verzorging', 'Spuiten en bemesten: planning en registers'],
   ['sorteren', '🗂️', 'Sorteerplanning', 'Wat er gesorteerd wordt en is'],
-  ['kiepen', '🧺', 'Kieplijsten', 'Wat er gekiept moet worden'],
   ['voorraad', '❄️', 'Voorraad', 'Koelcellen, etiketten en middelen'],
   ['oogst', '📊', 'Oogst en resultaten', 'Invoer, rapport, prognose en kistjes'],
   ['verkoop', '🧾', 'Verkoop', 'Orders en leveringen'],
@@ -11826,7 +11827,11 @@ const sorteerLijnen = () => {
   return l.sort((a, b) => String(a).localeCompare(String(b), 'nl', {numeric: true}));
 };
 const kiepLijnNu = () => { const p = mijnProfiel(); if (p && 'kiep_lijn' in p) return p.kiep_lijn || ''; try { return localStorage.getItem('kiepLijn') || ''; } catch { return ''; } };
-const lijnKort = n => String(n || '').replace(/lijn\/linia\s*/i, '').replace(/\s*-\s*/, ' ').trim();
+// 22 dec: eigen weergavenamen per lijn ("Welke lijnen zijn actief?" → ✏️). Alleen wat je ziet verandert; plan, koppeling met SSOR
+// en wat er al geboekt is blijven aan de echte naam hangen.
+const lijnNamen = () => { try { return ssorKoppeling().__namen || {}; } catch { return {}; } };
+const lijnKortRuw = n => String(n || '').replace(/lijn\/linia\s*/i, '').replace(/\s*-\s*/, ' ').trim();
+const lijnKort = n => { const e = lijnNamen()[String(n || '')]; return e ? String(e) : lijnKortRuw(n); };
 let KIEP_ALLE_LIJNEN = false;
 function kiepLijnHtml() {
   const alle = sorteerLijnen(), nu = kiepLijnNu(), beh = mag('voorraad_beheren') || isBeheerder();
@@ -12322,9 +12327,10 @@ async function ssorKoppelInstellen() {
   if (!w) return;
   const obj = {}; app.forEach((n, i) => { if (w['l' + i]) obj[n] = w['l' + i]; });
   if (sorteerLijnenUit().length) obj.__uit = sorteerLijnenUit();
+  if (Object.keys(lijnNamen()).length) obj.__namen = lijnNamen();
   const {error} = await sb.rpc('zet_instelling', {p_sleutel: 'ssor_lijn_koppeling', p_waarde: JSON.stringify(obj)});
   if (error) { toast(/Onbekende instelling/.test(error.message) ? 'Draai eerst ssor-lijnen.sql in Supabase' : foutTekst(error), 1); return; }
-  S.inst = {...(S.inst || {}), ssor_lijn_koppeling: JSON.stringify(obj)}; toast(`🔗 ${Object.keys(obj).filter(x => x !== '__uit').length} lijnen gekoppeld`); kiepVerversen();
+  S.inst = {...(S.inst || {}), ssor_lijn_koppeling: JSON.stringify(obj)}; toast(`🔗 ${Object.keys(obj).filter(x => !x.startsWith('__')).length} lijnen gekoppeld`); kiepVerversen();
 }
 // partij uit een gescande code (box, pallet of kistkaart)
 async function lijnPartijUitCode(raw) {
@@ -12515,22 +12521,29 @@ async function sorteerLijnenInstellen() {
   await ssorLijnenLaden(true).catch(() => {});
   const nu = sorteerLijnenOpgeslagen().length ? sorteerLijnenOpgeslagen().map(String) : sorteerLijnen().map(String);
   const alle = [...new Set([...nu, ...sorteerLijnenUit(), ...(S.ssorL?.lijnen || []).map(l => String(l.naam || '')).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'nl', {numeric: true}));
-  SLI.aan = new Set(nu); SLI.alle = alle; sliTeken();
+  SLI.aan = new Set(nu); SLI.alle = alle; SLI.namen = {...lijnNamen()}; SLI.hernoem = false; sliTeken();
 }
 function sliTeken() {
   let el = $('#sliPop'); if (!el) { el = document.createElement('div'); el.id = 'sliPop'; document.body.appendChild(el); }
   el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  const naam = x => SLI.namen[x] || lijnKortRuw(x);
   const knop = x => { const a = SLI.aan.has(x), j = esc(JSON.stringify(x));
-    return `<button onclick='SLI.aan.has(${j})?SLI.aan.delete(${j}):SLI.aan.add(${j});sliTeken()' style="padding:10px 12px;border-radius:10px;border:2px solid ${a ? '#1565c0' : '#b0bec5'};background:${a ? '#1565c0' : '#fff'};color:${a ? '#fff' : '#455a64'};font:inherit;font-weight:700;cursor:pointer">${a ? '✓ ' : ''}${esc(lijnKort(x))}</button>`; };
+    return `<button onclick='${SLI.hernoem ? `sliHernoem(${j})` : `SLI.aan.has(${j})?SLI.aan.delete(${j}):SLI.aan.add(${j});sliTeken()`}' title="${esc(x)}" style="padding:10px 12px;border-radius:10px;border:2px solid ${a ? '#1565c0' : '#b0bec5'};background:${a ? '#1565c0' : '#fff'};color:${a ? '#fff' : '#455a64'};font:inherit;font-weight:700;cursor:pointer">${SLI.hernoem ? '✏️ ' : a ? '✓ ' : ''}${esc(naam(x))}${SLI.namen[x] ? ` <small style="opacity:.7;font-weight:400">(${esc(lijnKortRuw(x))})</small>` : ''}</button>`; };
   el.innerHTML = `<div style="background:#fff;color:#111;border-radius:16px;padding:18px;max-width:900px;width:100%;max-height:90vh;overflow:auto">
     <div style="font-size:20px;font-weight:800">🏭 Welke lijnen zijn actief?</div>
     <p class="hint" style="margin:6px 0 10px">Tik een lijn aan of uit. Alleen de actieve lijnen zie je bij "Ik kiep op", de sorteerplanning, het printstation en de Lijnen. Uitgezette lijnen komen niet vanzelf terug uit SSOR.</p>
     <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="knop licht klein" style="width:auto" onclick="SLI.alle.forEach(x=>SLI.aan.add(x));sliTeken()">Alles aan</button>
       <button class="knop licht klein" style="width:auto" onclick="SLI.alle.filter(x=>/^HAL/i.test(lijnKort(x))).forEach(x=>SLI.aan.add(x));SLI.alle.filter(x=>!/^HAL/i.test(lijnKort(x))).forEach(x=>SLI.aan.delete(x));sliTeken()">Alleen HAL</button>
       <button class="knop licht klein" style="width:auto" onclick="SLI.aan.clear();sliTeken()">Alles uit</button>
-      <button class="knop licht klein" style="width:auto" onclick="sliNieuw()">＋ Lijn toevoegen</button></div>
+      <button class="knop licht klein" style="width:auto" onclick="sliNieuw()">＋ Lijn toevoegen</button>
+      <button class="knop ${SLI.hernoem ? '' : 'licht'} klein" style="width:auto" onclick="SLI.hernoem=!SLI.hernoem;sliTeken()">${SLI.hernoem ? '✓ Klaar met namen' : '✏️ Namen aanpassen'}</button></div>
+    ${SLI.hernoem ? '<p class="hint" style="margin:0 0 10px;color:#1565c0">Tik op een lijn om hem een andere naam te geven. Alleen de naam die je ziet verandert; de koppeling met SSOR en de planning blijven gewoon werken.</p>' : ''}
     <div style="display:flex;flex-wrap:wrap;gap:8px">${SLI.alle.map(knop).join('')}</div>
     <div style="display:flex;gap:10px;margin-top:16px"><button class="knop licht" onclick="$('#sliPop').remove()">Annuleren</button><button class="knop" onclick="sliOpslaan()">💾 Opslaan (${SLI.aan.size} actief)</button></div></div>`;
+}
+async function sliHernoem(x) {
+  const w = await formulier('✏️ Naam van de lijn', [{k: 'n', label: `Nieuwe naam voor "${lijnKortRuw(x)}" (leeg = de naam uit SSOR)`, waarde: SLI.namen[x] || ''}], 'Opslaan');
+  if (!w) return; const n = String(w.n || '').trim(); if (n && n !== lijnKortRuw(x)) SLI.namen[x] = n; else delete SLI.namen[x]; sliTeken();
 }
 async function sliNieuw() {
   const w = await formulier('＋ Lijn toevoegen', [{k: 'n', label: 'Naam van de lijn (zoals in SSOR, bijv. "HAL 3b")', waarde: ''}], 'Toevoegen', r => r.n?.trim() ? '' : ['Vul een naam in', 'n']);
@@ -12541,7 +12554,7 @@ async function sliOpslaan() {
   if (!aan.length) { toast('Zet minstens één lijn aan', 1); return; }
   const {error} = await sb.rpc('zet_instelling', {p_sleutel: 'sorteerlijnen', p_waarde: JSON.stringify(aan)});
   if (error) { toast(/Onbekende instelling/.test(error.message) ? 'Draai eerst sorteerlijnen.sql in Supabase' : foutTekst(error), 1); return; }
-  const k = {...ssorKoppeling(), __uit: uit};
+  const k = {...ssorKoppeling(), __uit: uit, __namen: SLI.namen || {}};
   const r2 = await sb.rpc('zet_instelling', {p_sleutel: 'ssor_lijn_koppeling', p_waarde: JSON.stringify(k)});
   S.inst = {...(S.inst || {}), sorteerlijnen: JSON.stringify(aan), ...(r2.error ? {} : {ssor_lijn_koppeling: JSON.stringify(k)})};
   $('#sliPop')?.remove(); toast(`🏭 ${aan.length} lijnen actief${uit.length ? `, ${uit.length} uitgezet` : ''}`);
