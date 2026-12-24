@@ -1822,6 +1822,11 @@ body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA button.kcSlot{order:3;margin-lef
 .kinKop .kinNaam{margin:0;font-size:20px;display:flex;align-items:center;gap:6px}
 .kpgKeuze>button b{display:flex;align-items:center;gap:6px;font-size:16px}
 /* plattegrond kas/trayveld (v492) */
+.kpgSvg .k-opslag{fill:#FDF0DC;stroke:#D9800B;stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.kpgSvg .k-loods{fill:#E9E4DC;stroke:#8A7A66;stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.kpgSvg .k-zoneT{fill:#6B4A1E;text-anchor:middle;dominant-baseline:middle;font-weight:700;font-family:"Open Sans",Arial,sans-serif;pointer-events:none}
+.kpgMini .k-zoneT{display:none}
+
 .kpgBalk{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .kpgTools{display:flex;gap:4px;flex-wrap:wrap;background:#F1F5EC;border:1px solid var(--rand);border-radius:10px;padding:3px}
 .kpgTools button{border:0;background:none;border-radius:7px;padding:7px 10px;font:inherit;font-weight:600;color:var(--hs-navy);cursor:pointer;min-height:38px}
@@ -6213,7 +6218,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v496';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v497';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -32011,8 +32016,8 @@ function htmlKasindeling() {
    Een vak hoort bij de regels van de kasindeling met dezelfde afdeling en hetzelfde vaknummer (van het gekozen seizoen):
    zo kleurt het vak naar het ras dat erin staat en zie je vrij/bezet en gepland/geplant. Tabel: kas_plattegrond. */
 const KPG = {rijen: null, laadt: false, fout: null, tool: 'kies', sel: null, tekenen: false, sleep: null, terug: [], bewaarT: null, status: '', toetsen: false};
-const KPG_TOOLS = [['kies', '↖', 'Kiezen en verslepen'], ['afdeling', '▭', 'Afdeling'], ['vak', '▦', 'Vak'], ['pad', '▤', 'Pad'], ['deur', '🚪', 'Deur']];
-const KPG_NAAM = {afdeling: 'Afdeling', vak: 'Vak', pad: 'Pad', deur: 'Deur'};
+const KPG_TOOLS = [['kies', '↖', 'Kiezen en verslepen'], ['afdeling', '▭', 'Afdeling'], ['vak', '▦', 'Vak'], ['pad', '▤', 'Pad'], ['opslag', '📦', 'Opslag'], ['loods', '🏚️', 'Loods'], ['deur', '🚪', 'Deur']];
+const KPG_NAAM = {afdeling: 'Afdeling', vak: 'Vak', pad: 'Pad', deur: 'Deur', opslag: 'Opslag', loods: 'Loods'};
 const KPG_PALET = ['#7CB342', '#F4A261', '#4FC3F7', '#BA68C8', '#FFD54F', '#E57373', '#4DB6AC', '#9575CD', '#AED581', '#FF8A65', '#64B5F6', '#F06292'];
 const kpgRond = v => Math.round(v * 4) / 4;            // alles op 25 cm
 const kpgId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -32056,12 +32061,14 @@ function kpgHtml(inv) {
   if (!KIN.kas) return kpgKiesHtml(inv);
   const k = KIN.kas, pg = kpgVan(k), naam = kinKasLijst().find(x => x.k === k)?.naam || k;
   if (!pg) return `<section class="kaartje"><h4>${kinIcoon(naam)} ${esc(naam)}</h4><p class="hint" style="margin-top:0">Er is nog geen plattegrond van ${esc(naam)}.${inv ? ' Begin met de buitenmaat; daarna teken je de afdelingen, vakken, paden en deuren erin.' : ''}</p>
-    ${inv ? `<button class="knop" onclick="kpgNieuw()">✏️ Plattegrond tekenen</button>` : ''}</section>`;
+    ${inv ? `<div class="rij" style="flex-wrap:wrap;gap:8px"><button class="knop" onclick="kpgOpbouwen()">🏗️ Opbouwen door maten in te vullen</button><button class="knop licht" onclick="kpgNieuw()">✏️ Zelf tekenen</button></div>
+      <p class="hint">Bij <b>Opbouwen</b> vul je in hoe breed en lang de kas is, waar het middenpad loopt, hoeveel vakken links en rechts liggen en hoe groot ze zijn, de opslag en een loods vóór de kas. De app tekent hem dan voor je; daarna kun je alles nog verslepen.</p>` : ''}</section>`;
   const tek = inv && KPG.tekenen, sel = tek ? kpgEl(KPG.sel) : null;
   const balk = `<div class="kpgBalk">
     ${inv ? `<div class="pnoSeg"><button class="${tek ? '' : 'aan'}" onclick="KPG.tekenen=false;KPG.sel=null;render(true)">👁 Bekijken</button><button class="${tek ? 'aan' : ''}" onclick="KPG.tekenen=true;render(true)">✏️ Tekenen</button></div>` : ''}
     ${tek ? `<div class="kpgTools">${KPG_TOOLS.map(([t, i, l]) => `<button class="${KPG.tool === t ? 'aan' : ''}" title="${l}" onclick="KPG.tool='${t}';render(true)"><span>${i}</span> ${l.split(' ')[0]}</button>`).join('')}</div>
       <button class="knop licht klein" onclick="kpgTerug()" ${KPG.terug.length ? '' : 'disabled'} title="Ongedaan maken (Ctrl+Z)">↶ Terug</button>
+      <button class="knop licht klein" onclick="kpgOpbouwen()" title="De kas opnieuw opbouwen door de maten in te vullen">🏗️ Opbouwen</button>
       <button class="knop licht klein" onclick="kpgMaat()" title="Buitenmaat van de kas aanpassen">📐 ${fmt(pg.breedte, 1)} × ${fmt(pg.lengte, 1)} m</button>
       <span class="kpgStatus" id="kpgStatus">${esc(KPG.status)}</span>` : `<span class="hint" style="margin:0">${esc(naam)} · ${fmt(pg.breedte, 1)} × ${fmt(pg.lengte, 1)} m · seizoen ${KIN.seizoen}</span>`}
   </div>`;
@@ -32086,7 +32093,7 @@ function kpgSvg(pg, o = {}) {
     ${o.tek ? 'onpointerdown="kpgNeer(event)" onpointermove="kpgBeweeg(event)" onpointerup="kpgOp(event)" onpointercancel="kpgOp(event)"' : o.mini ? '' : 'onclick="kpgTik(event)"'}>${kpgSvgInhoud(pg, o)}</svg>`;
 }
 function kpgSvgInhoud(pg, o = {}) {
-  const W = +pg.breedte || 10, L = +pg.lengte || 10, els = pg.tekening || [], volgorde = {afdeling: 0, pad: 1, vak: 2, deur: 3};
+  const W = +pg.breedte || 10, L = +pg.lengte || 10, els = pg.tekening || [], volgorde = {loods: -1, afdeling: 0, opslag: 1, pad: 1, vak: 2, deur: 3};
   const fs = (e, f = 0.2) => Math.max(0.3, Math.min(Math.min(e.w, e.h) * f, Math.max(W, L) * 0.03));
   let raster = '';
   if (!o.mini) {
@@ -32103,6 +32110,7 @@ function kpgSvgInhoud(pg, o = {}) {
     if (e.type === 'afdeling') h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="k-afd"/>${o.mini ? '' : `<text x="${e.x + 0.4}" y="${e.y + fs(e, 0.08) + 0.3}" font-size="${fs(e, 0.08)}" class="afdT">Afd ${esc(e.naam || '')}</text>`}`;
     else if (e.type === 'pad') h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="k-pad"/>${o.mini || Math.min(e.w, e.h) < 0.8 ? '' : `<text x="${e.x + e.w / 2}" y="${e.y + e.h / 2}" font-size="${fs(e, 0.35)}" class="padT" ${e.h > e.w ? `transform="rotate(-90 ${e.x + e.w / 2} ${e.y + e.h / 2})"` : ''}>${esc(e.naam || 'Pad')}</text>`}`;
     else if (e.type === 'deur') h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="k-deur"/>`;
+    else if (e.type === 'opslag' || e.type === 'loods') h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="k-${e.type}"/>${o.mini || Math.min(e.w, e.h) < 0.8 ? '' : `<text x="${e.x + e.w / 2}" y="${e.y + e.h / 2}" font-size="${fs(e, 0.14)}" class="k-zoneT">${e.type === 'opslag' ? '📦 ' : ''}${esc(e.naam || KPG_NAAM[e.type])}</text>`}`;
     else {
       h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="k-vak ${bezet ? 'k-bezet' : 'k-vrij'}" style="fill:${kl}"/>`;
       if (n > 0 && n <= 200) for (let i = 0; i < n; i++) h += e.richting === 'b'
@@ -32189,7 +32197,7 @@ function kpgOp() {
   if (sl.veranderd) { kpgBewaar(); render(true); }
 }
 function kpgVolgendeNaam(type, r, pg) {
-  if (type === 'pad') return 'Pad'; if (type === 'deur') return '';
+  if (type === 'pad') return 'Pad'; if (type === 'deur') return ''; if (type === 'opslag') return 'Opslag'; if (type === 'loods') return 'Loods';
   const zelfde = (pg.tekening || []).filter(e => e.type === type && (type !== 'vak' || kpgAfdVan(e, pg) === kpgAfdVan({...r, type}, pg)));
   const nrs = zelfde.map(e => parseInt(e.naam, 10)).filter(n => isFinite(n));
   return String((nrs.length ? Math.max(...nrs) : 0) + 1);
@@ -32219,7 +32227,9 @@ function kpgBewaar() {
   KPG.status = 'Opslaan…'; const st = $('#kpgStatus'); if (st) st.textContent = KPG.status;
   clearTimeout(KPG.bewaarT); KPG.bewaarT = setTimeout(async () => {
     const pg = kpgVan(KIN.kas); if (!pg) return;
-    const {error} = await sb.from('kas_plattegrond').upsert({kas: pg.kas, naam: pg.naam, breedte: pg.breedte, lengte: pg.lengte, tekening: pg.tekening || [], door: naamMe(), updated_at: new Date().toISOString()});
+    const rij = {kas: pg.kas, naam: pg.naam, breedte: pg.breedte, lengte: pg.lengte, tekening: pg.tekening || [], door: naamMe(), updated_at: new Date().toISOString()};
+    let {error} = await sb.from('kas_plattegrond').upsert({...rij, opbouw: pg.opbouw || null});
+    if (error && /opbouw/i.test(error.message || '')) ({error} = await sb.from('kas_plattegrond').upsert(rij));   // oude database zonder de kolom opbouw
     KPG.status = error ? '⚠️ Niet opgeslagen' : '✓ Opgeslagen'; if (error) toast('Plattegrond opslaan mislukt: ' + foutTekst(error), 1);
     const s2 = $('#kpgStatus'); if (s2) s2.textContent = KPG.status;
   }, 700);
@@ -32280,6 +32290,82 @@ async function kpgHerhaal(id) {
   const W = +pg.breedte, L = +pg.lengte, past = nieuw.filter(x => x.x + x.w <= W + 0.01 && x.y + x.h <= L + 0.01);
   pg.tekening = [...(pg.tekening || []), ...past]; kpgBewaar(); render(true);
   if (past.length < nieuw.length) toast(`${nieuw.length - past.length} passen niet meer in de kas en zijn weggelaten`, 1);
+}
+// ---- 24 dec: een kas opbouwen door de maten in te vullen (in plaats van alles zelf te tekenen) ----
+// Kas met een middenpad in de lengte, links en rechts vakken, een kopgang voorin, opslag achterin en eventueel een loods vóór de kas.
+// De maten blijven bewaard (pg.opbouw), zodat je het formulier opnieuw kunt openen, iets aanpast en de kas opnieuw laat opbouwen.
+const KPG_OPBOUW = {kb: 20, kl: 50, pad: 2, kop: 2, links: 10, rechts: 10, vb: '', vl: 4, tus: 0.5, lig: 'dwars', start: '1', nummer: 'door', afd: '', rijen: '', opslag: 0, loods: 0, loodsb: '', loodsop: 'ja'};
+async function kpgOpbouwen() {
+  if (!kinMagInvoer()) return;
+  const k = KIN.kas, naam = kinKasLijst().find(x => x.k === k)?.naam || k, pg0 = kpgVan(k), kaart = kpgMaatVanKaart(k);
+  const o = {...KPG_OPBOUW, ...(pg0?.opbouw || {}), ...(!pg0?.opbouw && kaart ? {kb: kaart.b, kl: kaart.l} : {})};
+  const getal = (k, l, extra = {}) => ({k, label: l, type: 'number', waarde: o[k], ...extra});
+  const w = await formulier(`🏗️ ${naam} opbouwen`, [
+    {type: 'uitleg', waarde: '<b>De kas</b>'},
+    getal('kb', 'Breedte van de kas (m)'), getal('kl', 'Lengte van de kas (m)'),
+    {type: 'uitleg', waarde: '<b>Paden</b>'},
+    getal('pad', 'Middenpad: breedte (m), loopt door het midden in de lengte (0 = geen middenpad)'),
+    getal('kop', 'Kopgang voorin: breedte (m), dwars over de hele kas (0 = geen)'),
+    {type: 'uitleg', waarde: '<b>Vakken</b>'},
+    getal('links', 'Aantal vakken links van het pad'), getal('rechts', 'Aantal vakken rechts van het pad'),
+    {k: 'lig', label: 'Hoe liggen de vakken?', type: 'select', waarde: o.lig, opties: [['dwars', 'Achter elkaar langs het pad (van pad tot gevel)'], ['lengte', 'Naast elkaar, in de lengte van de kas']]},
+    getal('vb', 'Breedte van een vak (m), dwars op het pad (leeg = tot aan de gevel)', {als: ['lig', 'dwars']}),
+    getal('vl', 'Lengte van een vak (m), langs het pad', {als: ['lig', 'dwars']}),
+    getal('tus', 'Pad tussen de vakken (m)'),
+    getal('rijen', 'Goten of rijen trays per vak (mag leeg)'),
+    {k: 'start', label: 'Eerste vaknummer', waarde: o.start},
+    {k: 'nummer', label: 'Nummering', type: 'select', waarde: o.nummer, opties: [['door', 'Links eerst, rechts telt door (1–10, 11–20)'], ['zigzag', 'Om en om (links 1, rechts 2, links 3 …)']]},
+    {k: 'afd', label: 'Afdeling (mag leeg)', waarde: o.afd},
+    {type: 'uitleg', waarde: '<b>Opslag en loods</b>'},
+    getal('opslag', 'Opslag achterin de kas: diepte (m, 0 = geen)'),
+    getal('loods', 'Loods vóór de kas: diepte (m, 0 = geen loods)'),
+    getal('loodsb', 'Breedte van de loods (m, leeg = even breed als de kas)'),
+    {k: 'loodsop', label: 'De loods is', type: 'select', waarde: o.loodsop, opties: [['ja', 'Opslagplaats'], ['nee', 'Alleen loods (geen opslag)']]},
+    {type: 'uitleg', waarde: pg0?.tekening?.length ? '⚠️ De tekening die er nu staat wordt vervangen. Met ↶ Terug krijg je hem weer terug.' : 'Daarna kun je alles nog verslepen of aanpassen met ✏️ Tekenen.'}],
+    'Opbouwen', v => {
+      const kb = kinPos(v.kb), kl = kinPos(v.kl); if (!kb || !kl) return ['Vul de breedte en lengte van de kas in', 'kb'];
+      if ((kinGetal(v.links) || 0) + (kinGetal(v.rechts) || 0) > 400) return ['Dat zijn te veel vakken (maximaal 400)', 'links'];
+      return null;
+    });
+  if (!w) return;
+  const n = x => Math.max(0, kinGetal(x) || 0), r2 = x => Math.round(x * 100) / 100;
+  const kb = kinPos(w.kb), kl = kinPos(w.kl), pad = Math.min(n(w.pad), kb), kop = Math.min(n(w.kop), kl), opslag = Math.min(n(w.opslag), kl - kop), loods = n(w.loods), loodsb = kinPos(w.loodsb) || kb;
+  const links = Math.round(n(w.links)), rechts = Math.round(n(w.rechts)), tus = n(w.tus), rijen = kinPos(w.rijen) ? Math.round(kinPos(w.rijen)) : null;
+  const W = Math.max(kb, loodsb), y0 = loods, kasX = 0, els = [];
+  const zet = (type, x, y, b, l, extra = {}) => { if (b >= 0.25 && l >= 0.25) els.push({id: kpgId(), type, x: r2(x), y: r2(y), w: r2(b), h: r2(l), naam: '', ...extra}); };
+  // loods vóór de kas (bovenaan de tekening), met een deur naar de kas
+  if (loods > 0) { zet(w.loodsop === 'ja' ? 'opslag' : 'loods', 0, 0, loodsb, loods, {naam: w.loodsop === 'ja' ? 'Loods (opslag)' : 'Loods'}); zet('deur', kasX + kb / 2 - 1, y0 - 0.15, 2, 0.3); }
+  if (kop > 0) zet('pad', kasX, y0, kb, kop, {naam: 'Kopgang'});
+  if (opslag > 0) zet('opslag', kasX, y0 + kl - opslag, kb, opslag, {naam: 'Opslag'});
+  const vy0 = y0 + kop, vy1 = y0 + kl - opslag, ruimte = vy1 - vy0;          // waar de vakken mogen
+  if (pad > 0) zet('pad', kasX + (kb - pad) / 2, vy0, pad, ruimte + (opslag > 0 ? 0 : 0), {naam: 'Middenpad'});
+  const zijB = (kb - pad) / 2, zijden = [{x0: kasX, n: links, kant: 'L'}, {x0: kasX + zijB + pad, n: rechts, kant: 'R'}];
+  // de nummers
+  const s0 = String(w.start || '1').trim(), num = parseInt(s0, 10), metGetal = isFinite(num) && String(num) === s0;
+  const nr = i => metGetal ? String(num + i) : `${s0}${i + 1}`;
+  const zij = {L: [], R: []};
+  let teveel = 0;
+  zijden.forEach(z => {
+    if (!z.n || zijB < 0.25) return;
+    const vak = (x, y, b, l, richting) => { if (b < 0.25 || l < 0.25) return; const e = {id: kpgId(), type: 'vak', x: r2(x), y: r2(y), w: r2(b), h: r2(l), naam: '', afd: w.afd || '', rijen, richting}; els.push(e); zij[z.kant].push(e); };
+    if (w.lig === 'lengte') {                         // naast elkaar, over de hele lengte
+      const vb = (zijB - tus * (z.n - 1)) / z.n; if (vb < 0.25) { teveel += z.n; return; }
+      for (let i = 0; i < z.n; i++) { const x = z.x0 + i * (vb + tus); vak(x, vy0, vb, ruimte, 'l'); if (tus > 0 && i < z.n - 1) zet('pad', x + vb, vy0, tus, ruimte); }
+    } else {                                           // achter elkaar langs het pad, tegen het middenpad aan
+      const vb = Math.min(kinPos(w.vb) || zijB, zijB), vl = kinPos(w.vl) || (ruimte - tus * (z.n - 1)) / z.n, x = z.kant === 'L' ? z.x0 + zijB - vb : z.x0;
+      for (let i = 0; i < z.n; i++) { const y = vy0 + i * (vl + tus); if (y + vl > vy1 + 0.01) { teveel++; continue; }
+        vak(x, y, vb, vl, 'b'); if (tus > 0 && i < z.n - 1 && y + vl + tus <= vy1 + 0.01) zet('pad', x, y + vl, vb, tus); }
+    }
+  });
+  // nummeren: links eerst en rechts telt door, of om en om
+  const rij = w.nummer === 'zigzag' ? Array.from({length: Math.max(zij.L.length, zij.R.length)}, (_, i) => [zij.L[i], zij.R[i]]).flat().filter(Boolean) : [...zij.L, ...zij.R];
+  rij.forEach((e, i) => e.naam = nr(i));
+  if (!KPG.rijen[k]) KPG.rijen[k] = {kas: k, naam, breedte: W, lengte: loods + kl, tekening: []};
+  const pg = KPG.rijen[k]; kpgOnthoud();
+  pg.breedte = W; pg.lengte = r2(loods + kl); pg.tekening = els;
+  pg.opbouw = {kb, kl, pad, kop, links, rechts, vb: w.vb, vl: w.vl, tus, lig: w.lig, start: s0, nummer: w.nummer, afd: w.afd, rijen: w.rijen, opslag, loods, loodsb: w.loodsb, loodsop: w.loodsop};
+  KPG.sel = null; KPG.tool = 'kies'; kpgBewaar(); render(true);
+  toast(teveel ? `⚠️ ${teveel} vakken pasten niet meer en zijn weggelaten. Maak de vakken korter of de kas langer.` : `🏗️ ${naam} opgebouwd: ${els.filter(e => e.type === 'vak').length} vakken`, teveel ? 1 : 0);
 }
 // "Wat staat erin": de kasindeling-regel van dit vak aanmaken (met kas, afdeling en vaknummer al ingevuld)
 function kpgIndelen(id) { const pg = kpgVan(KIN.kas), e = kpgEl(id); if (!pg || !e) return; kinBewerk(null, null, {kas: KIN.kas, afd: kpgAfdVan(e, pg), vak: e.naam}); }
