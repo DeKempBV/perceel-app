@@ -6157,7 +6157,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v490';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v491';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -8832,6 +8832,10 @@ let sectie = null;
 const SECTIES = {
   vandaag:      {i: '☀️', naam: 'Vandaag'},
   velden:       {i: '🗺️', naam: 'Velden en teelt'},
+  lkaart:       {i: '🗺️', naam: 'Kaart'},
+  lkas:         {i: '🏠', naam: 'Kassen'},
+  ltray:        {i: '▦', naam: 'Trayvelden'},
+  lgrond:       {i: '🍓', naam: 'Vollegrond'},
   werk:         {i: '🚜', naam: 'Werk en planning'},
   rooien:       {i: '🍓', naam: 'Rooien'},
   gewas:        {i: '🧪', naam: 'Gewasbescherming en verzorging'},
@@ -8864,7 +8868,7 @@ const magInstellingen = () => !archief && (isBeheerder() || mag('instellingen_be
 function sectieTabsBasis(s) {
   const trek = ziet('tractoren_volgen') || ziet('tractor_rijden') || ziet('voertuigen_zien');
   const resBek = ziet('resultaten_bekijken') || mag('resultaten_beheren'), resIn = mag('resultaten_invoeren') || mag('resultaten_beheren') || resBek;
-  return ({
+  const o = ({
     vandaag: [['vandaag', '☀️', 'Vandaag'], ...(ziet('historie_bekijken') ? [['gebeurtenissen', '🔔', 'Gebeurtenissen']] : []), ...(ziet('historie_bekijken') || isBeheerder() ? [['wijzigingen', '↶', 'Wijzigingen']] : [])],
     velden: [['percelen', '🗺️', 'Kaart'], ['watstaatwaar', '🌱', 'Wat staat waar'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['waarnemingen', '🐛', 'Ziektes'], ['monsters', '🧪', 'Monsters'], ...(bmoZiet() ? [['bemonsteringen', '🧫', 'Bemonsteringen']] : []), ...(!isApparaat() ? [['percelenregister', '📋', 'Register']] : []), ...(dtlMag() ? [['deelteelt', '🤝', 'Deelteelt']] : []), ...(ziet('weer_bekijken') ? [['water', '💧', 'Beregening']] : []), ...(grwMag() ? [['grondwater', '🚰', 'Grondwater']] : [])],
     werk: [['taken', '📋', 'Dagtaken'], ['weekplanning', '👥', 'Week'], ['teeltplan', '📊', 'Teeltplanning'], ...(vtpZiet() ? [['verkoopverwachting', '🔮', 'Verwachting']] : [])],
@@ -8897,7 +8901,17 @@ function sectieTabsBasis(s) {
     percelen: [['percelen', '🗺️', 'Kaart'], ['partijen', '🏷️', 'Partijen'], ['prognose', '📈', 'Prognose'], ['plantplan', '🧮', 'Plantplan'], ['vruchtwisseling', '🔄', 'Wisseling'], ['soorten', '🌱', 'Planten'], ['seizoenen', '📅', 'Seizoen'], ...(trek ? [['tractoren', '🚜', 'Trekkers']] : [])],
     persoonlijk: isApparaat() ? [] : [['mij', '👤', 'Mijn gegevens'], ['uren', '⏱️', 'Mijn uren'], ...(magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : [])],
     beheer: !magBeheer() ? [] : [['bedrijf', '📦', 'Bedrijf'], ['dossier', '📁', 'Bio-dossier'], ['soorten', '🌱', 'Planten'], ['seizoenen', '📅', 'Seizoen'], ...(trek || mag('tractoren_beheren') ? [['tractoren', '🚜', 'Trekkers']] : []), ...(magTeam() ? [['team', '👥', 'Team']] : [])]
-  })[s] || [];
+  });
+  // 24 dec: Op het land per plek. Een scherm kan bij meer plekken staan; de rechten komen van de oude kopjes
+  if (LAND_NIEUW.includes(s)) { const alle = [...o.velden, ...o.poten, ...o.rooien, ...o.gewas], pak = k => alle.find(t => t[0] === k);
+    const mon = pak('bemonsteringen') ? ['bemonsteringen', '🧪', 'Monsters'] : pak('monsters');
+    const l = {lkaart: ['percelen', 'watstaatwaar', 'percelenregister', 'vruchtwisseling', 'deelteelt', 'grondwater'],
+      lkas: ['kassen', 'kasindeling', 'partijen', 'waarnemingen'],
+      ltray: ['kasindeling', 'stektellingen', 'plantzaai', 'partijen', 'water'],
+      lgrond: ['plantzaai', 'pootregistratie', 'respoten', 'partijen', 'prognose', 'plantplan', 'rooiplanning', 'rooihist', 'spuiten', 'bemesten', 'bemestingschema', 'voorraadtelling', 'waarnemingen', '_mon', 'bmplan', 'nakaangifte', 'water']}[s];
+    return l.map(k => k === '_mon' ? mon : pak(k)).filter(Boolean); }
+  if (o.velden) { const b = o.velden.findIndex(t => t[0] === 'bemonsteringen'); if (b >= 0) { o.velden[b] = ['bemonsteringen', '🧪', 'Monsters']; o.velden = o.velden.filter(t => t[0] !== 'monsters'); } }
+  return o[s] || [];
 }
 /* ============ EIGEN MENU ============
    Iedereen kan zijn eigen menu indelen: titels, icoontjes, volgorde en welke tegel onder welk kopje staat.
@@ -8922,10 +8936,11 @@ const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = T
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
 const sectieTabsGefilterd = s => isCtAccount() ? (s === 'voorraad' ? [['reskiep', '🏭 Lijnen'], ['lijnstation', '🏭 Printstation lijn'], ['etiketten', '🏷️ Etiketten']] : []) : isKieperPlek() ? (s === 'voorraad' ? [['reskiep', '🧺 Kieplijst'], ...sectieTabsBasis(s).filter(t => t[0] === 'voorraad')] : []) : isKoelcelPlek() ? (s === 'voorraad' ? [...(lsMag() ? [['lijnstation', '🏭 Printstation lijn']] : []), ['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
 // deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
+const LAND_NIEUW = ['lkaart', 'lkas', 'ltray', 'lgrond'], LAND_OUD = new Set(['velden', 'poten', 'rooien', 'gewas']);
 const VASTE_PLEK = {kieplijsten: 'sorteren', bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', sorteercontrole: 'sorteren', sorteerplanning: 'sorteren', nakaangifte: 'poten', stektellingen: 'poten', bemestingschema: 'gewas', kassen: 'gewas', kasindeling: 'gewas', voorraadtelling: 'gewas', pootregistratie: 'poten', aspergeribes: 'oogst', licenties: 'verkoop', kistkaartenfust: 'voorraad', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
 const logMag = () => !isApparaat() && (ziet('historie_bekijken') || isBeheerder());
 function sectieTabs(s) {
-  const l = sectieTabsRuw(s).filter(t => t[0] !== 'logboek' && (isKoelcelPlek() || !VASTE_PLEK[t[0]] || VASTE_PLEK[t[0]] === s || !BLOKKEN.some(b => b[0] === s)));
+  const l = sectieTabsRuw(s).filter(t => t[0] !== 'logboek' && (isKoelcelPlek() || LAND_NIEUW.includes(s) || !VASTE_PLEK[t[0]] || VASTE_PLEK[t[0]] === s || !BLOKKEN.some(b => b[0] === s)));
   // onder elk kopje van het hoofdmenu een logboek met alleen wat bij dat kopje hoort
   return BLOKKEN.some(b => b[0] === s) && !isKoelcelPlek() && l.length && logMag() ? [...l, ['logboek', '📒', 'Logboek']] : l;
 }
@@ -8996,7 +9011,7 @@ function toonMenu() {
         · <a href="#" class="mVersie" onclick="event.preventDefault();appBijwerken(true)" title="Kijken of er een nieuwe versie is">🔄 ${APP_VERSIE}</a></p></div>
       <div class="mKnoppen">${!isApparaat() && !isKoelcelPlek() && !isPrikklok() && mwMagUitgebreid() ? '<button class="mUit mSimpel" title="Naar de simpele app" onclick="mwAanzetten()">📱 Simpel</button>' : ''}<button class="mUit" title="Uitloggen" onclick="${isApparaat() ? 'tmUitloggen()' : 'uitloggen()'}">🚪</button></div></div>
     ${!isApparaat() ? `<div class="mBouwer">${dshMenuHtml()}</div>` : `<div class="mTegels">
-      ${blokkenVolgorde().filter(k => blokZichtbaar(k)).map(k => tegel(k, '', '', blokInfo(k))).join('')}
+      ${blokkenVolgorde().filter(k => blokZichtbaar(k) && !LAND_OUD.has(k)).map(k => tegel(k, '', '', blokInfo(k))).join('')}
     </div>`}
     ${menuBewerk && isApparaat() ? `<div class="menuBewerkBalk">✏️ Tik op een kopje om de titel of het icoontje te veranderen, of sleep het naar een andere plek. <button onclick="menuStandaard()">↺ Standaard</button><button class="aan" onclick="menuBewerkAan(false)">✓ Klaar</button></div>` : ''}
     <div class="mSnel">${isApparaat() ? '' : dshMagIndelen() ? `<button onclick="dshBewerk(${!DSH.bewerk})">${DSH.bewerk ? '✓ Klaar met aanpassen' : '✏️ Startscherm aanpassen'}</button>` : ''}<button onclick="mwAanzetten()">📱 Medewerker-weergave</button><button onclick="verbergMenu();openAgenda()">📆 Agenda</button><button onclick="verbergMenu();openMeldingen()">🔔 Meldingen</button></div>
@@ -11486,6 +11501,10 @@ function planConflicten(t, alle = S.taken) {
    ===================================================================================== */
 const BLOKKEN = [
   ['vandaag', '☀️', 'Vandaag', 'Wat er nu gebeurt en waar je op moet letten'],
+  ['lkaart', '🗺️', 'Kaart', 'Alle percelen op de kaart, wat staat waar, register en wisseling'],
+  ['lkas', '🏠', 'Kassen', 'Dagboek, EC en pH, drainmonsters en kasindeling'],
+  ['ltray', '▦', 'Trayvelden', 'Indeling, stektellingen, poten, partijen en beregening'],
+  ['lgrond', '🍓', 'Vollegrond', 'Poten, partijen, prognose, rooien, spuiten, bemesten en monsters'],
   ['velden', '🗺️', 'Velden en teelt', 'Kaart, partijen, prognose, plantplan, ziektes en monsters'],
   ['rooien', '🍓', 'Rooien', 'Rooiplanning en rooigeschiedenis'],
   ['werk', '🚜', 'Werk en planning', 'Dagtaken, week en teeltplanning'],
@@ -11505,12 +11524,15 @@ const BLOK_BREED = {vandaag: 6, velden: 6, rooien: 2, werk: 2, poten: 2, gewas: 
 // oude namen (van knoppen elders in de app) → nieuw blok (+ eventueel de tab)
 const OUDE_SECTIE = {werken: ['velden', 'percelen'], percelen: ['velden', 'percelen'], spuiten: ['gewas', 'spuittaken'], kunstmest: ['gewas', 'mesttaken'], monsters: ['velden', 'waarnemingen'],
   taken: ['werk', 'taken'], opslag: ['voorraad'], resultaten: ['oogst'], persoonlijk: ['mensen', 'mij'], beheer: ['instellingen'], trekkers: ['voertuigen', 'tractoren']};
-const blokZichtbaar = k => (isBeheerder() || (k === 'voertuigen' ? recht('blok_trekkers') : k === 'bussen' ? recht('blok_bussen') : k === 'poten' ? recht('blok_werk') || recht('blok_oogst') : k === 'sorteren' || k === 'kiepen' ? recht('blok_oogst') : k === 'verkoop' ? recht('blok_voorraad') : k === 'rooien' ? recht('blok_werk') || recht('blok_oogst') : k === 'gewas' ? recht('blok_werk')
+const blokZichtbaar = k => (isBeheerder() || (k === 'lkaart' ? recht('blok_velden') : LAND_NIEUW.includes(k) ? recht('blok_velden') || recht('blok_werk') || recht('blok_oogst') : k === 'voertuigen' ? recht('blok_trekkers') : k === 'bussen' ? recht('blok_bussen') : k === 'poten' ? recht('blok_werk') || recht('blok_oogst') : k === 'sorteren' || k === 'kiepen' ? recht('blok_oogst') : k === 'verkoop' ? recht('blok_voorraad') : k === 'rooien' ? recht('blok_werk') || recht('blok_oogst') : k === 'gewas' ? recht('blok_werk')
   : k === 'bestellen' ? magBestellen() || ziet('bestellingen_goedkeuren') : recht('blok_' + k))) && sectieTabs(k).some(t => t[0] !== 'logboek');
 function blokInfo(k) {
   const open = S.taken.filter(t => !t.klaar), bezig = open.filter(t => t.bezig_door), mijn = open.filter(t => isMijnTaak(t));
   if (k === 'vandaag') { const binnen = klokVandaag().filter(x => !x.buiten).length, live = S.tractoren.filter(isLive).length;
     return [bezig.length ? `🟡 ${bezig.length} bezig` : '', binnen ? `${binnen} ingeklokt` : '', live ? `🚜 ${live} rijden` : '', vandaagLetOp().length ? `<b>⚠️ ${vandaagLetOp().length} let op</b>` : ''].filter(Boolean).join(' · '); }
+  if (k === 'lkaart') k = 'velden';
+  if (['lkas', 'ltray', 'lgrond'].includes(k)) { const t = {lkas: 'kas', ltray: 'tray', lgrond: 'veld'}[k], v = S.percelen.filter(p => (p.type || 'veld') === t && !p.uitgeschakeld);
+    return v.length ? `${v.length} ${{kas: v.length === 1 ? 'kas' : 'kassen', tray: v.length === 1 ? 'trayveld' : 'trayvelden', veld: v.length === 1 ? 'veld' : 'velden'}[t]}${t === 'veld' ? ` · ${ha(v.reduce((s, p) => s + turf.area(p.geo), 0))} ha` : ''}` : ''; }
   if (k === 'velden') { const v = S.percelen.filter(p => p.type !== 'pand' && !p.uitgeschakeld); return `${v.length} velden · ${ha(v.reduce((s, p) => s + turf.area(p.geo), 0))} ha`; }
   if (k === 'werk') return `${open.length} open${mijn.length ? ` · <b>${mijn.length} voor jou</b>` : ''}`;
   if (k === 'oogst') { const r = (S.res_invoer || []).filter(i => i.datum === vandaag() && i.soort === 'rooien'), b = r.reduce((a, i) => a + n0(i.bakken), 0);
@@ -13379,7 +13401,7 @@ const TAB_INFO = {
   kassen: ['🏠', 'Kassen', 'Dagboek, EC en pH en drainmonsters per kas'],
   pootregistratie: ['📝', 'Pootregistratie', 'Pootregels per partij: herkomst, kisten, retour, uitval, meters en NAK-gegevens, met controle op planten per ha'],
   voorraadtelling: ['📦', 'Voorraadtelling', 'Middelen en meststoffen tellen in de schuur, per administratie, en de verschillen boeken'],
-  bemonsteringen: ['🧫', 'Bemonsteringen', 'LX, water, grond, aaltjes en verticillium per perceel, met geldigheid, streefwaarden en wat er voor teeltjaar X nog bemonsterd moet worden'],
+  bemonsteringen: ['🧪', 'Monsters', 'LX, water, grond, aaltjes en verticillium: wat er nog moet, uitslagen, keuringen en streefwaarden'],
   arbeidsbegroting: ['🧮', 'Arbeidsbegroting', 'Uren per activiteit en week (hoeveelheid ÷ norm), mensen nodig met min en max, en vergelijking met SSOR'],
   aspergeribes: ['🌱', 'Asperge, onderstammen en Ribes', 'Resultaten per sortering, zaaiplan, zaadvoorraad en kiemtellingen van asperge'],
   licenties: ['🔐', 'Licenties en NPA', 'Per ras en land wat mag, wanneer de bescherming afloopt, en welke klanten een NPA hebben getekend'],
@@ -34799,12 +34821,12 @@ function htmlBemonsteringen() {
       <button class="knop licht" onclick="BMO.fout=null;bmoLaad()">Opnieuw proberen</button></section>`;
     bmoLaad(); return '<p class="hint">Laden…</p>';
   }
-  const w = BMO.weergave, kop = `<section class="kaartje"><h4>🧫 Bemonsteringen</h4>
+  const w = BMO.weergave, kop = `<section class="kaartje"><h4>🧪 Monsters</h4>
     <p class="hint" style="margin-top:0">LX, water, grond, aaltjes en verticillium per perceel: wanneer het is genomen, wat de uitslag was en wat er nog bemonsterd moet worden. Ook voor percelen die niet op de kaart staan.</p>
     ${BMO.normenFout ? `<div class="waarschuwing">${esc(BMO.normenFout)}. Tot dan werkt alles met de standaardgrenzen en kun je ze niet aanpassen.</div>` : ''}
-    <div class="rij" style="flex-wrap:wrap;gap:6px">${[['lijst', '📋 Te bemonsteren'], ['monsters', '🧪 Uitslagen'], ['normen', '🎯 Geldigheid en streefwaarden']]
+    <div class="rij" style="flex-wrap:wrap;gap:6px">${[['lijst', '📋 Te bemonsteren'], ['monsters', '🧪 Uitslagen'], ['oud', '🔬 Keuringen en overige'], ['normen', '🎯 Geldigheid en streefwaarden']]
       .map(([k, t]) => `<button class="knop ${w === k ? '' : 'licht'}" onclick="BMO.weergave='${k}';render(true)">${t}</button>`).join('')}</div></section>`;
-  return kop + (w === 'monsters' ? htmlBmoMonsters() : w === 'normen' ? htmlBmoNormen() : htmlBmoLijst());
+  return kop + (w === 'oud' ? htmlMonstersAlle() : w === 'monsters' ? htmlBmoMonsters() : w === 'normen' ? htmlBmoNormen() : htmlBmoLijst());
 }
 
 function htmlBmoLijst() {
@@ -35788,7 +35810,7 @@ const dshRecht = (p, r) => { if (!p) return false; if (p.rol === 'beheerder') re
 // zelfde regels als blokZichtbaar, maar voor iemand anders
 function dshBlokVoor(p, k) {
   if (!p) return false; if (p.rol === 'beheerder') return true; const z = r => dshRecht(p, r);
-  return k === 'voertuigen' ? z('blok_trekkers') : k === 'bussen' ? z('blok_bussen') : k === 'poten' || k === 'rooien' || k === 'gewas' ? z('blok_werk') || z('blok_oogst')
+  return k === 'lkaart' ? z('blok_velden') : LAND_NIEUW.includes(k) ? z('blok_velden') || z('blok_werk') || z('blok_oogst') : k === 'voertuigen' ? z('blok_trekkers') : k === 'bussen' ? z('blok_bussen') : k === 'poten' || k === 'rooien' || k === 'gewas' ? z('blok_werk') || z('blok_oogst')
     : k === 'sorteren' || k === 'kiepen' ? z('blok_oogst') : k === 'verkoop' ? z('blok_voorraad') : k === 'bestellen' ? z('bestellen') || z('bestellingen_goedkeuren') : z('blok_' + k);
 }
 const dshResBek = z => z('resultaten_bekijken') || z('resultaten_beheren');
@@ -35890,7 +35912,7 @@ const dshMagIndelen = () => !archief && !isApparaat() && (isBeheerder() || dshIk
 
 /* ---------- de vakken van een pagina (ctx 'p:<pagina>') of van een blok (ctx 'b:<blok>') ---------- */
 function dshGenStart(p, d) {
-  const ik = dshIk(), keys = blokkenVolgorde().filter(k => p === ik ? blokZichtbaar(k) : dshBlokVoor(p, k) && sectieTabsBasis(k).length);
+  const ik = dshIk(), keys = blokkenVolgorde().filter(k => !LAND_OUD.has(k)).filter(k => p === ik ? blokZichtbaar(k) : dshBlokVoor(p, k) && sectieTabsBasis(k).length);
   let x = 0, y = 0, rij = 0; const l = keys.map(k => { const w = Math.min(12, (BLOK_BREED[k] || 3) * 2), h = w >= 6 ? 2 : 3;
     if (x + w > DSH_KOLOM) { x = 0; y += rij; rij = 0; } const v = {id: 'g-b-' + k, type: 'blok', blok: k, x, y, w, h}; x += w; rij = Math.max(rij, h); return v; });
   if (d?.paginas?.some(q => q.id === 'dash')) l.push({id: 'g-dash', type: 'knop', doel: 'p:dash', icoon: '📊', titel: 'Mijn dashboard', x: 0, y: y + rij, w: 12, h: 2, kleur: 'wit'});
@@ -36055,12 +36077,15 @@ function dshVakHtml(v, ctx) {
     <div class="dshVakKop"><span class="dshVakTitel">${esc(dshTitel(v))}</span>${knoppen}</div><div class="dshVakIn">${veiligHtml(dshInhoud, v)}</div>${label}${greep}</div>`;
 }
 // startscherm (niet tijdens het indelen): blokken per groep met een kopje, allemaal even groot
-const DSH_MENUGROEP = [['land', 'Op het land', ['velden', 'poten', 'rooien', 'gewas', 'spuiten', 'bemesten', 'beregening', 'monsters', 'opslag']],
+const DSH_MENUGROEP = [['land', 'Op het land', ['lkaart', 'lkas', 'ltray', 'lgrond']],
   ['werk', 'Werk en machines', ['werk', 'werken', 'trekkers', 'tractoren', 'voertuigen', 'machines', 'bussen']],
   ['hal', 'Hal en verkoop', ['sorteren', 'kiepen', 'oogst', 'resultaten', 'voorraad', 'verkoop']],
   ['bedrijf', 'Bedrijf', []]];
 const dshGegroepeerd = ctx => ctx === 'p:start' && !DSH.bewerk;
 function dshGroepHtml(lijst, ctx) {
+  const {p} = dshDoel(), zelf = dshDoel().soort === 'eigen';
+  lijst = lijst.filter(v => !(v.type === 'blok' && (LAND_OUD.has(v.blok) || LAND_NIEUW.includes(v.blok))))
+    .concat(LAND_NIEUW.filter(k => zelf ? blokZichtbaar(k) : dshBlokVoor(p, k)).map(k => ({id: 'g-b-' + k, type: 'blok', blok: k, x: 0, y: 0, w: 3, h: 3})));
   const blok = v => /^g-b-/.test(v.id || '') ? String(v.id).slice(4) : null;
   const groepVan = k => k === 'vandaag' ? 'top' : (DSH_MENUGROEP.find(g => g[2].some(x => k === x || k.startsWith(x))) || DSH_MENUGROEP[3])[0];
   const vak = v => { let h = dshVakHtml(v, ctx); if (blok(v)) h = h.replace('class="dshCel', `class="dshCel grp-${groepVan(blok(v))}`); else { const n = Math.max(2, +(/grid-row:\s*\d+\s*\/\s*span\s*(\d+)/.exec(h)?.[1] || 3)); h = h.replace('class="dshCel', 'class="dshCel dshWid').replace('style="', `style="--wh:${n * 40 + (n - 1) * 12}px;`); } return h; };
