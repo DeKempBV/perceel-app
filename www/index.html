@@ -1901,9 +1901,15 @@ body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA button.kcSlot{order:3;margin-lef
 .kmonSz{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}.kmonSz button,.kmonSz select{border:1px solid var(--rand);background:#fff;border-radius:8px;padding:6px 4px;font:inherit;font-weight:700;font-size:13px;color:var(--hs-navy);cursor:pointer;text-align:center;line-height:1.15;min-width:0}
 .kmonSz small{display:block;font-weight:400;font-size:11px;color:var(--grijs)}.kmonSz .aan{background:#9CC000;border-color:#9CC000}.kmonSz .aan small{color:#09264A}
 .kmonSzMelding{margin:8px 0 0;font-size:12px;background:#FFF6E0;border-radius:8px;padding:6px 8px;color:#7A5A00}.kmonSzMelding a{color:#5F8A30}
-.kpgSvg .k-afdLijn{stroke:#09264A;stroke-width:1px;stroke-dasharray:5 4;opacity:.55;vector-effect:non-scaling-stroke;pointer-events:none}
+.kpgSvg .k-afdLijn{stroke:#C62828;stroke-width:3px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}
 .kpgSvg .k-afdKnop{cursor:pointer}.kpgSvg .k-afdKnop rect{fill:#fff;stroke:#C62828;stroke-width:2px;vector-effect:non-scaling-stroke}.kpgSvg .k-afdKnop text{fill:#C62828;font-weight:800;text-anchor:middle;dominant-baseline:central;font-family:"Open Sans",Arial,sans-serif;pointer-events:none}
 .kpgSvg .k-afdKnop:hover rect{fill:#FDECEA}.kpgSvg .k-afdKnop.aan rect{fill:#C62828}.kpgSvg .k-afdKnop.aan text{fill:#fff}
+.kmonR .kmonPaneel>.kaartje{margin:0 0 10px;padding:12px 14px;border-radius:12px}.kmonPkop h3{margin:0}
+.kmonMdag{display:grid;grid-template-columns:70px 1fr;gap:6px;padding:4px 0;border-bottom:1px solid #0000000a;font-size:12px}.kmonMdag small{color:var(--grijs)}.kmonMdag span{display:flex;flex-wrap:wrap;gap:4px 8px}.kmonMdag i{font-style:normal}.kmonMdag i.rood{color:#C62828;font-weight:700}
+.kpgSvg .k-ziek{fill:rgba(207,151,62,.18);stroke:#cf973e;stroke-width:2px;vector-effect:non-scaling-stroke;pointer-events:none}.kpgSvg .k-ziek.e3{fill:rgba(198,40,40,.16);stroke:#C62828}.kpgSvg .k-ziek.e1{fill:rgba(156,192,0,.15);stroke:#78A143}
+.kpgSvg .k-ziekB{fill:#cf973e;stroke:#fff;stroke-width:1.5px;vector-effect:non-scaling-stroke}.kpgSvg .k-ziekB.e3{fill:#C62828}.kpgSvg .k-ziekB.e1{fill:#78A143}.kpgSvg .k-ziekT{fill:#fff;font-weight:800;text-anchor:middle;dominant-baseline:central;font-family:"Open Sans",Arial,sans-serif;pointer-events:none}
+.kpgSvg .k-tepoten{fill:rgba(207,151,62,.2);stroke:#cf973e;stroke-width:2.5px;vector-effect:non-scaling-stroke;pointer-events:none}.kpgSvg .k-tepoten.laat{fill:rgba(198,40,40,.15);stroke:#C62828}
+.kmon{grid-template-columns:270px minmax(0,1fr) 360px}
 .kmonMenu{display:flex;flex-direction:column;background:#fff;border:1px solid var(--rand);border-radius:12px;overflow:hidden}
 .kmonMenu button{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid #0000000d;background:#fff;padding:11px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit;border-left:4px solid transparent}
 .kmonMenu button:last-child{border-bottom:0}.kmonMenu button:hover{background:#F6F8F3}.kmonMenu button.aan{background:#EAF1E1;border-left-color:#9CC000}
@@ -6306,7 +6312,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v515';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v517';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -32239,15 +32245,17 @@ function kpgAsp(vol) { const svg = $('#kpgSvg'); if (svg?.classList.contains('gr
 function kpgZetView(v, vrij) {
   const pg = kpgVan(KIN.kas); if (!pg) return; const vol = kpgVolBox(pg), asp = kpgAsp(vol);
   const sl = kpgViewSleutel(pg);
-  if (!v || Math.abs(v.w - vol.w) < vol.w * 0.01) { delete KPG.views[sl]; v = vol; }
-  else {   // inzoomen: binnen de kas blijven; uitzoomen (tot 2,5×): de kas blijft in beeld
-    v.h = v.w * asp; const kl = (a, b, c) => Math.max(Math.min(b, c), Math.min(Math.max(b, c), a));
-    v.x = kl(v.x, vol.x, vol.x + vol.w - v.w); v.y = kl(v.y, vol.y, vol.y + vol.h - v.h); KPG.views[sl] = v; }
+  if (!v) { delete KPG.views[sl]; v = vol; }
+  else {   // het stuk onder de muis blijft staan; de kas mag niet helemaal uit beeld schuiven
+    v.h = v.w * asp; const kl = (a, b, c) => Math.max(b, Math.min(c, a));
+    v.x = kl(v.x, vol.x - v.w * 0.6, vol.x + vol.w - v.w * 0.4); v.y = kl(v.y, vol.y - v.h * 0.6, vol.y + vol.h - v.h * 0.4); KPG.views[sl] = v; }
   const svg = $('#kpgSvg'); if (svg) svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
   const k = document.querySelector('.kpgZoomKnop button:last-child'); if (k) k.disabled = !KPG.views[sl];
 }
+// het beeld zoals het nu op het scherm staat (de hele kas, met de verhouding van het vlak)
+function kpgFit(vol) { const a = kpgAsp(vol); if (vol.h / vol.w > a) { const w = vol.h / a; return {x: vol.x - (w - vol.w) / 2, y: vol.y, w, h: vol.h}; } const h = vol.w * a; return {x: vol.x, y: vol.y - (h - vol.h) / 2, w: vol.w, h}; }
 function kpgZoomOm(f, cx, cy) {
-  const pg = kpgVan(KIN.kas); if (!pg) return; const vol = kpgVolBox(pg), c = KPG.views[kpgViewSleutel(pg)] || vol;
+  const pg = kpgVan(KIN.kas); if (!pg) return; const vol = kpgVolBox(pg), c = KPG.views[kpgViewSleutel(pg)] || kpgFit(vol);
   const w = Math.max(vol.w / 60, Math.min(Math.max(vol.w, vol.h / kpgAsp(vol)) * 2.5, c.w / f)), r = w / c.w, h = w * kpgAsp(vol);
   if (cx == null) { cx = c.x + c.w / 2; cy = c.y + c.h / 2; }
   kpgZetView({x: cx - (cx - c.x) * r, y: cy - (cy - c.y) * (h / c.h), w});
@@ -32256,7 +32264,7 @@ function kpgZoomStap(f) { if (!f) { kpgZetView(null); return; } kpgZoomOm(f); }
 function kpgWiel(ev) { ev.preventDefault(); const p = kpgPunt(ev); kpgZoomOm(Math.pow(1.0015, -(ev.deltaMode ? ev.deltaY * 33 : ev.deltaY)), p.x, p.y); }
 function kpgPan(sl, ev) { const m = $('#kpgSvg')?.getScreenCTM(); if (!m) return; const c = sl.view; kpgZetView({x: c.x - (ev.clientX - sl.cx) / m.a, y: c.y - (ev.clientY - sl.cy) / m.d, w: c.w}); }
 // in Bekijken: slepen = verschuiven, gewoon tikken = vak openen
-function kpgPanNeer(ev) { const pg = kpgVan(KIN.kas); if (!pg || !KPG.views[kpgViewSleutel(pg)]) return; KPG.pan = {cx: ev.clientX, cy: ev.clientY, view: {...KPG.views[kpgViewSleutel(pg)]}, bewogen: false}; }
+function kpgPanNeer(ev) { if (ev.target.closest('[data-afd]')) return; const pg = kpgVan(KIN.kas); if (!pg) return; KPG.pan = {cx: ev.clientX, cy: ev.clientY, view: {...(KPG.views[kpgViewSleutel(pg)] || kpgFit(kpgVolBox(pg)))}, bewogen: false}; }
 function kpgPanBeweeg(ev) { const sl = KPG.pan; if (!sl) return; if (!sl.bewogen && Math.hypot(ev.clientX - sl.cx, ev.clientY - sl.cy) < 6) return; if (!sl.bewogen) { sl.bewogen = true; $('#kpgSvg').setPointerCapture?.(ev.pointerId); } kpgPan(sl, ev); }
 function kpgPanOp() { const sl = KPG.pan; KPG.pan = null; if (sl?.bewogen) { KPG.panKlik = Date.now(); } }
 function kpgSvgInhoud(pg, o = {}) {
@@ -32311,14 +32319,14 @@ function kpgSvgInhoud(pg, o = {}) {
   let afdK = '';
   if (!o.tek && kpgAfdKnoppen(pg, o.mini)) {
     const b = kpgTekenBox(pg), gr = kpgAfdGroepen(pg), S2 = Math.max(b.x2 - b.x1, b.y2 - b.y1), r = S2 * 0.022, gap = S2 * 0.035;
-    gr.forEach((a, i) => { if (i && a.y1 >= gr[i - 1].y2 - 0.5) afdK += `<line x1="${b.x1}" x2="${b.x2}" y1="${a.y1}" y2="${a.y1}" class="k-afdLijn"/>`; });
+    gr.forEach((a, i) => { if (i && a.y1 >= gr[i - 1].y2 - 0.5) afdK += `<line x1="${b.x1 - gap * 0.45}" x2="${b.x2 + gap * 0.45}" y1="${a.y1}" y2="${a.y1}" class="k-afdLijn"/>`; });
     gr.forEach(a => { const cy = (a.y1 + a.y2) / 2, aan = KMON.afdSel === a.naam;
       [[a.links, b.x1 - gap], [a.rechts, b.x2 + gap]].forEach(([ja, cx]) => { if (ja) afdK += `<g data-afd="${esc(a.naam)}" class="k-afdKnop${aan ? ' aan' : ''}"><rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" rx="${r * 0.3}"/><text x="${cx}" y="${cy}" font-size="${r * (String(a.naam).length > 2 ? 0.8 : 1.15)}">${esc(a.naam)}</text><title>Afdeling ${esc(a.naam)} kiezen</title></g>`; }); });
   }
   const gids = !o.mini && KPG.sleep && KPG.gids?.length ? KPG.gids.map(g => g.x != null ? `<line x1="${g.x}" x2="${g.x}" y1="${-L}" y2="${2 * L}" class="k-gids"/>` : `<line y1="${g.y}" y2="${g.y}" x1="${-W}" x2="${2 * W}" class="k-gids"/>`).join('') : '';
   const nieuw = KPG.sleep?.soort === 'nieuw' ? `<rect x="${KPG.sleep.r.x}" y="${KPG.sleep.r.y}" width="${KPG.sleep.r.w}" height="${KPG.sleep.r.h}" class="k-nieuw"/>` : '';
   return `<defs><pattern id="kpgGolf" width="3" height="1.4" patternUnits="userSpaceOnUse"><path d="M0 0.7 Q0.75 0.2 1.5 0.7 T3 0.7" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="0.12"/></pattern><pattern id="kpgArc" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.6" stroke="#cfd8c8" stroke-width="0.12"/></pattern></defs>
-    ${o.tek ? `<rect x="0" y="0" width="${W}" height="${L}" class="k-kas"/>` : ''}${raster}${delen}${afdK}${nieuw}${gids}
+    ${o.tek ? `<rect x="0" y="0" width="${W}" height="${L}" class="k-kas"/>` : ''}${raster}${delen}${!o.mini && !o.tek ? kmonKaartExtra(pg, W, L) : ''}${afdK}${nieuw}${gids}
     ${!o.tek ? '' : `<text x="${W / 2}" y="${-Math.max(W, L) * 0.006}" font-size="${Math.max(0.4, Math.max(W, L) * 0.015)}" class="maatT">${fmt(W, 1)} m</text>`}`;
 }
 // ---- afdeling maken door vakken aan te klikken (of er een kader omheen te slepen) ----
@@ -32398,7 +32406,7 @@ function kpgNeer(ev) {
   const pg = kpgVan(KIN.kas); if (!pg || !KPG.tekenen) return;
   const p = kpgPunt(ev), greep = ev.target.closest('[data-h]'), g = ev.target.closest('[data-id]');
   ev.preventDefault(); $('#kpgSvg').setPointerCapture?.(ev.pointerId);
-  if (ev.button === 1 || ev.button === 2 || KPG.spatie || (KPG.tool === 'kies' && !g && !greep)) { KPG.sleep = {soort: 'pan', cx: ev.clientX, cy: ev.clientY, view: {...(KPG.views[kpgViewSleutel(pg)] || kpgVolBox(pg))}, bewogen: false, leeg: !g}; return; }
+  if (ev.button === 1 || ev.button === 2 || KPG.spatie || (KPG.tool === 'kies' && !g && !greep)) { KPG.sleep = {soort: 'pan', cx: ev.clientX, cy: ev.clientY, view: {...(KPG.views[kpgViewSleutel(pg)] || kpgFit(kpgVolBox(pg)))}, bewogen: false, leeg: !g}; return; }
   if (KPG.tool === 'afdeling' && g) { const e = kpgEl(g.dataset.id); if (e?.type === 'vak') { KPG.multi = KPG.multi || []; const i = KPG.multi.indexOf(e.id); i < 0 ? KPG.multi.push(e.id) : KPG.multi.splice(i, 1); kpgTeken(); kpgPaneel(); return; } }
   if (greep && KPG.sel) { const e = kpgEl(KPG.sel); KPG.sleep = {soort: 'maat', h: greep.dataset.h, e, start: {...e}, p, veranderd: false}; return; }
   if (KPG.tool === 'kies') {
@@ -32790,7 +32798,7 @@ async function kmonLaad(vers) {
 function kmonVerf() {
   const pg = kpgVan(KIN.kas), l = document.querySelector('.kmonL'), r = document.querySelector('.kmonR');
   if (!pg || !l || !r) { if (isKasKaart()) render(true); return; }
-  l.innerHTML = tab === 'kasplan' ? kplanLinks(pg) : kmonLinks(pg); r.innerHTML = kasPlanModus() ? kplanRechts(pg) : kmonRechts(pg); kpgTeken2(); const o = document.querySelector('.kmonOver'); if (o) o.innerHTML = kmonOverHtml(pg);
+  l.innerHTML = tab === 'kasplan' ? kplanLinks(pg) : kmonLinks(pg); r.innerHTML = tab === 'kasbeeld' ? kmonRechtsVoor(pg) : kplanRechts(pg); kpgTeken2(); const o = document.querySelector('.kmonOver'); if (o) o.innerHTML = kmonOverHtml(pg);
 }
 function kpgTeken2() { const svg = $('#kpgSvg'), pg = kpgVan(KIN.kas); if (svg && pg && !KPG.tekenen) svg.innerHTML = kpgSvgInhoud(pg, {}); }
 const kmonKasNaam = () => kinKasLijst().find(x => x.k === KIN.kas)?.naam || kpgVan(KIN.kas)?.naam || KIN.kas;
@@ -32956,7 +32964,7 @@ function kmonSeizoenKeuze() {
 function kmonLinks(pg) {
   const naam = kmonKasNaam(), vak = (pg.tekening || []).filter(e => e.type === 'vak'), opp = vak.reduce((a, e) => a + e.w * e.h, 0);
   return `<div class="kmonBlok"><h3>${kinIcoon(naam)} ${esc(naam)}</h3><p class="hint" style="margin:2px 0 8px">${fmt(pg.breedte, 1)} × ${fmt(pg.lengte, 1)} m · ${fmt(opp / 10000, 2)} ha aan vakken</p>${kmonSeizoenKeuze()}</div>
-    <nav class="kmonMenu">${KMON_KOPJES.filter(([k]) => kdbMag() || !['metingen', 'dagboek'].includes(k)).map(([k, i, l]) => `<button class="${KMON.deel === k ? 'aan' : ''}" onclick="KMON.deel='${k}';KPG.lijst=false;render(true)"><span class="i">${i}</span><span class="t"><b>${l}</b><small>${kmonKopStatus(k, pg)}</small></span><span class="p">›</span></button>`).join('')}</nav>`;
+    <nav class="kmonMenu">${KMON_KOPJES.filter(([k]) => kdbMag() || !['metingen', 'dagboek'].includes(k)).map(([k, i, l]) => `<button class="${KMON.deel === k ? 'aan' : ''}" onclick="KMON.deel='${k}';KMON.groot=null;render(true)"><span class="i">${i}</span><span class="t"><b>${l}</b><small>${kmonKopStatus(k, pg)}</small></span><span class="p">›</span></button>`).join('')}</nav>`;
 }
 // water groot in het midden
 function kmonWaterHtml(pg, inv) {
@@ -32986,28 +32994,22 @@ function kmonPlanningHtml(pg, inv) {
 function kmonHtml(pg, inv) {
   if (!KMON.w && !KMON.laadt) setTimeout(() => kmonLaad(), 0);
   if (kdbMag() && !KDB.fout && !KDB.laadt && (!KDB.mt || KDB.sleutel !== kdbVan())) setTimeout(() => kdbLaad(), 0);
+  if (KMON.deel === 'indeling' && KMON.ideel === 'oogst' && !KOG.w && !KOG.laadt) setTimeout(() => kogLaad(), 0);
   if (KMON.info && !(pg.tekening || []).some(x => x.id === KMON.info)) KMON.info = null;
-  if (!kdbMag() && ['metingen', 'drain', 'dagboek'].includes(KMON.deel)) KMON.deel = 'kaart';
-  if (KMON.deel === 'drain') { KMON.deel = 'metingen'; KMON.mdeel = 'drain'; }
-  const d = KMON.deel, gv = kpgGootVakken(pg).length, tr = gv ? kpgZoekTreffers(pg) : null, L = `<aside class="kmonL">${kmonLinks(pg)}</aside>`;
-  const R = `<aside class="kmonR">${kasPlanModus() ? kplanRechts(pg) : kmonRechts(pg)}</aside>`;
+  if (!kdbMag() && ['metingen', 'dagboek'].includes(KMON.deel)) KMON.deel = 'kaart';
+  const gv = kpgGootVakken(pg).length, tr = gv ? kpgZoekTreffers(pg) : null, L = `<aside class="kmonL">${kmonLinks(pg)}</aside>`, R = `<aside class="kmonR">${kmonRechtsVoor(pg)}</aside>`;
   clearInterval(KMON.tik); KMON.tik = setInterval(() => { const els = document.querySelectorAll('.kmonTeller'); if (!els.length) { clearInterval(KMON.tik); return; } els.forEach(x => x.textContent = kmonDuur(x.dataset.start)); }, 30000);
-  const midden = (balk, inhoud) => `<section class="kmon">${L}<div class="kmonM">${balk ? `<div class="kmonBalk">${balk}</div>` : ''}<div class="kmonKdb">${inhoud}</div></div>${R}</section>`;
-  if (d === 'water') return midden('', kmonWaterHtml(pg, inv));
-  if (d === 'metingen') { KMON.mdeel = KMON.mdeel || 'metingen'; const k = KMON.deel; KMON.deel = KMON.mdeel; const knop = kmonKdbKnoppen(inv), inh = kmonKdbHtml(inv); KMON.deel = k;
-    return midden(`<div class="pnoSeg"><button class="${KMON.mdeel === 'metingen' ? 'aan' : ''}" onclick="KMON.mdeel='metingen';render(true)">EC en pH</button><button class="${KMON.mdeel === 'drain' ? 'aan' : ''}" onclick="KMON.mdeel='drain';render(true)">Drainmonsters</button></div>${knop}`, inh); }
-  if (d === 'dagboek') { const k = KMON.deel; const knop = kmonKdbKnoppen(inv), inh = kmonKdbHtml(inv); return midden(`<b>📒 Waarnemingen</b><small class="grijs">wat je in de kas ziet of doet</small>${knop}`, inh); }
-  if (d === 'wn') return midden(`<b>🐛 Ziektes en plagen</b><span style="flex:1"></span>${kmonWnMag() ? `<button class="knop klein" onclick="kmonWn('')">＋ Ziekte of plaag</button>` : ''}`, `<section class="kaartje">${kmonWnLijst(kmonWnVan()) || '<p class="hint">Nog niets gezien in deze kas.</p>'}</section>`);
-  if (d === 'planning') return midden('', kmonPlanningHtml(pg, inv));
-  if (d === 'indeling' && KMON.ideel === 'poten') return midden(kmonIndelingBalk(), kmonPotenHtml(inv));
-  if (d === 'indeling' && KMON.ideel === 'oogst') return midden(kmonIndelingBalk(), kmonOogstHtml(inv));
-  const plan = d === 'indeling';
+  if (KMON.groot === 'metingen' && kdbMag()) {   // grafiek en alle metingen even groot in het midden
+    KMON.mdeel = KMON.mdeel || 'metingen'; const k = KMON.deel; KMON.deel = KMON.mdeel; const knop = kmonKdbKnoppen(inv), inh = kmonKdbHtml(inv); KMON.deel = k;
+    return `<section class="kmon">${L}<div class="kmonM"><div class="kmonBalk"><button class="knop klein" onclick="KMON.groot=null;render(true)">◀ Terug naar de kaart</button><div class="pnoSeg"><button class="${KMON.mdeel === 'metingen' ? 'aan' : ''}" onclick="KMON.mdeel='metingen';render(true)">EC en pH</button><button class="${KMON.mdeel === 'drain' ? 'aan' : ''}" onclick="KMON.mdeel='drain';render(true)">Drainmonsters</button></div>${knop}</div><div class="kmonKdb">${inh}</div></div>${R}</section>`;
+  }
+  const plan = KMON.deel === 'indeling';
   return `<section class="kmon">${L}
-    <div class="kmonM"><div class="kmonBalk">${plan ? kmonIndelingBalk() + `<small class="grijs">seizoen ${KIN.seizoen}</small>` : ''}
-        ${gv && !plan ? `<input class="veld kpgZoek" placeholder="🔎 Zoek ras, partij, vak of goot…" value="${esc(KPG.zoek)}" oninput="clearTimeout(KPG.zt);const v=this.value;KPG.zt=setTimeout(()=>{KPG.zoek=v;kpgTeken2()},300)">
+    <div class="kmonM"><div class="kmonBalk">
+        ${gv ? `<input class="veld kpgZoek" placeholder="🔎 Zoek ras, partij, vak of goot…" value="${esc(KPG.zoek)}" oninput="clearTimeout(KPG.zt);const v=this.value;KPG.zt=setTimeout(()=>{KPG.zoek=v;kpgTeken2()},300)">
           <div class="pnoSeg"><button class="${KPG.lijst ? '' : 'aan'}" onclick="KPG.lijst=false;render(true)">Kaart</button><button class="${KPG.lijst ? 'aan' : ''}" onclick="KPG.lijst=true;render(true)">Gotenlijst</button></div>` : ''}
-        <span style="flex:1"></span>${plan && inv ? '<button class="knop licht klein" onclick="kinInlezen()">📥 Plantplan inlezen</button>' : ''}<button class="knop klein" onclick="kqrScan()">📷 Scannen</button>${gv && !plan ? '<button class="knop licht klein" onclick="kpgCsv()">⬇️ CSV</button>' : ''}</div>
-      ${KPG.lijst && gv && !plan ? `<div class="kmonLijst">${kpgGotenLijstHtml(tr || kpgGotenAlle(pg))}</div>` : `<div class="kpgVlak kmonVlak">${kpgSvg(pg, {groot: true})}<div class="kmonOver">${kmonOverHtml(pg)}</div></div>${plan ? kpgLegenda(pg) : ''}`}</div>
+        <span style="flex:1"></span>${plan && inv ? '<button class="knop licht klein" onclick="kinInlezen()">📥 Plantplan inlezen</button>' : ''}<button class="knop klein" onclick="kqrScan()">📷 Scannen</button>${gv ? '<button class="knop licht klein" onclick="kpgCsv()">⬇️ CSV</button>' : ''}</div>
+      ${KPG.lijst && gv ? `<div class="kmonLijst">${kpgGotenLijstHtml(tr || kpgGotenAlle(pg))}</div>` : `<div class="kpgVlak kmonVlak">${kpgSvg(pg, {groot: true})}<div class="kmonOver">${kmonOverHtml(pg)}</div></div>${plan ? kpgLegenda(pg) : ''}`}</div>
     ${R}</section>`;
 }
 // ---- v514: Indeling in de kas = Pootplanning · Poten · Oogsten ----
@@ -33022,7 +33024,7 @@ async function kogLaad(vers) {
   if (tab === 'kasbeeld' || tab === 'kasplan') render(true);
 }
 function kmonIndelingBalk() {
-  return `<div class="pnoSeg">${[['plan', '📋 Pootplanning'], ['poten', '🌱 Poten'], ['oogst', '🧺 Oogsten']].map(([k, l]) => `<button class="${(KMON.ideel || 'plan') === k ? 'aan' : ''}" onclick="KMON.ideel='${k}';render(true)">${l}</button>`).join('')}</div>`;
+  return `<div class="pnoSeg">${[['plan', '📋 Pootplanning'], ['poten', '🌱 Poten'], ['oogst', '🧺 Oogsten']].map(([k, l]) => `<button class="${(KMON.ideel || 'plan') === k ? 'aan' : ''}" onclick="KMON.ideel='${k}';${tab === 'kasbeeld' ? 'kmonVerf()' : 'render(true)'}">${l}</button>`).join('')}</div>`;
 }
 // poten: wat er volgens het plan gepoot moet worden, en wat al gepoot is
 function kmonPotenHtml(inv) {
@@ -33072,6 +33074,57 @@ async function kogNieuw(id) {
 function kplanGepoot() {
   const pg = kpgVan(KIN.kas), rg = kmonGekozen(pg).filter(e => e.type === 'vak').flatMap(e => kplanRegels(e, pg)).filter(r => kinRas(r) || r.partij_id);
   if (!rg.length) { toast('Er staat nog niets gepland in deze vakken', 1); return; } kplnGeplant(rg.map(r => r.id).join(','));
+}
+// ---- v517: de kaart blijft altijd in het midden; het kopje bepaalt wat er rechts staat en wat de kaart laat zien ----
+// vakken uit de opmerking van een waarneming ("Vak 2A, 3A · …")
+const kmonWnVakken = x => { const m = String(x.notitie || '').match(/^Vak ([^·]+?)(?: · |$)/); return m ? m[1].split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean) : []; };
+function kmonKaartExtra(pg, W, L) {   // extra laag op de kaart voor het gekozen kopje
+  if (tab !== 'kasbeeld') return '';
+  const vak = (pg.tekening || []).filter(e => e.type === 'vak'), S2 = Math.max(W, L); let h = '';
+  if (KMON.deel === 'wn') {
+    const open = kmonWnVan().filter(x => x.status !== 'behandeld'), tel = new Map();
+    open.forEach(x => kmonWnVakken(x).forEach(c => { const o = tel.get(c) || {n: 0, e: 0}; o.n++; o.e = Math.max(o.e, x.ernst || 1); tel.set(c, o); }));
+    vak.forEach(e => { const t = tel.get(String(e.naam).toUpperCase()); if (!t) return; const r = Math.min(e.h * 0.42, S2 * 0.014);
+      h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="k-ziek e${t.e}"/><circle cx="${e.x + e.w - r * 1.4}" cy="${e.y + e.h / 2}" r="${r}" class="k-ziekB e${t.e}"/><text x="${e.x + e.w - r * 1.4}" y="${e.y + e.h / 2}" font-size="${r * 1.2}" class="k-ziekT">${t.n}</text>`; });
+  }
+  if (KMON.deel === 'planning') {
+    const nu = vandaag(), te = kplnGroepen().filter(g => g.kasK === KIN.kas && !g.klaar), st = new Map();
+    te.forEach(g => { const laat = g.datum && g.datum < nu; (g.goot ? [g.afd] : g.vak).forEach(c => st.set(String(c).toUpperCase(), st.get(String(c).toUpperCase()) || laat)); });
+    vak.forEach(e => { if (!st.has(String(e.naam).toUpperCase())) return; h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="k-tepoten${st.get(String(e.naam).toUpperCase()) ? ' laat' : ''}"/>`; });
+  }
+  return h;
+}
+function kmonPaneelKop(i, t, extra = '') { return `<div class="kmonBlok kmonPkop"><h3>${i} ${t}</h3>${extra}</div>`; }
+function kmonMetingenPaneel(pg, inv) {
+  const naam = kmonKasNaam(), mt = kmonVanKas(KDB.mt, naam), laatst = p => mt.filter(m => m.plek === p).sort((a, b) => b.datum.localeCompare(a.datum))[0];
+  const dagen = [...new Set(mt.map(m => m.datum))].sort().reverse().slice(0, 8), dr = kmonVanKas(KDB.dr, naam).sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 4);
+  return kmonPaneelKop('🧪', 'Metingen', inv ? `<div class="rij" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="knop klein" onclick="kmonMeting()">＋ Meting</button><button class="knop licht klein" onclick="kmonMonster()">＋ Drainmonster</button></div>` : '') +
+    `<div class="kmonBlok"><b>Laatste per meetplek</b><div class="kmonEc" style="margin-top:6px">${KDB_PLEKKEN.map(([p, kort, lang, kl]) => { const m = laatst(p); return `<div title="${esc(lang)}"><small style="color:${kl}">${kort}</small>${m ? `<b class="${kdbRood(m, 'ec') ? 'rood' : ''}">${kdbFmt(kdbGetal(m.ec))}</b><b class="${kdbRood(m, 'ph') ? 'rood' : ''}">${kdbFmt(kdbGetal(m.ph))}</b><small>${esc(sorDatum(m.datum))}</small>` : '<b>–</b><b>–</b><small>geen</small>'}</div>`; }).join('')}</div><p class="hint" style="margin:4px 0 0">boven EC, onder pH · rood = buiten streefwaarde</p></div>
+    ${dagen.length ? `<div class="kmonBlok"><b>Per dag</b>${dagen.map(d => { const l = mt.filter(m => m.datum === d); return `<div class="kmonMdag"><small>${esc(sorDatum(d))}</small><span>${KDB_PLEKKEN.map(([p, kort]) => { const m = l.find(x => x.plek === p); return m ? `<i class="${kdbRood(m, 'ec') || kdbRood(m, 'ph') ? 'rood' : ''}">${kort} ${kdbFmt(kdbGetal(m.ec))}/${kdbFmt(kdbGetal(m.ph))}</i>` : ''; }).join('')}</span></div>`; }).join('')}</div>` : ''}
+    <div class="kmonBlok"><b>🧫 Drainmonsters</b>${dr.length ? dr.map(r => `<div class="kmonMdag"><small>${esc(sorDatum(r.datum))}</small><span>${KDB_TABEL_ELEMENTEN.map(k => r.waarden?.[k] != null ? `<i>${k} ${kdbFmt(kdbGetal(r.waarden[k]))}</i>` : '').join('')}</span></div>`).join('') : '<p class="hint" style="margin:4px 0">Nog geen monsters.</p>'}</div>
+    <div class="kmonBlok"><button class="knop licht klein" onclick="KMON.groot='metingen';render(true)">📈 Grafiek en alle metingen</button></div>`;
+}
+function kmonDagboekPaneel(pg, inv) {
+  const naam = kmonKasNaam(), g = kmonGekozen(pg).filter(e => e.type === 'vak'), afds = new Set(g.map(e => kpgAfdVan(e, pg)).filter(Boolean)), codes = new Set(g.map(e => e.naam));
+  const l = kmonVanKas(KDB.dg, naam).filter(r => !g.length || afds.has(r.afdeling) || codes.has(r.afdeling) || String(r.afdeling || '').split(/[\s,]+/).some(c => codes.has(c))).sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 20);
+  return kmonPaneelKop('📒', 'Waarnemingen', `<p class="hint" style="margin:4px 0 0">${g.length ? `Bij ${KMON.afdSel ? 'afdeling ' + esc(KMON.afdSel) : g.length === 1 ? 'vak ' + esc(g[0].naam) : g.length + ' vakken'}` : 'Hele kas · klik op een vak of afdeling om te filteren'}</p>${inv ? `<button class="knop klein" style="margin-top:8px" onclick="kmonNotitie('${esc(KMON.afdSel || [...codes].join(', '))}')">＋ Notitie</button>` : ''}`) +
+    `<div class="kmonBlok">${l.length ? l.map(r => `<div class="kmonNot" ${inv ? `style="cursor:pointer" onclick="kdbNotitie('${esc(r.id)}')"` : ''}><small><b>${esc(sorDatum(r.datum))}</b>${r.afdeling ? ' · ' + esc(r.afdeling) : ''}${r.door ? ' · ' + esc(r.door) : ''}</small><div style="white-space:pre-wrap">${esc(r.tekst)}</div></div>`).join('') : '<p class="hint" style="margin:4px 0">Nog geen notities.</p>'}</div>`;
+}
+function kmonWnPaneel(pg) {
+  const g = kmonGekozen(pg).filter(e => e.type === 'vak'), codes = g.map(e => String(e.naam).toUpperCase());
+  const l = kmonWnVan().filter(x => !g.length || kmonWnVakken(x).some(c => codes.includes(c)));
+  return kmonPaneelKop('🐛', 'Ziektes en plagen', `<p class="hint" style="margin:4px 0 0">${g.length ? `Bij ${KMON.afdSel ? 'afdeling ' + esc(KMON.afdSel) : g.length === 1 ? 'vak ' + esc(g[0].naam) : g.length + ' vakken'}` : 'Hele kas · op de kaart staat bij elk vak hoeveel er open is'}</p>${kmonWnMag() ? `<button class="knop klein" style="margin-top:8px" onclick="kmonWn('${esc(g.map(e => e.naam).join(', '))}')">＋ Ziekte of plaag</button>` : ''}`) +
+    `<div class="kmonBlok">${kmonWnLijst(l) || '<p class="hint" style="margin:4px 0">Niets gezien.</p>'}</div>`;
+}
+function kmonRechtsVoor(pg) {
+  const inv = kmonMagInvoer(), d = KMON.deel, keuze = kmonGekozen(pg).length > 0;
+  if (d === 'water') return (keuze ? kmonRechts(pg) : '') + `<div class="kmonPaneel">${kmonWaterHtml(pg, inv)}</div>`;
+  if (d === 'metingen') return kmonMetingenPaneel(pg, inv);
+  if (d === 'dagboek') return kmonDagboekPaneel(pg, inv);
+  if (d === 'wn') return kmonWnPaneel(pg);
+  if (d === 'planning') return `<div class="kmonPaneel">${kmonPlanningHtml(pg, inv)}</div>`;
+  if (d === 'indeling') { const i = KMON.ideel || 'plan'; return `<div class="kmonBlok kmonPkop"><h3>📋 Indeling</h3><div style="margin-top:8px">${kmonIndelingBalk()}</div></div>` + (i === 'poten' ? `<div class="kmonPaneel">${kmonPotenHtml(inv)}</div>` : i === 'oogst' ? `<div class="kmonPaneel">${kmonOogstHtml(inv)}</div>` : kplanRechts(pg)); }
+  return kmonRechts(pg);
 }
 // ---- water bijhouden ----
 const kmonVeld = (scope) => scope.kraan ? 'kraan ' + scope.kraan : scope.vakken?.length ? 'vak ' + scope.vakken.join(', ') : scope.afdeling ? 'afdeling ' + scope.afdeling : 'de hele kas';
