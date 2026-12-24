@@ -1912,6 +1912,7 @@ body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA button.kcSlot{order:3;margin-lef
 .kmon{grid-template-columns:270px minmax(0,1fr) 360px}
 .kpgModusSeg button{white-space:nowrap}.kpgModusLbl{font-size:12px;color:var(--grijs);margin-left:4px}.kpgModusTag{font-size:12px;font-weight:700;color:#5F8A30;background:#EAF1E1;border-radius:6px;padding:3px 8px}
 .kpgSvg.rot text{transform-box:fill-box;transform-origin:center;transform:rotate(90deg)}.kpgZoomKnop button.aan{background:#9CC000}
+.kpgSvg .k-vakNaam{fill:#09264A;font-weight:800;text-anchor:middle;dominant-baseline:central;font-family:"Open Sans",Arial,sans-serif;paint-order:stroke;stroke:#ffffffd9;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .kmonMenu{display:flex;flex-direction:column;background:#fff;border:1px solid var(--rand);border-radius:12px;overflow:hidden}
 .kmonMenu button{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid #0000000d;background:#fff;padding:11px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit;border-left:4px solid transparent}
 .kmonMenu button:last-child{border-bottom:0}.kmonMenu button:hover{background:#F6F8F3}.kmonMenu button.aan{background:#EAF1E1;border-left-color:#9CC000}
@@ -6314,7 +6315,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v519';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v520';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -32304,6 +32305,7 @@ function kpgSvgInhoud(pg, o = {}) {
     else if (e.type === 'tekst') h += `<rect x="${e.x}" y="${e.y + e.h * 0.15}" width="${e.w}" height="${e.h * 0.7}" rx="${Math.min(e.w, e.h) * 0.12}" class="k-rijnr"/><text x="${e.x + e.w / 2}" y="${e.y + e.h / 2}" font-size="${Math.min(e.h * 0.45, e.w * 0.45)}" class="k-rijnrT">${esc(e.naam || '')}</text>`;
     else if (e.type === 'vak' && Array.isArray(e.goten) && e.goten.length) {
       h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="k-gootvak${treffers?.has(e.id) ? ' k-treffer' : ''}"/>${kpgGootStroken(e, pg, o.mini)}`;
+      if (!o.mini && e.naam) { const f = Math.min(e.h * 0.55, e.w * 0.18, Math.max(W, L) * 0.02); h += `<text x="${e.x + e.w / 2}" y="${e.y + e.h / 2}" font-size="${f}" class="k-vakNaam">${esc(e.naam)}</text>`; }
       if (!o.mini) h += `<title>${esc(`Vak ${e.naam} · goten ${e.goten[0].nr}–${e.goten[e.goten.length - 1].nr}`)}</title>`;
     }
     else if (e.type === 'kraan') { const cx = e.x + e.w / 2, cy = e.y + e.h / 2, rr = Math.min(e.w, e.h) / 2, aan = lopend.some(r => r.kraan === (e.naam || 'Kraan'));
@@ -32725,6 +32727,7 @@ async function kpgVakkenNummeren() {
     {k: 'start', label: 'Eerste rij', type: 'number', waarde: 1},
     {k: 'kant', label: 'Letters', type: 'select', waarde: 'AB', opties: [['AB', 'Links A, rechts B'], ['BA', 'Links B, rechts A']]},
     ...(pad ? [{k: 'bord', label: 'Rijnummers in het middenpad (de blauwe bordjes)', type: 'select', waarde: 'ja', opties: [['ja', 'Ja'], ['nee', 'Nee']]}] : []),
+    ...(vak.some(e => !e.gotenG?.length && +e.rijen > 0) ? [{k: 'maak', label: `${vak.filter(e => !e.gotenG?.length && +e.rijen > 0).length} vakken hebben alleen een aantal goten (lijntjes). Elke goot een eigen nummer geven?`, type: 'select', waarde: 'ja', opties: [['ja', 'Ja, goten apart maken en doortellen'], ['nee', 'Nee']]}] : []),
     {k: 'nummer', label: 'Goten tellen', type: 'select', waarde: pg.opbouw?.nummer || 'kant', opties: [['kant', 'Per kant door (A 1, 2, 3 … en B begint weer bij 1)'], ['heel', 'Over de hele kas door']]},
     {type: 'uitleg', waarde: '⚠️ Wat bij Kasindeling per vak (zonder goten) is ingevuld, hoort bij de oude vaknaam. Met ↶ Terug zet je het terug.'}], 'Nummeren');
   if (!w) return;
@@ -32734,6 +32737,7 @@ async function kpgVakkenNummeren() {
   rijen.forEach((r, i) => { const nr = st + i, zij = {A: [], B: []};
     r.v.forEach(e => zij[(e.x + e.w / 2 < mid) === (w.kant === 'AB') ? 'A' : 'B'].push(e));
     Object.entries(zij).forEach(([k, l]) => l.sort((p, q) => p.x - q.x).forEach((e, j) => { e.naam = `${nr}${k}${l.length > 1 ? j + 1 : ''}`; e.rij = nr; e.kant = k; })); });
+  if (w.maak === 'ja') vak.forEach(e => { if (!e.gotenG?.length && +e.rijen > 0) { e.gotenG = kpgGotenVoor(pg, {...e, goten: null}, Math.round(+e.rijen), 'goten'); e.richting = 'b'; } });
   if (pad && w.bord !== 'nee') {   // blauwe bordjes met het rijnummer in het middenpad
     pg.tekening = pg.tekening.filter(e => !(e.type === 'tekst' && String(e.id).startsWith('rij-')));
     rijen.forEach((r, i) => { const y1 = Math.min(...r.v.map(e => e.y)), y2 = Math.max(...r.v.map(e => e.y + e.h));
