@@ -5981,7 +5981,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v480';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v481';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -19430,7 +19430,7 @@ function etPlanHtml() {
     return `${kopL}<div class="etActRij" style="cursor:default;flex-wrap:wrap"><span class="kl" style="background:${esc(kl)}"></span>
       <span class="t" style="flex:1;min-width:180px"><b>${esc(partijRas(y) || r.ras || '?')} ${esc(y.batch || r.batch || r.nak || '')}</b> · ${esc(r.sortering)}<small>${esc(r.kaartkleur || 'geen kleur')}${r.stapelhoogte ? ' · ' + r.stapelhoogte + ' kistjes per pallet' : ''}</small></span>
       <span class="rij" style="gap:6px;margin:0"><button class="knop klein" style="width:auto" onclick="etPlanUniek('${esc(r.id)}')">🧱 Uniek</button><button class="knop licht klein" style="width:auto" onclick="etPlanAlg('${esc(r.id)}')">📄 Algemeen</button></span></div>`; }).join('');
-  return `<section class="kaartje">${kop}<p class="hint" style="margin:0 0 6px"><b>Uniek</b>: elke pallet krijgt een eigen nummer en streepjescode (scannen werkt). <b>Algemeen</b>: dezelfde kaart zonder nummer.</p>${html}</section>`;
+  return `<section class="kaartje">${kop}<p class="hint" style="margin:0 0 6px"><b>Uniek</b>: elke pallet krijgt een eigen nummer en streepjescode (scannen werkt). <b>Algemeen</b>: dezelfde kaart zonder nummer, 3 per pallet voor de andere kanten.</p>${html}</section>`;
 }
 // de gegevens van een palletkaart uit een regel van de sorteerplanning (zelfde als bij het scannen van het kleine kaartje)
 function etPlanData(r) {
@@ -19443,7 +19443,7 @@ async function etPlanUniek(id) {
   if (!magEtiket()) return; const r = SPK.rijen.find(x => String(x.id) === String(id)); if (!r) { toast('Deze regel staat niet meer op de planning', 1); return; }
   const d = etPlanData(r);
   const w = await formulier(`🧱 Unieke palletkaarten · ${d.ras} ${d.batch}`, [{type: 'uitleg', waarde: `${esc(d.sortering)}${r.kaartkleur ? ' · ' + esc(r.kaartkleur) : ''}. Elke pallet krijgt een eigen nummer.`},
-    {k: 'n', label: 'Hoeveel pallets?', type: 'number', waarde: 1}, {k: 'per', label: 'Kaarten per pallet', type: 'select', waarde: String(LS_KAART_N), opties: [['1', '1'], ['2', '2'], ['4', '4']]}], '🖨️ Afdrukken',
+    {k: 'n', label: 'Hoeveel pallets?', type: 'number', waarde: 1}, {k: 'per', label: 'Kaarten per pallet', type: 'select', waarde: '1', opties: [['1', '1 (standaard)'], ['2', '2'], ['4', '4']]}], '🖨️ Afdrukken',
     v => !(parseInt(v.n, 10) >= 1 && parseInt(v.n, 10) <= 50) ? ['Vul een aantal in (1 tot 50)', 'n'] : '');
   if (!w) return;
   const n = parseInt(w.n, 10), per = parseInt(w.per, 10) || 1;
@@ -19455,11 +19455,11 @@ async function etPlanUniek(id) {
 async function etPlanAlg(id) {
   if (!magEtiket()) return; const r = SPK.rijen.find(x => String(x.id) === String(id)); if (!r) { toast('Deze regel staat niet meer op de planning', 1); return; }
   const d = etPlanData(r);
-  const w = await formulier(`📄 Algemene palletkaart · ${d.ras} ${d.batch}`, [{type: 'uitleg', waarde: `${esc(d.sortering)}. Zonder palletnummer en streepjescode.`},
-    {k: 'n', label: 'Hoeveel kaarten?', type: 'number', waarde: LS_KAART_N}], '🖨️ Afdrukken', v => !(parseInt(v.n, 10) >= 1 && parseInt(v.n, 10) <= 50) ? ['Vul een aantal in (1 tot 50)', 'n'] : '');
+  const w = await formulier(`📄 Algemene palletkaart · ${d.ras} ${d.batch}`, [{type: 'uitleg', waarde: `${esc(d.sortering)}. Zonder palletnummer en streepjescode; 3 per pallet voor de andere kanten.`},
+    {k: 'n', label: 'Hoeveel pallets? (3 kaarten per pallet, voor de andere kanten)', type: 'number', waarde: 1}], '🖨️ Afdrukken', v => !(parseInt(v.n, 10) >= 1 && parseInt(v.n, 10) <= 50) ? ['Vul een aantal in (1 tot 50)', 'n'] : '');
   if (!w) return;
   const blad = `<div class="etPagina">${etPalletHtml(d, null, null).replace(/<div class="etQrLeeg"[^>]*>[^<]*<\/div>/, '<div style="width:105mm;height:24mm"></div>').replace(/<b>Pallet [^<]*<\/b><small>[^<]*<\/small>/, '<b>Palletkaart</b><small>Algemene kaart, zonder palletnummer</small>')}</div>`;
-  etPrintVenster(Array(parseInt(w.n, 10)).fill(blad).join(''), true);
+  etPrintVenster(Array(parseInt(w.n, 10) * 3).fill(blad).join(''), true);   // 24 dec: 1 unieke kaart per pallet + 3 algemene voor de andere kanten
 }
 // wat je net gescand hebt (in je hand): tik erop en de juiste kaart staat klaar om te printen
 function etGescandHtml() {
