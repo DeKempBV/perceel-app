@@ -1811,6 +1811,19 @@ body.volscherm .kop{padding-left:max(18px,calc((100% - 1800px) / 2 + 6px));paddi
 .scherm .doos h1{color:var(--hs-navy)}
 #laadDoek{background:var(--hs-licht)}
 #aiKnop{background:var(--hs-navy)}
+/* startscherm per groep (v490) */
+.dshRaster.dshGroep{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto;gap:14px}
+.dshRaster.dshGroep>.dshCel{grid-column:auto!important;grid-row:auto!important;min-height:130px}
+.dshRaster.dshGroep>.dshCel>.mTegel{align-items:flex-start;padding:18px}
+.dshRaster.dshGroep>.dshCel[data-id="g-b-vandaag"]{grid-column:1/-1!important;min-height:0}
+.dshRaster.dshGroep>.dshCel>.mTegel[class*="vandaag"]{align-items:center}
+.dshRaster.dshGroep>.dshWid{grid-column:span 2!important;min-height:var(--wh,160px)}
+.dshGroep .grp-land>.mTegel,.dshGroep .grp-top>.mTegel{border-top-color:var(--hs-groen)}.dshGroep .grp-werk>.mTegel{border-top-color:var(--hs-navy)}.dshGroep .grp-hal>.mTegel{border-top-color:var(--hs-lime)}.dshGroep .grp-bedrijf>.mTegel{border-top-color:#7A8B9E}
+.dshGrpKop{grid-column:1/-1;margin:14px 2px -4px;font-size:17px;font-weight:700;color:var(--hs-navy)}
+#hoofdmenu:not(.dshLicht) .dshGrpKop{color:#fff}
+.mTegel.dshBlokT{background:#fff}
+@media(max-width:1100px){.dshRaster.dshGroep{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.dshRaster.dshGroep>.dshCel{min-height:0;height:auto!important}.dshRaster.dshGroep>.dshCel>.mTegel{height:auto}.dshRaster.dshGroep>.dshWid{min-height:var(--wh,160px)}.dshGrpKop{margin:10px 2px 0}}
 body.volscherm #inhoud .rij>.knop{flex:0 1 auto;width:auto;padding-left:18px;padding-right:18px}
 body.volscherm #inhoud .rij>.knop.klein{flex:0 0 auto}
 @media(max-width:560px){.kop .wie{display:none}.kop .logo .kopApp{display:none}.kop .logo .kopLogo{height:30px}.kop .logo{flex:0 0 auto;overflow:visible}.kop>div:last-child{gap:6px!important}}
@@ -6144,7 +6157,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v489';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v490';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -36041,15 +36054,29 @@ function dshVakHtml(v, ctx) {
   return `<div class="dshCel dshVak dshVak_${v.type}${vast}${weg}${ga ? ' klik' : ''}" data-id="${v.id}" style="${stijl}" ${sleep} ${ga}>
     <div class="dshVakKop"><span class="dshVakTitel">${esc(dshTitel(v))}</span>${knoppen}</div><div class="dshVakIn">${veiligHtml(dshInhoud, v)}</div>${label}${greep}</div>`;
 }
+// startscherm (niet tijdens het indelen): blokken per groep met een kopje, allemaal even groot
+const DSH_MENUGROEP = [['land', 'Op het land', ['velden', 'poten', 'rooien', 'gewas', 'spuiten', 'bemesten', 'beregening', 'monsters', 'opslag']],
+  ['werk', 'Werk en machines', ['werk', 'werken', 'trekkers', 'tractoren', 'voertuigen', 'machines', 'bussen']],
+  ['hal', 'Hal en verkoop', ['sorteren', 'kiepen', 'oogst', 'resultaten', 'voorraad', 'verkoop']],
+  ['bedrijf', 'Bedrijf', []]];
+const dshGegroepeerd = ctx => ctx === 'p:start' && !DSH.bewerk;
+function dshGroepHtml(lijst, ctx) {
+  const blok = v => /^g-b-/.test(v.id || '') ? String(v.id).slice(4) : null;
+  const groepVan = k => k === 'vandaag' ? 'top' : (DSH_MENUGROEP.find(g => g[2].some(x => k === x || k.startsWith(x))) || DSH_MENUGROEP[3])[0];
+  const vak = v => { let h = dshVakHtml(v, ctx); if (blok(v)) h = h.replace('class="dshCel', `class="dshCel grp-${groepVan(blok(v))}`); else { const n = Math.max(2, +(/grid-row:\s*\d+\s*\/\s*span\s*(\d+)/.exec(h)?.[1] || 3)); h = h.replace('class="dshCel', 'class="dshCel dshWid').replace('style="', `style="--wh:${n * 40 + (n - 1) * 12}px;`); } return h; };
+  const top = lijst.filter(v => !blok(v) || groepVan(blok(v)) === 'top').map(vak).join('');
+  return top + DSH_MENUGROEP.map(([g, naam]) => { const v = lijst.filter(x => blok(x) && groepVan(blok(x)) === g); return v.length ? `<h3 class="dshGrpKop">${esc(naam)}</h3>${v.map(vak).join('')}` : ''; }).join('');
+}
 function dshVakkenHtml(ctx) {
-  const vk = dshLijst(ctx).slice().sort((a, c) => a.y - c.y || a.x - c.x).map(v => dshVakHtml(v, ctx)).join('');
+  const lijst = dshLijst(ctx).slice().sort((a, c) => a.y - c.y || a.x - c.x);
+  const vk = dshGegroepeerd(ctx) ? dshGroepHtml(lijst, ctx) : lijst.map(v => dshVakHtml(v, ctx)).join('');
   return vk || `<div class="dshLeegVlak"><b>Leeg vlak</b>${DSH.bewerk ? 'Tik op <b>＋ Toevoegen</b> en kies wat je hier wilt zien.' : 'Hier staat nog niets.'}</div>`;
 }
 function dshRasterHtml(ctx) {
   if (!DSH.timer) DSH.timer = setInterval(() => { if (!document.querySelector('.dshRaster')) { clearInterval(DSH.timer); DSH.timer = null; return; } if (!DSH.bewerk && !DSH.sleep && !$('#modal.open')) dshVervers(); }, 30000);
-  return `<div class="dshRaster ${DSH.bewerk ? 'bewerk' : ''} ${dshDoc().thema === 'donker' ? 'dshDonker' : ''}" data-ctx="${esc(ctx)}">${dshVakkenHtml(ctx)}</div>`;
+  return `<div class="dshRaster ${DSH.bewerk ? 'bewerk' : ''} ${dshGegroepeerd(ctx) ? 'dshGroep' : ''} ${dshDoc().thema === 'donker' ? 'dshDonker' : ''}" data-ctx="${esc(ctx)}">${dshVakkenHtml(ctx)}</div>`;
 }
-function dshVervers() { document.querySelectorAll('.dshRaster[data-ctx]').forEach(r => { r.innerHTML = dshVakkenHtml(r.dataset.ctx); r.classList.toggle('bewerk', DSH.bewerk); }); }
+function dshVervers() { document.querySelectorAll('.dshRaster[data-ctx]').forEach(r => { r.innerHTML = dshVakkenHtml(r.dataset.ctx); r.classList.toggle('bewerk', DSH.bewerk); r.classList.toggle('dshGroep', dshGegroepeerd(r.dataset.ctx)); }); }
 
 /* ---------- de balk bovenaan tijdens het indelen ---------- */
 function dshBalkHtml(ctx) {
