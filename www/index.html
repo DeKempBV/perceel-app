@@ -1834,7 +1834,8 @@ body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA button.kcSlot{order:3;margin-lef
 .kpgStatus{font-size:13px;color:var(--grijs);margin-left:auto}
 .kpgWrap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:10px}.kpgWrap.tek{grid-template-columns:minmax(0,1fr) 300px}
 @media(max-width:900px){.kpgWrap.tek{grid-template-columns:minmax(0,1fr)}}
-.kpgVlak{background:#fff;border:1px solid var(--rand);border-radius:10px;padding:8px;min-width:0}
+.kpgVlak{background:#fff;border:1px solid var(--rand);border-radius:10px;padding:8px;min-width:0;position:relative;overflow:hidden}
+.kpgZoomKnop{position:absolute;top:10px;right:10px;z-index:2;display:flex;flex-direction:column;gap:4px}.kpgZoomKnop button{width:36px;height:36px;border-radius:8px;border:1px solid var(--rand);background:#fff;color:#09264A;font-size:18px;font-weight:700;cursor:pointer;box-shadow:0 1px 3px rgba(9,38,74,.12)}.kpgZoomKnop button:disabled{opacity:.4;cursor:default}.kpgZoomKnop button:hover:not(:disabled){background:#EAF1E1}
 .kpgSvg{width:100%;height:auto;max-height:78vh;display:block;user-select:none;-webkit-user-select:none}.kpgSvg.tek{touch-action:none;cursor:crosshair}
 .kpgSvg .k-kas{fill:#FAFCF8;stroke:#09264A;stroke-width:2px;vector-effect:non-scaling-stroke}
 .kpgSvg .k-r1{stroke:#EEF2EA;stroke-width:1px;vector-effect:non-scaling-stroke}.kpgSvg .k-r5{stroke:#DDE5D6;stroke-width:1px;vector-effect:non-scaling-stroke}
@@ -1864,6 +1865,7 @@ body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA button.kcSlot{order:3;margin-lef
 .kpgMini{height:120px;display:flex;align-items:center;justify-content:center;background:#F7FAF4;border-radius:8px;overflow:hidden;color:var(--grijs);font-size:13px}.kpgMini svg{max-height:112px;width:auto;max-width:100%}
 .kpgMini .vakT,.kpgMini .afdT,.kpgMini .padT{display:none}
 /* kas met goten (v498) */
+.kpgSvg .k-gids{stroke:#9CC000;stroke-width:2px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke;pointer-events:none}
 .kpgTel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}@media(max-width:760px){.kpgTel{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpgTel>div{background:#fff;border:1px solid var(--rand);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:1fr auto;align-items:center}
 .kpgTel small{font-weight:600;color:var(--hs-navy)}.kpgTel b{grid-row:span 2;font-size:30px;color:var(--hs-navy)}.kpgTel b.groen{color:#5F8A30}.kpgTel span{font-size:12px;color:var(--grijs)}
@@ -6236,7 +6238,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v499';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v502';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -32033,7 +32035,7 @@ function htmlKasindeling() {
    Per kas/trayveld één tekening in meters: afdelingen, vakken (met goten of rijen trays), paden en deuren.
    Een vak hoort bij de regels van de kasindeling met dezelfde afdeling en hetzelfde vaknummer (van het gekozen seizoen):
    zo kleurt het vak naar het ras dat erin staat en zie je vrij/bezet en gepland/geplant. Tabel: kas_plattegrond. */
-const KPG = {rijen: null, laadt: false, fout: null, tool: 'kies', sel: null, tekenen: false, sleep: null, terug: [], bewaarT: null, status: '', toetsen: false, zoom: null, gootSel: null, zoek: '', lijst: false};
+const KPG = {rijen: null, laadt: false, fout: null, tool: 'kies', sel: null, tekenen: false, sleep: null, terug: [], bewaarT: null, status: '', toetsen: false, zoom: null, gootSel: null, zoek: '', lijst: false, views: {}, gids: []};
 const KPG_TOOLS = [['kies', '↖', 'Kiezen en verslepen'], ['afdeling', '▭', 'Afdeling'], ['vak', '▦', 'Vak'], ['pad', '▤', 'Pad'], ['opslag', '📦', 'Opslag'], ['loods', '🏚️', 'Loods'], ['deur', '🚪', 'Deur']];
 const KPG_NAAM = {afdeling: 'Afdeling', vak: 'Vak', pad: 'Pad', deur: 'Deur', opslag: 'Opslag', loods: 'Loods', tekst: 'Tekst'};
 const KPG_PALET = ['#7CB342', '#F4A261', '#4FC3F7', '#BA68C8', '#FFD54F', '#E57373', '#4DB6AC', '#9575CD', '#AED581', '#FF8A65', '#64B5F6', '#F06292'];
@@ -32103,7 +32105,7 @@ function kpgHtml(inv) {
       <button class="knop licht klein" onclick="kpgMaat()" title="Buitenmaat van de kas aanpassen">📐 ${fmt(pg.breedte, 1)} × ${fmt(pg.lengte, 1)} m</button>
       <span class="kpgStatus" id="kpgStatus">${esc(KPG.status)}</span>` : `<span class="hint" style="margin:0">${esc(naam)} · ${fmt(pg.breedte, 1)} × ${fmt(pg.lengte, 1)} m · seizoen ${KIN.seizoen}</span>`}
   </div>`;
-  const uitleg = tek ? `<p class="hint" style="margin:6px 0 0">${KPG.tool === 'kies' ? 'Tik op een afdeling, vak, pad of deur om hem te kiezen. Versleep hem, of sleep aan de hoekjes om hem groter of kleiner te maken. Delete = weghalen, Ctrl+Z = terug.' : `Sleep op de tekening om een ${KPG_NAAM[KPG.tool].toLowerCase()} te tekenen. Alles springt op 25 cm.`}</p>` : '';
+  const uitleg = tek ? `<p class="hint" style="margin:6px 0 0">${KPG.tool === 'kies' ? 'Tik op een afdeling, vak, pad of deur om hem te kiezen. Versleep hem, of sleep aan de hoekjes om hem groter of kleiner te maken. Scrollwiel = in- en uitzoomen; verschuiven = slepen met de rechtermuisknop (of spatie ingedrukt houden, of slepen op een lege plek). Een rand of het midden springt vast op één lijn met iets anders (lime hulplijn); Alt ingedrukt = vrij slepen. Delete = weghalen, Ctrl+Z = terug.' : `Sleep op de tekening om een ${KPG_NAAM[KPG.tool].toLowerCase()} te tekenen. Alles springt op 25 cm.`}</p>` : '';
   return `<section class="kaartje">${balk}${uitleg}
     <div class="kpgWrap ${tek ? 'tek' : ''}"><div class="kpgVlak">${kpgSvg(pg, {tek})}</div>${tek ? `<div class="kpgPaneel">${kpgPaneelHtml(sel, pg)}</div>` : ''}</div>
     ${kpgLegenda(pg)}</section>`;
@@ -32118,11 +32120,36 @@ function kpgKiesHtml(inv) {
       return `<button onclick="KIN.kas='${esc(x.k)}';KIN.afd='';KPG.sel=null;render(true)"><div class="kpgMini">${pg ? kpgSvg(pg, {mini: true}) : '<span>nog niet getekend</span>'}</div><b>${kinIcoon(x.naam)} ${esc(x.naam)}</b>${pg ? `<small>${fmt(pg.breedte, 1)} × ${fmt(pg.lengte, 1)} m · ${(pg.tekening || []).filter(e => e.type === 'vak').length} vakken${kpgGootVakken(pg).length ? ' · ' + kpgGootVakken(pg).reduce((a, e) => a + e.goten.length, 0) + ' goten' : ''}</small>` : ''}</button>`; }).join('')}</div></section>`;
 }
 // ---- de tekening zelf (ook gebruikt voor de kleine voorbeeldjes) ----
+function kpgVolBox(pg) { const W = +pg.breedte || 10, L = +pg.lengte || 10, m = Math.max(W, L) * 0.02; return {x: -m, y: -m, w: W + 2 * m, h: L + 2 * m}; }
 function kpgSvg(pg, o = {}) {
-  const W = +pg.breedte || 10, L = +pg.lengte || 10, m = Math.max(W, L) * 0.02;
-  return `<svg ${o.mini ? '' : 'id="kpgSvg"'} class="kpgSvg ${o.tek ? 'tek' : ''}" viewBox="${-m} ${-m} ${W + 2 * m} ${L + 2 * m}" preserveAspectRatio="xMidYMin meet"
-    ${o.tek ? 'onpointerdown="kpgNeer(event)" onpointermove="kpgBeweeg(event)" onpointerup="kpgOp(event)" onpointercancel="kpgOp(event)"' : o.mini ? '' : 'onclick="kpgTik(event)"'}>${kpgSvgInhoud(pg, o)}</svg>`;
+  const v = !o.mini && KPG.views[pg.kas] || kpgVolBox(pg), zw = !o.mini && KPG.views[pg.kas];
+  const svg = `<svg ${o.mini ? '' : 'id="kpgSvg"'} class="kpgSvg ${o.tek ? 'tek' : ''}" viewBox="${v.x} ${v.y} ${v.w} ${v.h}" preserveAspectRatio="xMidYMin meet"
+    ${o.mini ? '' : 'onwheel="kpgWiel(event)" oncontextmenu="event.preventDefault()"'}
+    ${o.tek ? 'onpointerdown="kpgNeer(event)" onpointermove="kpgBeweeg(event)" onpointerup="kpgOp(event)" onpointercancel="kpgOp(event)"' : o.mini ? '' : 'onpointerdown="kpgPanNeer(event)" onpointermove="kpgPanBeweeg(event)" onpointerup="kpgPanOp(event)" onpointercancel="kpgPanOp(event)" onclick="kpgTik(event)"'}>${kpgSvgInhoud(pg, o)}</svg>`;
+  if (o.mini) return svg;
+  return `<div class="kpgZoomKnop"><button onclick="kpgZoomStap(1.6)" title="Inzoomen (of scrollwiel)">＋</button><button onclick="kpgZoomStap(1/1.6)" title="Uitzoomen">－</button><button onclick="kpgZoomStap(0)" title="Hele kas laten zien" ${zw ? '' : 'disabled'}>⤢</button></div>${svg}`;
 }
+// ---- inzoomen en verschuiven (scrollwiel = zoomen op de plek van de muis; slepen op een lege plek = verschuiven) ----
+function kpgZetView(v) {
+  const pg = kpgVan(KIN.kas); if (!pg) return; const vol = kpgVolBox(pg);
+  if (!v || v.w >= vol.w - 1e-6) { delete KPG.views[pg.kas]; v = vol; }
+  else { v.h = v.w * vol.h / vol.w; v.x = Math.max(vol.x, Math.min(vol.x + vol.w - v.w, v.x)); v.y = Math.max(vol.y, Math.min(vol.y + vol.h - v.h, v.y)); KPG.views[pg.kas] = v; }
+  const svg = $('#kpgSvg'); if (svg) svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  const k = document.querySelector('.kpgZoomKnop button:last-child'); if (k) k.disabled = !KPG.views[pg.kas];
+}
+function kpgZoomOm(f, cx, cy) {
+  const pg = kpgVan(KIN.kas); if (!pg) return; const vol = kpgVolBox(pg), c = KPG.views[pg.kas] || vol;
+  const w = Math.max(vol.w / 60, Math.min(vol.w, c.w / f)), r = w / c.w, h = w * vol.h / vol.w;
+  if (cx == null) { cx = c.x + c.w / 2; cy = c.y + c.h / 2; }
+  kpgZetView({x: cx - (cx - c.x) * r, y: cy - (cy - c.y) * (h / c.h), w});
+}
+function kpgZoomStap(f) { if (!f) { kpgZetView(null); return; } kpgZoomOm(f); }
+function kpgWiel(ev) { ev.preventDefault(); const p = kpgPunt(ev); kpgZoomOm(Math.pow(1.0015, -(ev.deltaMode ? ev.deltaY * 33 : ev.deltaY)), p.x, p.y); }
+function kpgPan(sl, ev) { const m = $('#kpgSvg')?.getScreenCTM(); if (!m) return; const c = sl.view; kpgZetView({x: c.x - (ev.clientX - sl.cx) / m.a, y: c.y - (ev.clientY - sl.cy) / m.d, w: c.w}); }
+// in Bekijken: slepen = verschuiven, gewoon tikken = vak openen
+function kpgPanNeer(ev) { const pg = kpgVan(KIN.kas); if (!pg || !KPG.views[pg.kas]) return; KPG.pan = {cx: ev.clientX, cy: ev.clientY, view: {...KPG.views[pg.kas]}, bewogen: false}; }
+function kpgPanBeweeg(ev) { const sl = KPG.pan; if (!sl) return; if (!sl.bewogen && Math.hypot(ev.clientX - sl.cx, ev.clientY - sl.cy) < 6) return; if (!sl.bewogen) { sl.bewogen = true; $('#kpgSvg').setPointerCapture?.(ev.pointerId); } kpgPan(sl, ev); }
+function kpgPanOp() { const sl = KPG.pan; KPG.pan = null; if (sl?.bewogen) { KPG.panKlik = Date.now(); } }
 function kpgSvgInhoud(pg, o = {}) {
   const W = +pg.breedte || 10, L = +pg.lengte || 10, els = pg.tekening || [], volgorde = {loods: -1, afdeling: 0, opslag: 1, pad: 1, vak: 2, deur: 3, tekst: 4};
   const treffers = !o.mini && !o.tek && KPG.zoek ? new Set((kpgZoekTreffers(pg) || []).map(x => x.e.id)) : null;
@@ -32161,9 +32188,10 @@ function kpgSvgInhoud(pg, o = {}) {
       h += `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" class="selRand"/>` + [['nw', e.x, e.y], ['ne', e.x + e.w, e.y], ['sw', e.x, e.y + e.h], ['se', e.x + e.w, e.y + e.h]].map(([k, x, y]) => `<rect data-h="${k}" x="${x - hs / 2}" y="${y - hs / 2}" width="${hs}" height="${hs}" class="k-greep"/>`).join(''); }
     return h + '</g>';
   }).join('');
+  const gids = !o.mini && KPG.sleep && KPG.gids?.length ? KPG.gids.map(g => g.x != null ? `<line x1="${g.x}" x2="${g.x}" y1="${-L}" y2="${2 * L}" class="k-gids"/>` : `<line y1="${g.y}" y2="${g.y}" x1="${-W}" x2="${2 * W}" class="k-gids"/>`).join('') : '';
   const nieuw = KPG.sleep?.soort === 'nieuw' ? `<rect x="${KPG.sleep.r.x}" y="${KPG.sleep.r.y}" width="${KPG.sleep.r.w}" height="${KPG.sleep.r.h}" class="k-nieuw"/>` : '';
   return `<defs><pattern id="kpgArc" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.6" stroke="#cfd8c8" stroke-width="0.12"/></pattern></defs>
-    <rect x="0" y="0" width="${W}" height="${L}" class="k-kas"/>${raster}${delen}${nieuw}
+    <rect x="0" y="0" width="${W}" height="${L}" class="k-kas"/>${raster}${delen}${nieuw}${gids}
     ${o.mini ? '' : `<text x="${W / 2}" y="${-Math.max(W, L) * 0.006}" font-size="${Math.max(0.4, Math.max(W, L) * 0.015)}" class="maatT">${fmt(W, 1)} m</text>`}`;
 }
 function kpgPaneelHtml(e, pg) {
@@ -32185,7 +32213,7 @@ function kpgPaneelHtml(e, pg) {
       : `<p class="hint" style="margin:4px 0">Nog niets ingedeeld in seizoen ${KIN.seizoen}.</p>`}
       <button class="knop klein" onclick="kpgIndelen('${e.id}')">＋ Wat staat erin…</button></div>` : ''}
     ${e.type === 'afdeling' ? `<button class="knop klein" onclick="kpgVakkenMaken('${e.id}')">▦ Vakken erin maken</button>` : ''}
-    <div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px"><button class="knop licht klein" onclick="kpgHerhaal('${e.id}')">⧉ Herhalen</button><button class="knop rood klein" onclick="kpgWeg('${e.id}')">🗑 Weghalen</button></div>`;
+    <div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px">${['vak', 'opslag', 'pad', 'afdeling'].includes(e.type) && kpgOverkant(e, pg) ? `<button class="knop licht klein" onclick="kpgOpLijn('${e.id}')" title="Zelfde hoogte en diepte als ${esc(kpgOverkant(e, pg).naam || '')} aan de overkant">⇔ Op lijn met ${esc(kpgOverkant(e, pg).naam || 'overkant')}</button>` : ''}<button class="knop licht klein" onclick="kpgHerhaal('${e.id}')">⧉ Herhalen</button><button class="knop rood klein" onclick="kpgWeg('${e.id}')">🗑 Weghalen</button></div>`;
 }
 function kpgLegenda(pg) {
   if (kpgGootVakken(pg).length) { const l = kpgGotenAlle(pg), rassen = new Map(); l.forEach(({r}) => { if (kpgGootStatus(r) === 'vol') rassen.set(kinRas(r), (rassen.get(kinRas(r)) || 0) + 1); });
@@ -32205,6 +32233,7 @@ function kpgNeer(ev) {
   const pg = kpgVan(KIN.kas); if (!pg || !KPG.tekenen) return;
   const p = kpgPunt(ev), greep = ev.target.closest('[data-h]'), g = ev.target.closest('[data-id]');
   ev.preventDefault(); $('#kpgSvg').setPointerCapture?.(ev.pointerId);
+  if (ev.button === 1 || ev.button === 2 || KPG.spatie || (KPG.tool === 'kies' && !g && !greep)) { KPG.sleep = {soort: 'pan', cx: ev.clientX, cy: ev.clientY, view: {...(KPG.views[pg.kas] || kpgVolBox(pg))}, bewogen: false, leeg: !g}; return; }
   if (greep && KPG.sel) { const e = kpgEl(KPG.sel); KPG.sleep = {soort: 'maat', h: greep.dataset.h, e, start: {...e}, p, veranderd: false}; return; }
   if (KPG.tool === 'kies') {
     if (!g) { KPG.sel = null; render(true); return; }
@@ -32213,8 +32242,46 @@ function kpgNeer(ev) {
   }
   const x = kpgRond(p.x), y = kpgRond(p.y); KPG.sleep = {soort: 'nieuw', p: {x, y}, r: {x, y, w: 0, h: 0}};
 }
+// ---- uitlijnen: tijdens slepen springt een rand of het midden vast op dezelfde lijn als iets anders (hulplijn in lime). Alt ingedrukt = niet vastspringen. ----
+function kpgLijnen(pg, zelf) {
+  const xs = [0, +pg.breedte], ys = [0, +pg.lengte];
+  (pg.tekening || []).forEach(o => { if (o.id === zelf || o.type === 'tekst') return; xs.push(o.x, o.x + o.w / 2, o.x + o.w); ys.push(o.y, o.y + o.h / 2, o.y + o.h); });
+  return {xs, ys};
+}
+function kpgTol() { const svg = $('#kpgSvg'), m = svg?.getScreenCTM?.(); return m && m.a ? 9 / m.a : 0.5; }   // 9 pixels, omgerekend naar meters
+// randen = de waarden die mogen vastspringen; geeft de verschuiving terug die het dichtst bij een lijn uitkomt
+function kpgVang(randen, lijnen, tol) { let best = null; randen.forEach(v => lijnen.forEach(l => { const d = l - v; if (Math.abs(d) <= tol && (best == null || Math.abs(d) < Math.abs(best.d))) best = {d, l}; })); return best; }
+function kpgUitlijnen(sl, ev) {
+  KPG.gids = []; if (ev.altKey) return;
+  const pg = kpgVan(KIN.kas), e = sl.e, {xs, ys} = kpgLijnen(pg, e.id), tol = kpgTol();
+  if (sl.soort === 'schuif') {
+    const bx = kpgVang([e.x, e.x + e.w / 2, e.x + e.w], xs, tol), by = kpgVang([e.y, e.y + e.h / 2, e.y + e.h], ys, tol);
+    if (bx) { e.x = Math.round((e.x + bx.d) * 100) / 100; KPG.gids.push({x: bx.l}); }
+    if (by) { e.y = Math.round((e.y + by.d) * 100) / 100; KPG.gids.push({y: by.l}); }
+  } else {
+    const h = sl.h;
+    const bx = kpgVang([h.includes('w') ? e.x : e.x + e.w], xs, tol), by = kpgVang([h.includes('n') ? e.y : e.y + e.h], ys, tol);
+    if (bx) { if (h.includes('w')) { const x2 = e.x + e.w; e.x = bx.l; e.w = Math.round((x2 - bx.l) * 100) / 100; } else e.w = Math.round((bx.l - e.x) * 100) / 100; KPG.gids.push({x: bx.l}); }
+    if (by) { if (h.includes('n')) { const y2 = e.y + e.h; e.y = by.l; e.h = Math.round((y2 - by.l) * 100) / 100; } else e.h = Math.round((by.l - e.y) * 100) / 100; KPG.gids.push({y: by.l}); }
+    if (e.w < 0.25 || e.h < 0.25) { Object.assign(e, {x: sl.start.x, y: sl.start.y, w: Math.max(0.25, e.w), h: Math.max(0.25, e.h)}); }
+  }
+}
+// in één keer op lijn met het vak aan de overkant (zelfde hoogte en diepte)
+function kpgOverkant(e, pg) {
+  const mid = e.y + e.h / 2;
+  return (pg.tekening || []).filter(o => o.id !== e.id && o.type === e.type && (o.x >= e.x + e.w - 0.01 || o.x + o.w <= e.x + 0.01))
+    .sort((a, b) => Math.abs(a.y + a.h / 2 - mid) - Math.abs(b.y + b.h / 2 - mid))[0] || null;
+}
+function kpgOpLijn(id) {
+  const pg = kpgVan(KIN.kas), e = kpgEl(id); if (!pg || !e) return; const o = kpgOverkant(e, pg);
+  if (!o) { toast('Er staat niets aan de overkant om mee uit te lijnen', 1); return; }
+  kpgOnthoud(); e.y = o.y; e.h = o.h; if (o.rij && Array.isArray(e.goten)) { e.rij = o.rij; kpgGotenNummeren(pg); }
+  kpgBewaar(); render(true); toast(`⇔ ${KPG_NAAM[e.type]} ${e.naam || ''} staat nu op één lijn met ${o.naam || KPG_NAAM[o.type]}`);
+}
 function kpgBeweeg(ev) {
-  const sl = KPG.sleep; if (!sl) return; const pg = kpgVan(KIN.kas), p = kpgPunt(ev), W = +pg.breedte, L = +pg.lengte;
+  const sl = KPG.sleep; if (!sl) return;
+  if (sl.soort === 'pan') { if (!sl.bewogen && Math.hypot(ev.clientX - sl.cx, ev.clientY - sl.cy) < 5) return; sl.bewogen = true; kpgPan(sl, ev); return; }
+  const pg = kpgVan(KIN.kas), p = kpgPunt(ev), W = +pg.breedte, L = +pg.lengte;
   const klem = (v, a, b) => Math.max(a, Math.min(b, v));
   if (sl.soort === 'nieuw') { const x2 = klem(kpgRond(p.x), 0, W), y2 = klem(kpgRond(p.y), 0, L);
     sl.r = {x: Math.min(sl.p.x, x2), y: Math.min(sl.p.y, y2), w: Math.abs(x2 - sl.p.x), h: Math.abs(y2 - sl.p.y)}; }
@@ -32228,11 +32295,13 @@ function kpgBeweeg(ev) {
       if (sl.h.includes('n')) y1 = klem(s.y + dy, 0, y2 - 0.25); else y2 = klem(y2 + dy, y1 + 0.25, L);
       Object.assign(e, {x: x1, y: y1, w: kpgRond(x2 - x1), h: kpgRond(y2 - y1)});
     }
+    kpgUitlijnen(sl, ev);
   }
   kpgTeken();
 }
 function kpgOp() {
-  const sl = KPG.sleep; if (!sl) return; KPG.sleep = null; const pg = kpgVan(KIN.kas);
+  const sl = KPG.sleep; if (!sl) return; KPG.sleep = null; KPG.gids = []; const pg = kpgVan(KIN.kas);
+  if (sl.soort === 'pan') { if (!sl.bewogen && sl.leeg && KPG.sel) { KPG.sel = null; kpgTeken(); kpgPaneel(); } return; }
   if (sl.soort === 'nieuw') {
     const r = sl.r; if (r.w < 0.25 || r.h < 0.25) { kpgTeken(); return; }
     kpgOnthoud(); const e = {id: kpgId(), type: KPG.tool, ...r, naam: kpgVolgendeNaam(KPG.tool, r, pg)};
@@ -32266,7 +32335,9 @@ function kpgZet(k, v) {
   kpgBewaar(); render(true);
 }
 function kpgWeg(id) { const pg = kpgVan(KIN.kas); if (!pg) return; kpgOnthoud(); pg.tekening = (pg.tekening || []).filter(e => e.id !== id); KPG.sel = null; kpgBewaar(); render(true); }
+document.addEventListener('keyup', ev => { if (ev.code === 'Space') KPG.spatie = false; });
 function kpgToets(ev) {
+  if (ev.code === 'Space' && KPG.tekenen && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName || '')) { ev.preventDefault(); KPG.spatie = true; return; }
   if (tab !== 'kasindeling' || KIN.deel !== 'plattegrond' || !KPG.tekenen || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '') || $('#modal.open')) return;
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); kpgTerug(); }
   else if ((ev.key === 'Delete' || ev.key === 'Backspace') && KPG.sel) { ev.preventDefault(); kpgWeg(KPG.sel); }
@@ -32331,13 +32402,13 @@ async function kpgVakkenMaken(id) {
 async function kpgHerhaal(id) {
   const pg = kpgVan(KIN.kas), e = kpgEl(id); if (!pg || !e) return;
   const w = await formulier('⧉ Herhalen', [{k: 'n', label: 'Hoeveel keer erbij?', type: 'number', waarde: 3},
-    {k: 'r', label: 'Waarheen', type: 'select', waarde: 'rechts', opties: [['rechts', 'naar rechts (→)'], ['onder', 'naar onder (↓)']]},
+    {k: 'r', label: 'Waarheen', type: 'select', waarde: 'rechts', opties: [['rechts', 'naar rechts (→)'], ['links', 'naar links (←)'], ['onder', 'naar onder (↓)'], ['boven', 'naar boven (↑)']]},
     {k: 'tus', label: 'Ruimte ertussen (m)', type: 'number', waarde: 0}], 'Herhalen');
   if (!w) return; const n = Math.round(kinPos(w.n) || 0), tus = Math.max(0, kinGetal(w.tus) || 0); if (!n || n > 300) return;
   kpgOnthoud(); const num = parseInt(e.naam, 10), getal = isFinite(num) && String(num) === String(e.naam).trim(), nieuw = [];
-  for (let i = 1; i <= n; i++) nieuw.push({...e, id: kpgId(), x: w.r === 'rechts' ? kpgRond(e.x + i * (e.w + tus)) : e.x, y: w.r === 'onder' ? kpgRond(e.y + i * (e.h + tus)) : e.y, naam: getal ? String(num + i) : e.naam, goten: undefined});
-  nieuw.forEach(x => { if (Array.isArray(e.goten)) { x.rij = e.rij ? e.rij + (w.r === 'onder' ? nieuw.indexOf(x) + 1 : 0) : null; x.goten = kpgGotenVoor(pg, {...x, naam: x.naam === e.naam ? x.id : x.naam}, e.goten.length); } else delete x.goten; });
-  const W = +pg.breedte, L = +pg.lengte, past = nieuw.filter(x => x.x + x.w <= W + 0.01 && x.y + x.h <= L + 0.01);
+  for (let i = 1; i <= n; i++) nieuw.push({...e, id: kpgId(), x: w.r === 'rechts' ? kpgRond(e.x + i * (e.w + tus)) : w.r === 'links' ? kpgRond(e.x - i * (e.w + tus)) : e.x, y: w.r === 'onder' ? kpgRond(e.y + i * (e.h + tus)) : w.r === 'boven' ? kpgRond(e.y - i * (e.h + tus)) : e.y, naam: getal ? String(num + i) : e.naam, goten: undefined});
+  nieuw.forEach(x => { if (Array.isArray(e.goten)) { x.rij = e.rij ? e.rij + (w.r === 'onder' ? nieuw.indexOf(x) + 1 : w.r === 'boven' ? -(nieuw.indexOf(x) + 1) : 0) : null; if (x.rij != null && x.rij < 1) x.rij = null; x.goten = kpgGotenVoor(pg, {...x, naam: x.naam === e.naam ? x.id : x.naam}, e.goten.length); } else delete x.goten; });
+  const W = +pg.breedte, L = +pg.lengte, past = nieuw.filter(x => x.x >= -0.01 && x.y >= -0.01 && x.x + x.w <= W + 0.01 && x.y + x.h <= L + 0.01);
   pg.tekening = [...(pg.tekening || []), ...past]; if (kpgGootVakken(pg).length) kpgGotenNummeren(pg); kpgBewaar(); render(true);
   if (past.length < nieuw.length) toast(`${nieuw.length - past.length} passen niet meer in de kas en zijn weggelaten`, 1);
 }
@@ -32690,7 +32761,7 @@ async function kpgGootZet(vakId, gid, veld, waarde) {
 function kpgIndelen(id) { const pg = kpgVan(KIN.kas), e = kpgEl(id); if (!pg || !e) return; kinBewerk(null, null, {kas: KIN.kas, afd: kpgAfdVan(e, pg), vak: e.naam}); }
 // in "Bekijken": op een vak tikken = de indeling openen
 function kpgTik(ev) {
-  if (KPG.tekenen) return; const g = ev.target.closest('[data-id]'); if (!g) return; const pg = kpgVan(KIN.kas), e = kpgEl(g.dataset.id); if (!e || e.type !== 'vak') return;
+  if (KPG.tekenen || Date.now() - (KPG.panKlik || 0) < 300) return; const g = ev.target.closest('[data-id]'); if (!g) return; const pg = kpgVan(KIN.kas), e = kpgEl(g.dataset.id); if (!e || e.type !== 'vak') return;
   if (Array.isArray(e.goten) && e.goten.length) { KPG.zoom = e.id; KPG.gootSel = null; render(true); window.scrollTo?.(0, 0); $('#inhoud').scrollTop = 0; return; }
   const rg = kpgRegels(e, pg); if (rg.length) kinBewerk(rg[0].id); else if (kinMagInvoer()) kpgIndelen(e.id);
 }
