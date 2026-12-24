@@ -1910,6 +1910,8 @@ body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA button.kcSlot{order:3;margin-lef
 .kpgSvg .k-ziekB{fill:#cf973e;stroke:#fff;stroke-width:1.5px;vector-effect:non-scaling-stroke}.kpgSvg .k-ziekB.e3{fill:#C62828}.kpgSvg .k-ziekB.e1{fill:#78A143}.kpgSvg .k-ziekT{fill:#fff;font-weight:800;text-anchor:middle;dominant-baseline:central;font-family:"Open Sans",Arial,sans-serif;pointer-events:none}
 .kpgSvg .k-tepoten{fill:rgba(207,151,62,.2);stroke:#cf973e;stroke-width:2.5px;vector-effect:non-scaling-stroke;pointer-events:none}.kpgSvg .k-tepoten.laat{fill:rgba(198,40,40,.15);stroke:#C62828}
 .kmon{grid-template-columns:270px minmax(0,1fr) 360px}
+.kpgModusSeg button{white-space:nowrap}.kpgModusLbl{font-size:12px;color:var(--grijs);margin-left:4px}.kpgModusTag{font-size:12px;font-weight:700;color:#5F8A30;background:#EAF1E1;border-radius:6px;padding:3px 8px}
+.kpgSvg.rot text{transform-box:fill-box;transform-origin:center;transform:rotate(90deg)}.kpgZoomKnop button.aan{background:#9CC000}
 .kmonMenu{display:flex;flex-direction:column;background:#fff;border:1px solid var(--rand);border-radius:12px;overflow:hidden}
 .kmonMenu button{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid #0000000d;background:#fff;padding:11px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit;border-left:4px solid transparent}
 .kmonMenu button:last-child{border-bottom:0}.kmonMenu button:hover{background:#F6F8F3}.kmonMenu button.aan{background:#EAF1E1;border-left-color:#9CC000}
@@ -6312,7 +6314,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v517';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v519';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -32140,7 +32142,7 @@ async function kpgLaad(vers) {
   else { KPG.fout = null; KPG.rijen = Object.fromEntries((data || []).map(r => [r.kas, r])); }
   if (['kasindeling', 'kasbeeld', 'kasplan'].includes(tab)) render(true);
 }
-const kpgVan = k => KPG.rijen?.[k] || null;
+const kpgVan = k => { const pg = KPG.rijen?.[k] || null; return pg && typeof kpgModusZet === 'function' ? kpgModusZet(pg) : pg; };
 const kpgEl = id => (kpgVan(KIN.kas)?.tekening || []).find(e => e.id === id) || null;
 const kpgNorm = t => normTekst(t || '').replace(/^(afd(eling)?|vak)\s*/, '');
 // in welke getekende afdeling ligt het midden van dit element?
@@ -32192,6 +32194,8 @@ function kpgHtml(inv) {
       <button class="knop licht klein" onclick="kpgTerug()" ${KPG.terug.length ? '' : 'disabled'} title="Ongedaan maken (Ctrl+Z)">↶ Terug</button>
       <button class="knop licht klein" onclick="${pg.opbouw?.soort === 'goten' || kpgGootVakken(pg).length || kinPlekSoort() !== 'tray' ? 'kpgOpbouwenGoten' : 'kpgOpbouwen'}()" title="De kas opnieuw opbouwen door de maten in te vullen">🏗️ Opbouwen</button>
       <button class="knop licht klein" onclick="kpgLoodsErbij()" title="Een loods vóór, achter of naast de kas zetten">🏚️ Loods erbij</button>
+      <button class="knop licht klein" onclick="kpgVakkenNummeren()" title="Vakken per rij nummeren: 9A links, 9B rechts">🔢 Nummeren 9A / 9B</button>
+      <span class="kpgModusLbl">Indeling voor</span>${kpgModusKnop(pg, 'kpgTekenModus')}
       <button class="knop licht klein" onclick="kqrPrinten()" title="QR-codes van de vakken en goten printen">🏷️ QR printen</button>
       <button class="knop licht klein" onclick="kpgLoodsErbij('bassin')" title="Een bassin vóór, achter of naast de kas zetten (in de kas teken je hem met 💧 Bassin)">💧 Bassin erbij</button>
       <button class="knop licht klein" onclick="kpgConfigInlezen()" title="Kas met goten inlezen uit een kasconfig (JSON)">📥 Kasconfig</button>
@@ -32207,7 +32211,7 @@ function kpgKiesHtml(inv) {
   const l = kinKasLijstGetoond();
   const ps = kinPlekSoort(), wat = ps === 'tray' ? 'trayveld' : ps === 'kas' ? 'kas' : 'kas of trayveld';
   return `<section class="kaartje"><div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px"><h4 style="margin:0;flex:1">${ps === 'tray' ? 'Trayvelden' : ps === 'kas' ? 'Kassen' : 'Kassen en trayvelden'}</h4>
-      ${inv ? '<button class="knop licht klein" onclick="kinInlezen()">📥 Plantplan inlezen</button>' : ''}</div>
+</div>
     <p class="hint" style="margin-top:0">Klik op een ${wat} om hem te bekijken of aan te passen.</p>
     <div class="kpgKeuze">${l.map(x => { const pg = kpgVan(x.k);
       return `<button onclick="KIN.kas='${esc(x.k)}';KIN.afd='';KPG.sel=null;render(true)"><div class="kpgMini">${pg ? kpgSvg(pg, {mini: true}) : '<span>nog niet getekend</span>'}</div><b>${kinIcoon(x.naam)} ${esc(x.naam)}</b>${pg ? `<small>${fmt(pg.breedte, 1)} × ${fmt(pg.lengte, 1)} m · ${(pg.tekening || []).filter(e => e.type === 'vak').length} vakken${kpgGootVakken(pg).length ? ' · ' + kpgGootVakken(pg).reduce((a, e) => a + e.goten.length, 0) + ' goten' : ''}</small>` : ''}</button>`; }).join('')}</div></section>`;
@@ -32223,6 +32227,10 @@ function kpgAfdGroepen(pg) {
 }
 const kpgAfdKnoppen = (pg, mini) => !mini && isKasKaart() && kpgAfdGroepen(pg).length > 0;
 function kpgVolBox(pg, tek = KPG.tekenen, mini) {
+  if (kpgRot(tek, mini)) { const b = kpgVolBoxRecht(pg, tek, mini); return {x: b.y, y: -(b.x + b.w), w: b.h, h: b.w}; }   // rotate(-90): (x,y) → (y,-x): rij 1 links
+  return kpgVolBoxRecht(pg, tek, mini);
+}
+function kpgVolBoxRecht(pg, tek, mini) {
   const W = +pg.breedte || 10, L = +pg.lengte || 10, els = (pg.tekening || []);
   if (!tek && els.length) {   // bekijken: alleen wat er getekend is, zonder lege ruimte eromheen (met afdelingen: ruimte voor de knoppen links en rechts)
     const {x1, y1, x2, y2} = kpgTekenBox(pg), m = Math.max(x2 - x1, y2 - y1) * 0.015, mk = kpgAfdKnoppen(pg, mini) ? Math.max(x2 - x1, y2 - y1) * 0.07 : 0;
@@ -32231,13 +32239,18 @@ function kpgVolBox(pg, tek = KPG.tekenen, mini) {
   const m = Math.max(W, L) * 0.02; return {x: -m, y: -m, w: W + 2 * m, h: L + 2 * m};
 }
 const kpgViewSleutel = pg => pg.kas + (KPG.tekenen ? ':t' : '');
+// kaart een kwartslag draaien (alleen bij bekijken; bij Kas opbouw blijft hij recht). Per apparaat onthouden.
+try { KPG.rot = localStorage.getItem('kasDraai') === '1'; } catch {}
+const kpgRot = (tek, mini) => !!KPG.rot && !tek && !mini;
+function kpgDraai() { KPG.rot = !KPG.rot; try { localStorage.setItem('kasDraai', KPG.rot ? '1' : '0'); } catch {} Object.keys(KPG.views).forEach(k => { if (!k.endsWith(':t')) delete KPG.views[k]; }); render(true); }
 function kpgSvg(pg, o = {}) {
+  const rot = kpgRot(o.tek, o.mini);
   const v = !o.mini && KPG.views[kpgViewSleutel(pg)] || kpgVolBox(pg, !!o.tek, o.mini), zw = !o.mini && KPG.views[kpgViewSleutel(pg)];
-  const svg = `<svg ${o.mini ? '' : 'id="kpgSvg"'} class="kpgSvg ${o.tek ? 'tek' : ''} ${o.groot ? 'groot' : ''}" viewBox="${v.x} ${v.y} ${v.w} ${v.h}" preserveAspectRatio="${o.groot ? 'xMidYMid' : 'xMidYMin'} meet"
+  const svg = `<svg ${o.mini ? '' : 'id="kpgSvg"'} class="kpgSvg ${o.tek ? 'tek' : ''} ${o.groot ? 'groot' : ''} ${rot ? 'rot' : ''}" viewBox="${v.x} ${v.y} ${v.w} ${v.h}" preserveAspectRatio="${o.groot ? 'xMidYMid' : 'xMidYMin'} meet"
     ${o.mini ? '' : 'onwheel="kpgWiel(event)" oncontextmenu="event.preventDefault()"'}
-    ${o.tek ? 'onpointerdown="kpgNeer(event)" onpointermove="kpgBeweeg(event)" onpointerup="kpgOp(event)" onpointercancel="kpgOp(event)"' : o.mini ? '' : 'onpointerdown="kpgPanNeer(event)" onpointermove="kpgPanBeweeg(event)" onpointerup="kpgPanOp(event)" onpointercancel="kpgPanOp(event)" onclick="kpgTik(event)"'}>${kpgSvgInhoud(pg, o)}</svg>`;
+    ${o.tek ? 'onpointerdown="kpgNeer(event)" onpointermove="kpgBeweeg(event)" onpointerup="kpgOp(event)" onpointercancel="kpgOp(event)"' : o.mini ? '' : 'onpointerdown="kpgPanNeer(event)" onpointermove="kpgPanBeweeg(event)" onpointerup="kpgPanOp(event)" onpointercancel="kpgPanOp(event)" onclick="kpgTik(event)"'}>${rot ? `<g transform="rotate(-90)">${kpgSvgInhoud(pg, o)}</g>` : kpgSvgInhoud(pg, o)}</svg>`;
   if (o.mini) return svg;
-  return `<div class="kpgZoomKnop"><button onclick="kpgZoomStap(1.6)" title="Inzoomen (of scrollwiel)">＋</button><button onclick="kpgZoomStap(1/1.6)" title="Uitzoomen">－</button><button onclick="kpgZoomStap(0)" title="Hele kas laten zien" ${zw ? '' : 'disabled'}>⤢</button></div>${svg}`;
+  return `<div class="kpgZoomKnop"><button onclick="kpgZoomStap(1.6)" title="Inzoomen (of scrollwiel)">＋</button><button onclick="kpgZoomStap(1/1.6)" title="Uitzoomen">－</button><button onclick="kpgZoomStap(0)" title="Hele kas laten zien" ${zw ? '' : 'disabled'}>⤢</button>${o.tek ? '' : `<button onclick="kpgDraai()" title="Kaart een kwartslag draaien" class="${KPG.rot ? 'aan' : ''}">⟳</button>`}</div>${svg}`;
 }
 // ---- inzoomen en verschuiven (scrollwiel = zoomen op de plek van de muis; slepen op een lege plek = verschuiven) ----
 // verhouding hoogte/breedte van het beeld: bij het grote kasscherm die van het vlak op het scherm (dan vult een vak het beeld)
@@ -32374,13 +32387,13 @@ function kpgPaneelHtml(e, pg) {
     ${e.type === 'kraan' ? `<label>Geeft water aan afdeling (leeg = hele kas)</label><select class="veld" onchange="kpgZet('afd', this.value)"><option value="">— hele kas of losse vakken —</option>${[...new Set((pg.tekening || []).filter(x => x.type === 'vak').map(x => kpgAfdVan(x, pg)).filter(Boolean))].sort(kinNaarKolom).map(a => `<option ${e.afd === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
       ${veld('vakkenTxt', 'Of alleen deze vakken (bijv. 2A, 3A, 4A)', e.vakkenTxt)}` : ''}
     ${e.type === 'vak' ? `${veld('afd', 'Afdeling (leeg = de afdeling waar hij in ligt)', e.afd, 'text', `placeholder="${esc(kpgAfdVan({...e, afd: ''}, pg) || '')}"`)}
-      ${Array.isArray(e.goten) && e.goten.length ? `<div class="kpgMaten"><span><label>Goten in dit vak</label><input class="veld" type="number" min="1" max="40" step="1" value="${e.goten.length}" onchange="kpgZet('gotenN', this.value)"></span>
+      ${Array.isArray(e.goten) && e.goten.length ? `<div class="kpgMaten"><span><label>${kpgModusWoordH(pg, 2)} in dit vak</label><input class="veld" type="number" min="1" max="60" step="1" value="${e.goten.length}" onchange="kpgZet('gotenN', this.value)"></span>
         <span><label>Kant</label><select class="veld" onchange="kpgZet('kant', this.value)">${['A', 'B'].map(k => `<option ${e.kant === k ? 'selected' : ''}>${k}</option>`).join('')}</select></span>
         <span><label>Rij</label><input class="veld" type="number" min="1" step="1" value="${e.rij || ''}" onchange="kpgZet('rij', this.value)"></span>
-        <span><label>Goten</label><input class="veld" disabled value="${e.goten[0].nr}–${e.goten[e.goten.length - 1].nr}"></span></div>`
-      : `${veld('rijen', 'Aantal goten of rijen trays (leeg = uit de kasindeling)', e.rijen, 'number', 'min="0" step="1"')}
-        <button class="knop licht klein" style="margin-top:6px" onclick="kpgZet('gotenN', ${+e.rijen || 4})" title="Elke goot krijgt een vaste ID en kun je apart invullen met ras en partij">▤ Goten apart invullen</button>`}
-      ${Array.isArray(e.goten) && e.goten.length ? '' : `<label>Goten / rijen lopen</label><select class="veld" onchange="kpgZet('richting', this.value)"><option value="l" ${e.richting !== 'b' ? 'selected' : ''}>in de lengte (↕)</option><option value="b" ${e.richting === 'b' ? 'selected' : ''}>in de breedte (↔)</option></select>`}` : ''}
+        <span><label>Nummers</label><input class="veld" disabled value="${e.goten[0].nr}–${e.goten[e.goten.length - 1].nr}"></span>
+        ${kpgModus(pg) === 'goten' ? '' : ''}<span style="grid-column:1/-1"><button class="knop licht klein" onclick="kpgStrookWeg()">🗑 ${kpgModusWoordH(pg, 2)} uit dit vak halen</button></span></div>`
+      : `<label>${kpgModusWoordH(pg, 2)} in dit vak</label><div class="rij" style="gap:6px"><input class="veld" id="kpgStrookN" type="number" min="1" max="60" step="1" value="${kpgModus(pg) === 'trays' ? 8 : 4}" style="max-width:90px"><button class="knop licht klein" onclick="kpgZet('gotenN', $('#kpgStrookN').value)" title="Elke ${kpgModusWoord(pg, 1)} krijgt een vaste ID en kun je apart invullen met ras en partij">${kpgModus(pg) === 'trays' ? '▦' : '▤'} ${kpgModusWoordH(pg, 2)} maken</button></div>`}
+      ${true ? '' : `<label>Goten / rijen lopen</label><select class="veld" onchange="kpgZet('richting', this.value)"><option value="l" ${e.richting !== 'b' ? 'selected' : ''}>in de lengte (↕)</option><option value="b" ${e.richting === 'b' ? 'selected' : ''}>in de breedte (↔)</option></select>`}` : ''}
     <div class="kpgMaten">${['x', 'y', 'w', 'h'].map(k => `<span><label>${{x: 'Van links', y: 'Van boven', w: 'Breedte', h: 'Lengte'}[k]} (m)</label><input class="veld" type="number" step="any" value="${e[k]}" onchange="kpgZet('${k}', this.value)"></span>`).join('')}</div>
     ${e.type === 'vak' && Array.isArray(e.goten) && e.goten.length ? `<button class="knop klein" style="margin-top:8px" onclick="KPG.tekenen=false;KPG.zoom='${esc(e.id)}';KPG.sel=null;render(true)">🔍 Goten invullen (ras en partij)</button>` : e.type === 'vak' ? `<div class="kpgKoppel">${rg.length ? rg.map(r => `<button class="knop licht klein" onclick="kinBewerk('${esc(r.id)}')">${kinRas(r) ? `<i class="kleurstip klein" style="background:${kpgRasKleur(kinRas(r))}"></i> ${esc(kinRas(r))}` : 'vrij'}${r.gepland != null ? ` · ${fmt(kinN(r.geplant))}/${fmt(kinN(r.gepland))}` : ''} ✏️</button>`).join('')
       : `<p class="hint" style="margin:4px 0">Nog niets ingedeeld in seizoen ${KIN.seizoen}.</p>`}
@@ -32504,12 +32517,14 @@ function kpgPaneel() { const el = document.querySelector('.kpgPaneel'), pg = kpg
 // ---- wijzigen, ongedaan maken en bewaren ----
 function kpgOnthoud() { const pg = kpgVan(KIN.kas); if (!pg) return; KPG.terug.push(JSON.stringify({b: pg.breedte, l: pg.lengte, t: pg.tekening || []})); if (KPG.terug.length > 60) KPG.terug.shift(); }
 function kpgTerug() { const pg = kpgVan(KIN.kas), v = KPG.terug.pop(); if (!pg || !v) return; const o = JSON.parse(v); pg.breedte = o.b; pg.lengte = o.l; pg.tekening = o.t; if (!kpgEl(KPG.sel)) KPG.sel = null; kpgBewaar(); render(true); }
+function kpgStrookWeg() { kpgZet('strookWeg'); }
 function kpgZet(k, v) {
   const e = kpgEl(KPG.sel); if (!e) return; kpgOnthoud();
   if (['x', 'y', 'w', 'h'].includes(k)) { const n = kinGetal(v); if (n == null || n < 0 || (['w', 'h'].includes(k) && n < 0.05)) { render(true); return; } e[k] = Math.round(n * 100) / 100; }   // ingetypte maat precies (op de cm)
   else if (k === 'rijen') { const n = kinGetal(v); e.rijen = n == null ? null : Math.max(0, Math.round(n)); }
+  else if (k === 'strookWeg') { delete e.goten; delete e[kpgModus(kpgVan(KIN.kas)) === 'trays' ? 'gotenT' : 'gotenG']; e.rijen = null; kpgGotenNummeren(kpgVan(KIN.kas)); }
   else if (k === 'gotenN') { const n = Math.round(kinGetal(v) || 0); if (n < 1 || n > 40) { render(true); return; } const pg = kpgVan(KIN.kas);
-    if (!e.kant) e.kant = e.x + e.w / 2 < (+pg.breedte || 0) / 2 ? 'A' : 'B'; e.richting = 'b'; e.rijen = n; e.goten = kpgGotenVoor(pg, e, n); kpgGotenNummeren(pg); }
+    if (!e.kant) e.kant = e.x + e.w / 2 < (+pg.breedte || 0) / 2 ? 'A' : 'B'; e.richting = 'b'; e.rijen = n; e.goten = kpgGotenVoor(pg, e, n); e[kpgModus(pg) === 'trays' ? 'gotenT' : 'gotenG'] = e.goten; kpgGotenNummeren(pg); }
   else if (k === 'rij') { const n = Math.round(kinGetal(v) || 0); e.rij = n > 0 ? n : null; kpgGotenNummeren(kpgVan(KIN.kas)); }
   else if (k === 'kant') { e.kant = v === 'B' ? 'B' : 'A'; kpgGotenNummeren(kpgVan(KIN.kas)); }
   else { e[k] = String(v || '').trim(); if (Array.isArray(e.goten) && k === 'naam') kpgGotenNummeren(kpgVan(KIN.kas)); }
@@ -32525,6 +32540,7 @@ function kpgToets(ev) {
   else if (ev.key === 'Escape') { KPG.sel = null; KPG.tool = 'kies'; render(true); }
 }
 function kpgBewaar() {
+  { const p = kpgVan(KIN.kas); if (p) { (p.tekening || []).forEach(e => { if (e.type === 'vak' && e.goten && !e.gotenG && !e.gotenT) e.gotenG = e.goten; }); p._m = null; } }
   KPG.status = 'Opslaan…'; const st = $('#kpgStatus'); if (st) st.textContent = KPG.status;
   clearTimeout(KPG.bewaarT); KPG.bewaarT = setTimeout(async () => {
     const pg = kpgVan(KIN.kas); if (!pg) return;
@@ -32669,16 +32685,74 @@ async function kpgOpbouwen() {
   KPG.sel = null; KPG.tool = 'kies'; kpgBewaar(); render(true);
   toast(teveel ? `⚠️ ${teveel} vakken pasten niet meer en zijn weggelaten. Maak de vakken korter of de kas langer.` : `🏗️ ${naam} opgebouwd: ${els.filter(e => e.type === 'vak').length} vakken`, teveel ? 1 : 0);
 }
+// ---- v518: per vak twee indelingen: goten of trays. De kas blijft hetzelfde; per seizoen kies je bij Indeling welke er geldt. ----
+// e.gotenG = de goten, e.gotenT = de rijen trays; e.goten is steeds de lijst die nu geldt (zo werkt de rest van de app gewoon door).
+const kpgIsTouch = () => { try { return matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0; } catch { return false; } };
+function kpgModus(pg) {
+  if (!pg) return 'goten';
+  if (tab === 'kasindeling' && KPG.tekenModus) return KPG.tekenModus;
+  const o = pg.opbouw || {}; return (o.modi && o.modi[KIN.seizoen]) || o.modus || 'goten';
+}
+const kpgModusWoord = (pg, n) => kpgModus(pg) === 'trays' ? (n === 1 ? 'trayrij' : 'trayrijen') : (n === 1 ? 'goot' : 'goten');
+const kpgModusWoordH = (pg, n) => { const w = kpgModusWoord(pg, n); return w[0].toUpperCase() + w.slice(1); };
+function kpgModusZet(pg) {
+  if (!pg) return pg; const m = kpgModus(pg), sl = m + '|' + (pg.tekening || []).length + '|' + KIN.seizoen + '|' + tab;
+  if (pg._m === sl) return pg;
+  (pg.tekening || []).forEach(e => { if (e.type !== 'vak') return;
+    if (e.goten && !e.gotenG && !e.gotenT) e.gotenG = e.goten;          // van vóór v518: dat waren goten
+    const l = m === 'trays' ? e.gotenT : e.gotenG; if (l?.length) { e.goten = l; e.rijen = l.length; } else delete e.goten; });
+  pg._m = sl; try { kpgGotenNummeren(pg); } catch {} return pg;
+}
+async function kpgModusWissel(m) {
+  const pg = kpgVan(KIN.kas); if (!pg || !kinMagInvoer()) return;
+  pg.opbouw = {...(pg.opbouw || {}), modi: {...((pg.opbouw || {}).modi || {}), [KIN.seizoen]: m}}; pg._m = null; kpgModusZet(pg); kpgBewaar();
+  const zonder = (pg.tekening || []).filter(e => e.type === 'vak' && !(m === 'trays' ? e.gotenT : e.gotenG)?.length).length;
+  toast(`${m === 'trays' ? '▦ Trays' : '▤ Goten'} in seizoen ${KIN.seizoen}${zonder ? ` · ${zonder} vakken hebben nog geen ${m === 'trays' ? 'trayrijen' : 'goten'}: teken die bij Kas opbouw` : ''}`, zonder ? 1 : 0);
+  KMON.multi = []; KMON.info = null; render(true);
+}
+function kpgModusKnop(pg, wissel) {
+  const m = kpgModus(pg); if (!wissel) return `<span class="kpgModusTag">${m === 'trays' ? '▦ Trays' : '▤ Goten'}</span>`;
+  return `<div class="pnoSeg kpgModusSeg"><button class="${m === 'goten' ? 'aan' : ''}" onclick="${wissel}('goten')">▤ Goten</button><button class="${m === 'trays' ? 'aan' : ''}" onclick="${wissel}('trays')">▦ Trays</button></div>`;
+}
+function kpgTekenModus(m) { KPG.tekenModus = m; const pg = kpgVan(KIN.kas); if (pg) { pg._m = null; kpgModusZet(pg); } render(true); }
+// vakken een naam geven per rij en kant: 9A (links van het pad) en 9B (rechts). De goten tellen daarna gewoon door.
+async function kpgVakkenNummeren() {
+  const pg = kpgVan(KIN.kas); if (!pg || !kinMagInvoer()) return;
+  const vak = (pg.tekening || []).filter(e => e.type === 'vak'); if (!vak.length) return;
+  const pad = (pg.tekening || []).filter(e => e.type === 'pad' && e.h > e.w * 3).sort((a, b) => b.h - a.h)[0], b = kpgTekenBox(pg), mid = pad ? pad.x + pad.w / 2 : (b.x1 + b.x2) / 2;
+  const w = await formulier('🔢 Vakken nummeren', [
+    {type: 'uitleg', waarde: 'Elk vak krijgt het nummer van zijn rij (van voor naar achter) en A of B voor de kant van het middenpad, bijvoorbeeld 9A en 9B. Daarna worden de goten opnieuw doorgeteld.'},
+    {k: 'start', label: 'Eerste rij', type: 'number', waarde: 1},
+    {k: 'kant', label: 'Letters', type: 'select', waarde: 'AB', opties: [['AB', 'Links A, rechts B'], ['BA', 'Links B, rechts A']]},
+    ...(pad ? [{k: 'bord', label: 'Rijnummers in het middenpad (de blauwe bordjes)', type: 'select', waarde: 'ja', opties: [['ja', 'Ja'], ['nee', 'Nee']]}] : []),
+    {k: 'nummer', label: 'Goten tellen', type: 'select', waarde: pg.opbouw?.nummer || 'kant', opties: [['kant', 'Per kant door (A 1, 2, 3 … en B begint weer bij 1)'], ['heel', 'Over de hele kas door']]},
+    {type: 'uitleg', waarde: '⚠️ Wat bij Kasindeling per vak (zonder goten) is ingevuld, hoort bij de oude vaknaam. Met ↶ Terug zet je het terug.'}], 'Nummeren');
+  if (!w) return;
+  const st = Math.max(0, Math.round(kinGetal(w.start) ?? 1)), cy = e => e.y + e.h / 2, rijen = [];
+  [...vak].sort((p, q) => cy(p) - cy(q)).forEach(e => { const r = rijen.find(r => Math.abs(cy(e) - r.cy) < Math.min(e.h, r.h) * 0.5); if (r) r.v.push(e); else rijen.push({cy: cy(e), h: e.h, v: [e]}); });
+  kpgOnthoud();
+  rijen.forEach((r, i) => { const nr = st + i, zij = {A: [], B: []};
+    r.v.forEach(e => zij[(e.x + e.w / 2 < mid) === (w.kant === 'AB') ? 'A' : 'B'].push(e));
+    Object.entries(zij).forEach(([k, l]) => l.sort((p, q) => p.x - q.x).forEach((e, j) => { e.naam = `${nr}${k}${l.length > 1 ? j + 1 : ''}`; e.rij = nr; e.kant = k; })); });
+  if (pad && w.bord !== 'nee') {   // blauwe bordjes met het rijnummer in het middenpad
+    pg.tekening = pg.tekening.filter(e => !(e.type === 'tekst' && String(e.id).startsWith('rij-')));
+    rijen.forEach((r, i) => { const y1 = Math.min(...r.v.map(e => e.y)), y2 = Math.max(...r.v.map(e => e.y + e.h));
+      pg.tekening.push({id: 'rij-' + (st + i), type: 'tekst', x: kpgCm(pad.x), y: kpgCm(y1), w: kpgCm(pad.w), h: kpgCm(y2 - y1), naam: String(st + i)}); });
+  }
+  pg.opbouw = {...(pg.opbouw || {}), nummer: w.nummer}; pg._m = null; kpgGotenNummeren(pg); kpgModusZet(pg); kpgBewaar(); render(true);
+  toast(`🔢 ${vak.length} vakken genummerd in ${rijen.length} rijen`);
+}
 // ---- 24 dec (v499): elke kas opbouwen zoals Kas Koning: rijen, vak A | middenpad | vak B, per vak 4 of 5 goten ----
 // Elke goot krijgt een vaste ID (kas-<kas>:<vak>:<slot>, bijv. kas-koning:2A:01) en een doorlopend nummer. Daarmee werkt elke kas
 // net als de ingelezen kasconfig: stroken per goot, klik op vak = inzoomen, per goot ras en partij, zoeken, gotenlijst, CSV.
-const KPG_GOTEN = {kanten: 'ab', rijen: 27, a: 60, pad: 5, b: 54, diepte: 7, goten: 4, vanaf: '', goten2: 5, bstart: 1, voor: 'opslag', deel: 34, nummer: 'kant', loods: 0, loodsb: '', loodsplek: 'voor', loodsop: 'ja'};
+const KPG_GOTEN = {kanten: 'ab', rijen: 27, a: 60, pad: 5, b: 54, diepte: 7, goten: 4, trays: '', vanaf: '', goten2: 5, bstart: 1, voor: 'opslag', deel: 34, nummer: 'kant', loods: 0, loodsb: '', loodsplek: 'voor', loodsop: 'ja'};
 const kpgPad2 = n => String(n).padStart(2, '0');
 const kpgPrefix = pg => pg.opbouw?.locatie || 'kas-' + String(pg.kas || KIN.kas).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // goten van één vak maken of bijwerken; goten die er al waren houden hun ID (dan blijft wat erin is ingevuld eraan vast)
-function kpgGotenVoor(pg, e, n) {
+function kpgGotenVoor(pg, e, n, modus) {
   const oud = Array.isArray(e.goten) ? e.goten : [], l = [];
-  for (let s = 1; s <= n; s++) l.push(oud.find(g => g.slot === s) || {id: `${kpgPrefix(pg)}:${e.naam || e.id}:${kpgPad2(s)}`, slot: s, nr: s});
+  const T = (modus || kpgModus(pg)) === 'trays' ? 'T' : '';
+  for (let s = 1; s <= n; s++) l.push(oud.find(g => g.slot === s) || {id: `${kpgPrefix(pg)}:${e.naam || e.id}:${T}${kpgPad2(s)}`, slot: s, nr: s});
   return l;
 }
 // alle goten nummeren: per kant (A 1…, B 1…) of doorlopend over de hele kas; volgorde = rij (van voor naar achter), dan van links
@@ -32687,7 +32761,7 @@ function kpgGotenNummeren(pg) {
   const groepen = new Map(); vak.forEach(e => { const k = heel ? '' : kantVan(e); if (!groepen.has(k)) groepen.set(k, []); groepen.get(k).push(e); });
   [...groepen.keys()].sort().forEach(k => {
     let nr = 1; groepen.get(k).sort((a, b) => (a.rij || 0) - (b.rij || 0) || (heel ? kantVan(a).localeCompare(kantVan(b)) : 0) || a.y - b.y || a.x - b.x)
-      .forEach(e => e.goten.forEach(g => { g.nr = nr++; g.code = `${e.naam}-${kpgPad2(g.nr)}`; g.lengte = Math.round(e.w * 10) / 10; }));
+      .forEach(e => e.goten.forEach(g => { g.nr = nr++; g.code = `${e.naam}-${e.goten === e.gotenT ? 'T' : ''}${kpgPad2(g.nr)}`; g.lengte = Math.round(e.w * 10) / 10; }));
   });
 }
 async function kpgOpbouwenGoten() {
@@ -32708,6 +32782,7 @@ async function kpgOpbouwenGoten() {
     getal('goten', 'Goten per vak'),
     getal('vanaf', 'Vanaf rij … een ander aantal goten (leeg = overal hetzelfde)'),
     getal('goten2', 'Goten per vak vanaf die rij'),
+    getal('trays', 'Rijen trays per vak (voor als de kas met trays wordt gebruikt, mag leeg)'),
     {k: 'nummer', label: 'Nummering van de goten', type: 'select', waarde: o.nummer, opties: [['kant', 'Per kant doorlopend (A 1, 2, 3 … en B begint weer bij 1)'], ['heel', 'Over de hele kas doorlopend']]},
     {type: 'uitleg', waarde: '<b>Opslag en loods</b>', ...ab},
     getal('bstart', 'Vak B begint bij rij (1 = overal vakken aan B)', ab),
@@ -32731,7 +32806,8 @@ async function kpgOpbouwenGoten() {
   const g1 = Math.round(kinPos(w.goten)), vanaf = Math.round(kinPos(w.vanaf) || 0), g2 = Math.round(kinPos(w.goten2) || g1), bstart = twee ? Math.max(1, Math.round(kinPos(w.bstart) || 1)) : 1;
   const Wk = wA + wP + wB, lb = Math.max(1, kinPos(w.loodsb) || Wk), W = Math.max(Wk, loods > 0 ? lb : 0), y0 = loods > 0 && !achter ? loods : 0, ly = achter ? Lk : 0;
   // alles wat er al stond met goten bewaren we per vak-ID, zodat de goten hun ID houden
-  const oudVak = new Map((pg0?.tekening || []).filter(e => e.type === 'vak' && e.goten).map(e => [e.id, e]));
+  const oudVak = new Map((pg0?.tekening || []).filter(e => e.type === 'vak' && (e.goten || e.gotenG || e.gotenT)).map(e => [e.id, e]));
+  const tr = Math.round(kinPos(w.trays) || 0);
   const pre = pg0 ? kpgPrefix(pg0) : kpgPrefix({kas: k}), els = [];
   if (loods > 0) els.push({id: 'loods', type: w.loodsop === 'ja' ? 'opslag' : 'loods', x: 0, y: r2(ly), w: r2(lb), h: r2(loods), naam: w.loodsop === 'ja' ? 'Loods (opslag)' : 'Loods'},
     {id: 'deur-loods', type: 'deur', x: r2(Math.min(lb, Wk) / 2 - 1), y: r2((achter ? Lk : loods) - 0.15), w: 2, h: 0.3, naam: ''});
@@ -32741,7 +32817,10 @@ async function kpgOpbouwenGoten() {
     for (const [kant, x, b] of twee ? [['A', 0, wA], ['B', wA + wP, wB]] : [['A', 0, wA]]) {
       if (kant === 'B' && i < bstart) continue;
       const code = twee ? `${i}${kant}` : String(i), id = `${pre}:${code}`, e = {id, type: 'vak', x: r2(x), y: r2(y), w: r2(b), h: r2(rh), naam: code, rij: i, kant: twee ? kant : 'A', richting: 'b'};
-      e.goten = kpgGotenVoor({kas: k, opbouw: {locatie: pre}}, {...e, goten: oudVak.get(id)?.goten}, gn); e.rijen = gn; els.push(e);
+      const ov = oudVak.get(id);
+      e.gotenG = kpgGotenVoor({kas: k, opbouw: {locatie: pre}}, {...e, goten: ov?.gotenG || (!ov?.gotenT ? ov?.goten : null)}, gn, 'goten');
+      if (tr) e.gotenT = kpgGotenVoor({kas: k, opbouw: {locatie: pre}}, {...e, goten: ov?.gotenT}, tr, 'trays'); else if (ov?.gotenT) e.gotenT = ov.gotenT;
+      e.goten = e.gotenG; e.rijen = gn; els.push(e);
     }
     if (twee && wP > 0) els.push({id: 'rij-' + i, type: 'tekst', x: r2(wA), y: r2(y), w: r2(wP), h: r2(rh), naam: String(i)});
   }
@@ -32749,9 +32828,9 @@ async function kpgOpbouwenGoten() {
   if (!KPG.rijen[k]) KPG.rijen[k] = {kas: k, naam, breedte: W, lengte: loods + Lk, tekening: []};
   const pg = KPG.rijen[k]; kpgOnthoud();
   pg.breedte = r2(W); pg.lengte = r2(loods + Lk); pg.tekening = els;
-  pg.opbouw = {soort: 'goten', locatie: pre, kanten: w.kanten, rijen: R, a: wA, pad: wP, b: wB, diepte: rh, goten: g1, vanaf: vanaf || '', goten2: g2, nummer: w.nummer, bstart, voor: w.voor, deel: n(w.deel), loods, loodsb: w.loodsb, loodsplek: w.loodsplek, loodsop: w.loodsop};
-  kpgGotenNummeren(pg);
-  KPG.sel = null; KPG.zoom = null; KPG.tekenen = false; KPG.tool = 'kies'; kpgBewaar(); render(true);
+  pg.opbouw = {soort: 'goten', locatie: pre, kanten: w.kanten, rijen: R, a: wA, pad: wP, b: wB, diepte: rh, trays: tr || '', goten: g1, vanaf: vanaf || '', goten2: g2, nummer: w.nummer, bstart, voor: w.voor, deel: n(w.deel), loods, loodsb: w.loodsb, loodsplek: w.loodsplek, loodsop: w.loodsop};
+  pg.opbouw = {...pg.opbouw, modi: pg0?.opbouw?.modi || {}}; pg._m = null; kpgModusZet(pg);
+  KPG.sel = null; KPG.zoom = null; KPG.tool = 'kies'; kpgBewaar(); render(true);
   const vk = kpgGootVakken(pg); toast(`🏗️ ${naam}: ${vk.length} vakken en ${vk.reduce((a, e) => a + e.goten.length, 0)} goten`);
 }
 // een loods (of opslag) aan de kas vastzetten: vóór, achter, links of rechts. De tekening schuift vanzelf op en wordt groter.
@@ -32800,7 +32879,7 @@ function kmonVerf() {
   if (!pg || !l || !r) { if (isKasKaart()) render(true); return; }
   l.innerHTML = tab === 'kasplan' ? kplanLinks(pg) : kmonLinks(pg); r.innerHTML = tab === 'kasbeeld' ? kmonRechtsVoor(pg) : kplanRechts(pg); kpgTeken2(); const o = document.querySelector('.kmonOver'); if (o) o.innerHTML = kmonOverHtml(pg);
 }
-function kpgTeken2() { const svg = $('#kpgSvg'), pg = kpgVan(KIN.kas); if (svg && pg && !KPG.tekenen) svg.innerHTML = kpgSvgInhoud(pg, {}); }
+function kpgTeken2() { const svg = $('#kpgSvg'), pg = kpgVan(KIN.kas); if (svg && pg && !KPG.tekenen) svg.innerHTML = kpgRot(false) ? `<g transform="rotate(-90)">${kpgSvgInhoud(pg, {})}</g>` : kpgSvgInhoud(pg, {}); }
 const kmonKasNaam = () => kinKasLijst().find(x => x.k === KIN.kas)?.naam || kpgVan(KIN.kas)?.naam || KIN.kas;
 const kmonVanKas = (rijen, naam) => (rijen || []).filter(r => kdbSleutel(r.kas) === kdbSleutel(naam));
 const kmonLoopt = r => !r.eind;
@@ -32856,7 +32935,8 @@ function kmonOverHtml(pg) {
 }
 function kmonZoomOp() {
   const pg = kpgVan(KIN.kas), g = kmonGekozen(pg); if (!g.length) return;
-  const x1 = Math.min(...g.map(e => e.x)), y1 = Math.min(...g.map(e => e.y)), x2 = Math.max(...g.map(e => e.x + e.w)), y2 = Math.max(...g.map(e => e.y + e.h));
+  let x1 = Math.min(...g.map(e => e.x)), y1 = Math.min(...g.map(e => e.y)), x2 = Math.max(...g.map(e => e.x + e.w)), y2 = Math.max(...g.map(e => e.y + e.h));
+  if (kpgRot(KPG.tekenen)) [x1, y1, x2, y2] = [y1, -x2, y2, -x1];
   const a = kpgAsp(kpgVolBox(pg)), bw = (x2 - x1) * 1.25 + 2, bh = (y2 - y1) * 1.25 + 2, w = Math.max(bw, bh / a);
   kpgZetView({x: (x1 + x2) / 2 - w / 2, y: (y1 + y2) / 2 - w * a / 2, w}, true);
 }
@@ -32885,9 +32965,9 @@ function kmonRechts(pg) {
   let inhoud;
   if (e.goten?.length) {
     const l = e.goten.map(g => ({g, r: kpgGootRegel(g, e, pg)})), vol = l.filter(x => kpgGootStatus(x.r) === 'vol').length;
-    inhoud = `<div class="kmonKop"><b>Goten ${e.goten[0].nr}–${e.goten[e.goten.length - 1].nr}</b><small>${vol} / ${l.length} ingevuld</small></div>
+    inhoud = `<div class="kmonKop"><b>${kpgModusWoordH(pg, 2)} ${e.goten[0].nr}–${e.goten[e.goten.length - 1].nr}</b><small>${vol} / ${l.length} ingevuld</small></div>
       ${l.map(({g, r}) => `<div class="kmonGoot"><i style="background:${kpgGootKleur(r, true)}"></i><b>${g.nr}</b><span>${r && kinRas(r) ? esc(kinRas(r)) : '<span class="grijs">leeg</span>'}</span><small>${esc(kpgBatch(r))}</small></div>`).join('')}
-      <button class="knop klein" style="margin-top:8px" onclick="KPG.zoom='${esc(e.id)}';KPG.gootSel=null;render(true)">🔍 Goten invullen</button>`;
+      <button class="knop klein" style="margin-top:8px" onclick="KPG.zoom='${esc(e.id)}';KPG.gootSel=null;render(true)">🔍 ${kpgModusWoordH(pg, 2)} invullen</button>`;
   } else {
     const rg = kpgRegels(e, pg);
     inhoud = `<div class="kmonKop"><b>Wat staat erin</b></div>${rg.length ? rg.map(r => `<div class="kmonGoot" ${inv ? `style="cursor:pointer" onclick="kinBewerk('${esc(r.id)}')"` : ''}><i style="background:${kinRas(r) ? kpgRasKleur(kinRas(r)) : '#c9d6d3'}"></i><span>${esc(kinRas(r)) || '<span class="grijs">vrij</span>'}</span><small>${r.gepland != null ? `${fmt(kinN(r.geplant))} / ${fmt(kinN(r.gepland))}` : ''}</small></div>`).join('') : `<p class="hint" style="margin:4px 0">Nog niets ingedeeld in ${KIN.seizoen}.</p>`}
@@ -33008,7 +33088,7 @@ function kmonHtml(pg, inv) {
     <div class="kmonM"><div class="kmonBalk">
         ${gv ? `<input class="veld kpgZoek" placeholder="🔎 Zoek ras, partij, vak of goot…" value="${esc(KPG.zoek)}" oninput="clearTimeout(KPG.zt);const v=this.value;KPG.zt=setTimeout(()=>{KPG.zoek=v;kpgTeken2()},300)">
           <div class="pnoSeg"><button class="${KPG.lijst ? '' : 'aan'}" onclick="KPG.lijst=false;render(true)">Kaart</button><button class="${KPG.lijst ? 'aan' : ''}" onclick="KPG.lijst=true;render(true)">Gotenlijst</button></div>` : ''}
-        <span style="flex:1"></span>${plan && inv ? '<button class="knop licht klein" onclick="kinInlezen()">📥 Plantplan inlezen</button>' : ''}<button class="knop klein" onclick="kqrScan()">📷 Scannen</button>${gv ? '<button class="knop licht klein" onclick="kpgCsv()">⬇️ CSV</button>' : ''}</div>
+        <span style="flex:1"></span>${kpgIsTouch() ? '<button class="knop klein" onclick="kqrScan()">📷 Scannen</button>' : ''}${gv ? '<button class="knop licht klein" onclick="kpgCsv()">⬇️ CSV</button>' : ''}</div>
       ${KPG.lijst && gv ? `<div class="kmonLijst">${kpgGotenLijstHtml(tr || kpgGotenAlle(pg))}</div>` : `<div class="kpgVlak kmonVlak">${kpgSvg(pg, {groot: true})}<div class="kmonOver">${kmonOverHtml(pg)}</div></div>${plan ? kpgLegenda(pg) : ''}`}</div>
     ${R}</section>`;
 }
@@ -33123,7 +33203,7 @@ function kmonRechtsVoor(pg) {
   if (d === 'dagboek') return kmonDagboekPaneel(pg, inv);
   if (d === 'wn') return kmonWnPaneel(pg);
   if (d === 'planning') return `<div class="kmonPaneel">${kmonPlanningHtml(pg, inv)}</div>`;
-  if (d === 'indeling') { const i = KMON.ideel || 'plan'; return `<div class="kmonBlok kmonPkop"><h3>📋 Indeling</h3><div style="margin-top:8px">${kmonIndelingBalk()}</div></div>` + (i === 'poten' ? `<div class="kmonPaneel">${kmonPotenHtml(inv)}</div>` : i === 'oogst' ? `<div class="kmonPaneel">${kmonOogstHtml(inv)}</div>` : kplanRechts(pg)); }
+  if (d === 'indeling') { const i = KMON.ideel || 'plan'; return `<div class="kmonBlok kmonPkop"><div class="kmonKop"><h3>📋 Indeling</h3>${kpgModusKnop(pg, inv ? 'kpgModusWissel' : '')}</div><div style="margin-top:8px">${kmonIndelingBalk()}</div></div>` + (i === 'poten' ? `<div class="kmonPaneel">${kmonPotenHtml(inv)}</div>` : i === 'oogst' ? `<div class="kmonPaneel">${kmonOogstHtml(inv)}</div>` : kplanRechts(pg)); }
   return kmonRechts(pg);
 }
 // ---- water bijhouden ----
@@ -33193,7 +33273,7 @@ function kmonKasLijstHtml(inv) {
       <span class="kmonPijl">›</span></button>`;
   };
   return `<section class="kaartje"><div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px"><h4 style="margin:0;flex:1">${ps === 'tray' ? 'Trayvelden' : 'Kassen'}</h4>
-      <button class="knop klein" onclick="kqrScan()">📷 Scannen</button>${inv ? '<button class="knop licht klein" onclick="kinInlezen()">📥 Plantplan inlezen</button>' : ''}</div>
+      ${kpgIsTouch() ? '<button class="knop klein" onclick="kqrScan()">📷 Scannen</button>' : ''}</div>
     <p class="hint" style="margin-top:0">Klik op een ${wat} om hem te openen, of scan de QR-code van een vak of goot.</p><div class="kmonKassen">${l.map(rij).join('')}</div></section>`;
 }
 // ---- kranen: tekenen met 🚰 Kraan; per kraan kies je welke afdeling of vakken hij water geeft ----
@@ -33328,12 +33408,12 @@ function kplanLinks(pg) {
   const rassen = new Map(); per.forEach(({e, rg}) => rg.forEach(r => { const ras = kinRas(r); if (!ras) return; const o = rassen.get(ras) || {vak: new Set(), n: 0, goten: 0}; o.vak.add(e.id); o.n += kinN(r.gepland); o.goten += r.goot_id ? 1 : 0; rassen.set(ras, o); }));
   const tot = per.reduce((a, x) => a + x.rg.reduce((b, r) => b + kinN(r.gepland), 0), 0), totG = per.reduce((a, x) => a + x.rg.reduce((b, r) => b + kinN(r.geplant), 0), 0);
   const weken = new Map(); per.forEach(({rg}) => rg.forEach(r => { if (!r.plantdatum) return; const w = kdbWeekTekst(r.plantdatum); weken.set(w, (weken.get(w) || 0) + kinN(r.gepland)); }));
-  return `<div class="kmonBlok"><div class="kmonKop"><h3 style="margin:0">Plan ${esc(kmonKasNaam())}</h3></div><div style="margin:6px 0 8px">${kplanSeizoenSel()}</div>
+  return `<div class="kmonBlok"><div class="kmonKop"><h3 style="margin:0">Plan ${esc(kmonKasNaam())}</h3></div><div class="rij" style="margin:6px 0 8px;gap:6px;flex-wrap:wrap">${kplanSeizoenSel()}${kpgModusKnop(pg, inv ? 'kpgModusWissel' : '')}</div>
       <div class="kmonTel"><div><b>${vak.length}</b><small>vakken</small></div><div><b class="groen">${gepl.length}</b><small>ingepland</small></div><div><b>${vak.length - gepl.length}</b><small>nog vrij</small></div></div>
       ${tot ? `<p class="hint" style="margin:8px 0 0">${fmt(tot)} planten gepland${totG ? ` · ${fmt(totG)} geplant` : ''}</p>` : ''}</div>
     <div class="kmonBlok"><b>Rassen in het plan</b>${rassen.size ? `<div class="kplanRas">${[...rassen].sort((a, b) => b[1].vak.size - a[1].vak.size).map(([r, o]) => `<div><i style="background:${kpgRasKleur(r)}"></i><b>${esc(r)}</b><small>${o.vak.size} ${o.vak.size === 1 ? 'vak' : 'vakken'}${o.goten ? ` · ${o.goten} goten` : ''}${o.n ? ` · ${fmt(o.n)} planten` : ''}</small></div>`).join('')}</div>` : '<p class="hint" style="margin:4px 0">Nog niets ingepland. Kies vakken op de kaart en klik ✏️ Plan invullen.</p>'}</div>
     ${weken.size ? `<div class="kmonBlok"><div class="kmonKop"><b>🗓️ Planten per week</b><a href="#" class="kmonLink" style="margin:0" onclick="zetTab('kasplanning');return false">Planning ›</a></div>${[...weken].sort().map(([w, n]) => `<div class="kplanWeek"><span>week ${esc(w.slice(5))} <small>${esc(w.slice(0, 4))}</small></span><b>${n ? fmt(n) + ' planten' : '–'}</b></div>`).join('')}</div>` : ''}
-    ${inv ? `<div class="kmonBlok"><div class="rij" style="flex-wrap:wrap;gap:6px"><button class="knop licht klein" onclick="kinInlezen()">📥 Plantplan inlezen</button><button class="knop licht klein" onclick="KPLAN.lijst=!KPLAN.lijst;render(true)">${KPLAN.lijst ? '🗺️ Kaart' : '📋 Als lijst'}</button></div></div>` : ''}`;
+    ${inv ? `<div class="kmonBlok"><div class="rij" style="flex-wrap:wrap;gap:6px"><button class="knop licht klein" onclick="KPLAN.lijst=!KPLAN.lijst;render(true)">${KPLAN.lijst ? '🗺️ Kaart' : '📋 Als lijst'}</button></div></div>` : ''}`;
 }
 function kplanRechts(pg) {
   const g = kmonGekozen(pg).filter(e => e.type === 'vak'), inv = kinMagInvoer();
@@ -33350,8 +33430,8 @@ function kplanRechts(pg) {
         <div class="kplanVeld"><small>Planten</small><span>${s.gepland ? fmt(s.gepland) + ' gepland' : '–'}${s.geplant ? ` · ${fmt(s.geplant)} geplant` : ''}</span></div>
         ${goten && rg.length < goten ? `<p class="hint" style="margin:6px 0 0">${goten - rg.length} van de ${goten} goten nog leeg.</p>` : ''}` : '<p class="hint" style="margin:4px 0">Nog niets ingepland.</p>'}
       ${inv ? `<div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:10px"><button class="knop klein" onclick="kplanInvullen()">✏️ Plan invullen</button>${rg.length ? '<button class="knop licht klein" onclick="kplanWissen()">🗑 Plan wissen</button><button class="knop licht klein" onclick="kplanGepoot()">🌱 Gepoot</button>' : ''}<button class="knop licht klein" onclick="kogNieuw()">🧺 Oogst</button><button class="knop licht klein" onclick="kmonZoomOp()">🔍 Inzoomen</button></div>` : ''}</div>
-    ${g.length === 1 && g[0].goten?.length ? `<div class="kmonBlok"><div class="kmonKop"><b>Per goot</b></div>${g[0].goten.map(gt => { const r = kpgGootRegel(gt, g[0], pg); return `<div class="kmonGoot"><i style="background:${r && kinRas(r) ? kpgRasKleur(kinRas(r)) : '#c9d6d3'}"></i><b>${gt.nr}</b><span>${r && kinRas(r) ? esc(kinRas(r)) : '<span class="grijs">leeg</span>'}</span><small>${esc(kpgBatch(r))}${r?.plantdatum ? ' · ' + esc(sorDatum(r.plantdatum)) : ''}</small></div>`; }).join('')}
-      ${inv ? `<button class="knop licht klein" style="margin-top:8px" onclick="KPG.zoom='${esc(g[0].id)}';KPG.gootSel=null;render(true)">🔍 Per goot aanpassen</button>` : ''}</div>` : ''}`;
+    ${g.length === 1 && g[0].goten?.length ? `<div class="kmonBlok"><div class="kmonKop"><b>Per ${kpgModusWoord(pg, 1)}</b></div>${g[0].goten.map(gt => { const r = kpgGootRegel(gt, g[0], pg); return `<div class="kmonGoot"><i style="background:${r && kinRas(r) ? kpgRasKleur(kinRas(r)) : '#c9d6d3'}"></i><b>${gt.nr}</b><span>${r && kinRas(r) ? esc(kinRas(r)) : '<span class="grijs">leeg</span>'}</span><small>${esc(kpgBatch(r))}${r?.plantdatum ? ' · ' + esc(sorDatum(r.plantdatum)) : ''}</small></div>`; }).join('')}
+      ${inv ? `<button class="knop licht klein" style="margin-top:8px" onclick="KPG.zoom='${esc(g[0].id)}';KPG.gootSel=null;render(true)">🔍 Per ${kpgModusWoord(pg, 1)} aanpassen</button>` : ''}</div>` : ''}`;
 }
 async function kplanInvullen() {
   const pg = kpgVan(KIN.kas), g = kmonGekozen(pg).filter(e => e.type === 'vak'); if (!g.length || !kinMagInvoer()) return;
@@ -33371,7 +33451,7 @@ async function kplanInvullen() {
   const basis = {ras, partij_id: w.partij_id || null, planttype: w.planttype || null, plantdatum: w.plantdatum || null, opmerking: w.opmerking || null, door: naamMe(), updated_at: new Date().toISOString(), ...(pv != null ? {gepland: Math.round(pv)} : {})};
   const nieuw = [], upd = [];
   g.forEach(e => {
-    if (e.goten?.length) e.goten.forEach(gt => { const r = kpgGootRegel(gt, e, pg); if (r) upd.push([r.id, basis]); else nieuw.push({perceel_id: kasRec?.id || null, seizoen: KIN.seizoen, kas: naam, afdeling: e.naam, vak: String(gt.nr), soort: 'bak', goten: 1, goot_id: gt.id, ...basis}); });
+    if (e.goten?.length) e.goten.forEach(gt => { const r = kpgGootRegel(gt, e, pg); if (r) upd.push([r.id, basis]); else nieuw.push({perceel_id: kasRec?.id || null, seizoen: KIN.seizoen, kas: naam, afdeling: e.naam, vak: String(gt.nr), ...(kpgModus(pg) === 'trays' ? {soort: 'tray', rijen: 1} : {soort: 'bak', goten: 1}), goot_id: gt.id, ...basis}); });
     else { const r = kpgRegels(e, pg)[0]; if (r) upd.push([r.id, basis]); else nieuw.push({perceel_id: kasRec?.id || null, seizoen: KIN.seizoen, kas: naam, afdeling: kpgAfdVan(e, pg) || '', vak: e.naam, soort: 'bak', ...basis}); }
   });
   toast('Opslaan…'); const fout = [];
@@ -33548,7 +33628,7 @@ function kpgGotenTellers(pg) {
   const l = kpgGotenAlle(pg), vak = kpgGootVakken(pg), kant = x => [...new Set(vak.map(e => e.kant).filter(Boolean))].map(k => `${vak.filter(e => e.kant === k).length} ${k}`).join(' · ');
   const vol = l.filter(x => kpgGootStatus(x.r) === 'vol').length;
   return `<div class="kpgTel"><div><small>Vakken</small><b>${vak.length}</b><span>${esc(kant())}</span></div>
-    <div><small>Goten</small><b>${l.length}</b><span>${esc([...new Set(vak.map(e => e.kant).filter(Boolean))].map(k => `${vak.filter(e => e.kant === k).reduce((a, e) => a + e.goten.length, 0)} ${k}`).join(' · '))}</span></div>
+    <div><small>${kpgModusWoordH(pg, 2)}</small><b>${l.length}</b><span>${esc([...new Set(vak.map(e => e.kant).filter(Boolean))].map(k => `${vak.filter(e => e.kant === k).reduce((a, e) => a + e.goten.length, 0)} ${k}`).join(' · '))}</span></div>
     <div><small>Volledig ingevuld</small><b class="groen">${vol}</b><span>ras én partij</span></div>
     <div><small>Nog aan te vullen</small><b>${l.length - vol}</b><span>leeg of onvolledig</span></div></div>`;
 }
@@ -33581,13 +33661,13 @@ function kpgZoomHtml(pg, e, inv) {
     ${lijst.map(({g, r}, j) => { const y = 32 + j * sh, sel = KPG.gootSel === g.id, s = kpgGootStatus(r);
       return `<g class="kz-g ${sel ? 'sel' : ''}" onclick="KPG.gootSel='${esc(g.id)}';kpgZoomVerf()"><rect x="0" y="${y}" width="${W}" height="${sh}" class="kz-vlak"/>
         <rect x="0" y="${y + sh * 0.38}" width="${W}" height="${sh * 0.24}" style="fill:${kpgGootKleur(r, true)}"/>
-        <text x="${W / 2}" y="${y + sh * 0.5}" class="kz-t" fill="${s === 'leeg' || !kpgLicht(kpgGootKleur(r, true)) ? '#fff' : '#09264A'}">Goot ${g.nr}${r && kinRas(r) ? ' · ' + esc(kinRas(r)) : ''}${kpgBatch(r) ? ' · ' + esc(kpgBatch(r)) : ''}</text></g>`; }).join('')}
+        <text x="${W / 2}" y="${y + sh * 0.5}" class="kz-t" fill="${s === 'leeg' || !kpgLicht(kpgGootKleur(r, true)) ? '#fff' : '#09264A'}">${kpgModusWoordH(pg, 1)} ${g.nr}${r && kinRas(r) ? ' · ' + esc(kinRas(r)) : ''}${kpgBatch(r) ? ' · ' + esc(kpgBatch(r)) : ''}</text></g>`; }).join('')}
   </svg>`;
   const rasLijst = (S.rassen || []).map(r => r.naam).filter(Boolean).sort(kinNaarKolom);
   const regel = ({g, r}) => { const ras = r ? kinRas(r) : '', s = kpgGootStatus(r), pid = r?.partij_id || '';
     const partijen = (S.partijen || []).filter(p => !ras || normTekst(partijRas(p)) === normTekst(ras)), opt = [...partijen]; if (pid && !opt.some(p => p.id === pid)) { const h = kpgPartij(r); if (h) opt.unshift(h); }
     return `<div class="kz-r ${KPG.gootSel === g.id ? 'sel' : ''}" data-goot="${esc(g.id)}" onclick="KPG.gootSel='${esc(g.id)}';kpgZoomVerf()">
-      <div class="kz-kop"><i style="background:${kpgGootKleur(r, true)}"></i><b>Goot ${g.nr}</b> <small>${esc(g.code || '')}</small><span class="kz-st ${s}">${s === 'vol' ? 'volledig' : s === 'half' ? 'onvolledig' : 'leeg'}</span></div>
+      <div class="kz-kop"><i style="background:${kpgGootKleur(r, true)}"></i><b>${kpgModusWoordH(pg, 1)} ${g.nr}</b> <small>${esc(g.code || '')}</small><span class="kz-st ${s}">${s === 'vol' ? 'volledig' : s === 'half' ? 'onvolledig' : 'leeg'}</span></div>
       ${inv ? `<div class="kz-velden"><label>Ras<input class="veld" list="kzRassen" value="${esc(ras)}" placeholder="Kies of typ een ras" onchange="kpgGootZet('${esc(e.id)}','${esc(g.id)}','ras',this.value)"></label>
         <label>Partij (batch)<select class="veld" onchange="kpgGootZet('${esc(e.id)}','${esc(g.id)}','partij_id',this.value)"><option value="">— nog geen partij —</option>${opt.slice(0, 300).map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc([p.batch || p.nak || '?', partijRas(p)].filter(Boolean).join(' · '))}</option>`).join('')}</select></label></div>`
       : `<div class="kz-velden"><span>${esc(ras) || '–'}</span><span>${esc(kpgBatch(r)) || '–'}</span></div>`}
@@ -33624,7 +33704,7 @@ async function kpgGootZet(vakId, gid, veld, waarde) {
     toast(`Goot ${g.nr} is weer leeg`); await kinLaad(true); return;
   }
   const naam = kinKasLijst().find(x => x.k === pg.kas)?.naam || pg.naam || pg.kas, perceel_id = kinKasLijst().find(x => x.k === pg.kas)?.id || null;
-  const rij = {perceel_id, seizoen: KIN.seizoen, kas: naam, afdeling: e.naam, vak: String(g.nr), soort: 'bak', goten: 1, ras: ras || null, partij_id: pid || null, goot_id: g.id, door: naamMe(), updated_at: new Date().toISOString()};
+  const rij = {perceel_id, seizoen: KIN.seizoen, kas: naam, afdeling: e.naam, vak: String(g.nr), ...(kpgModus(pg) === 'trays' ? {soort: 'tray', rijen: 1} : {soort: 'bak', goten: 1}), ras: ras || null, partij_id: pid || null, goot_id: g.id, door: naamMe(), updated_at: new Date().toISOString()};
   const zend = r => oud ? sb.from('kas_indeling').update(r).eq('id', oud.id) : sb.from('kas_indeling').insert(r);
   let {error} = await zend(rij);
   if (error && /goot_id/i.test(error.message || '')) { const {goot_id, ...zonder} = rij; ({error} = await zend(zonder)); }   // database zonder de kolom goot_id
@@ -37808,7 +37888,11 @@ function dshGroepHtml(lijst, ctx) {
   return top + DSH_MENUGROEP.map(([g, naam]) => { const v = lijst.filter(x => blok(x) && groepVan(blok(x)) === g); return v.length ? `<h3 class="dshGrpKop">${esc(naam)}</h3>${v.map(vak).join('')}` : ''; }).join('');
 }
 function dshVakkenHtml(ctx) {
-  const lijst = dshLijst(ctx).slice().sort((a, c) => a.y - c.y || a.x - c.x);
+  let lijst = dshLijst(ctx).slice().sort((a, c) => a.y - c.y || a.x - c.x);
+  // tegels van een kopje: lege plekken (bijv. van een tegel die er niet meer is) dichtschuiven en elke rij in het midden zetten
+  if (ctx.startsWith('b:') && !DSH.bewerk) { const zien = lijst.filter(v => DSH_SOORTEN[v.type] && dshKanZien(v)), rijen = new Map();
+    zien.forEach(v => { if (!rijen.has(v.y)) rijen.set(v.y, []); rijen.get(v.y).push(v); });
+    lijst = [...rijen].sort((a, c) => a[0] - c[0]).flatMap(([y, l]) => { const tot = l.reduce((a, v) => a + v.w, 0); let x = Math.max(0, Math.floor((12 - tot) / 2)); return l.map(v => { const n = {...v, x: Math.min(x, 12 - v.w)}; x += v.w; return n; }); }); }
   const vk = dshGegroepeerd(ctx) ? dshGroepHtml(lijst, ctx) : lijst.map(v => dshVakHtml(v, ctx)).join('');
   return vk || `<div class="dshLeegVlak"><b>Leeg vlak</b>${DSH.bewerk ? 'Tik op <b>＋ Toevoegen</b> en kies wat je hier wilt zien.' : 'Hier staat nog niets.'}</div>`;
 }
