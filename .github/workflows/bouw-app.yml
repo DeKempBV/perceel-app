@@ -78,7 +78,19 @@ jobs:
           EIGEN="$(tr -d '[:space:]' < app-adres.txt 2>/dev/null || true)"
           if [ -n "$EIGEN" ]; then URL="${EIGEN%/}/"; fi
           echo "De app laadt: $URL"
-          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.server={url:process.argv[1],errorPath:'offline.html'};fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))" "$URL"
+          # 24 dec: hostname = het adres van de website. Dan heeft de offline-pagina hetzelfde adres als de app op de website
+          # en ziet hij dezelfde inlog, bewaarde gegevens en wachtrij (anders begon hij offline helemaal leeg).
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.server={url:process.argv[1],hostname:new URL(process.argv[1]).hostname,androidScheme:'https',errorPath:'offline.html'};fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))" "$URL"
+          cat capacitor.config.json
+
+      - name: Offline-versie in de app zetten (de hele app, ook zonder internet)
+        run: |
+          EIGENAAR="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          URL="https://${EIGENAAR}.github.io/${REPO}/"
+          EIGEN="$(tr -d '[:space:]' < app-adres.txt 2>/dev/null || true)"
+          if [ -n "$EIGEN" ]; then URL="${EIGEN%/}/"; fi
+          python3 bouw-offline.py "$URL"
 
       - name: Web-bestanden kopiëren
         run: npx cap sync android
