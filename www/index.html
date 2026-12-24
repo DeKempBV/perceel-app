@@ -6238,7 +6238,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v503';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v504';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -32039,7 +32039,8 @@ const KPG = {rijen: null, laadt: false, fout: null, tool: 'kies', sel: null, tek
 const KPG_TOOLS = [['kies', '↖', 'Kiezen en verslepen'], ['afdeling', '▭', 'Afdeling'], ['vak', '▦', 'Vak'], ['pad', '▤', 'Pad'], ['opslag', '📦', 'Opslag'], ['loods', '🏚️', 'Loods'], ['deur', '🚪', 'Deur']];
 const KPG_NAAM = {afdeling: 'Afdeling', vak: 'Vak', pad: 'Pad', deur: 'Deur', opslag: 'Opslag', loods: 'Loods', tekst: 'Tekst'};
 const KPG_PALET = ['#7CB342', '#F4A261', '#4FC3F7', '#BA68C8', '#FFD54F', '#E57373', '#4DB6AC', '#9575CD', '#AED581', '#FF8A65', '#64B5F6', '#F06292'];
-const kpgRond = v => Math.round(v * 4) / 4;            // alles op 25 cm
+const kpgRond = v => Math.round(v * 4) / 4;
+const kpgCm = v => Math.round(v * 100) / 100;        // precies op de cm (herhalen, ingetypte maten)            // alles op 25 cm
 const kpgId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 async function kpgLaad(vers) {
   if (KPG.laadt || (KPG.rijen && !vers)) return; KPG.laadt = true;
@@ -32406,7 +32407,7 @@ async function kpgHerhaal(id) {
     {k: 'tus', label: 'Ruimte ertussen (m)', type: 'number', waarde: 0}], 'Herhalen');
   if (!w) return; const n = Math.round(kinPos(w.n) || 0), tus = Math.max(0, kinGetal(w.tus) || 0); if (!n || n > 300) return;
   kpgOnthoud(); const num = parseInt(e.naam, 10), getal = isFinite(num) && String(num) === String(e.naam).trim(), nieuw = [];
-  for (let i = 1; i <= n; i++) nieuw.push({...e, id: kpgId(), x: w.r === 'rechts' ? kpgRond(e.x + i * (e.w + tus)) : w.r === 'links' ? kpgRond(e.x - i * (e.w + tus)) : e.x, y: w.r === 'onder' ? kpgRond(e.y + i * (e.h + tus)) : w.r === 'boven' ? kpgRond(e.y - i * (e.h + tus)) : e.y, naam: getal ? String(num + i) : e.naam, goten: undefined});
+  for (let i = 1; i <= n; i++) nieuw.push({...e, id: kpgId(), x: w.r === 'rechts' ? kpgCm(e.x + i * (e.w + tus)) : w.r === 'links' ? kpgCm(e.x - i * (e.w + tus)) : e.x, y: w.r === 'onder' ? kpgCm(e.y + i * (e.h + tus)) : w.r === 'boven' ? kpgCm(e.y - i * (e.h + tus)) : e.y, naam: getal ? String(num + i) : e.naam, goten: undefined});
   nieuw.forEach(x => { if (Array.isArray(e.goten)) { x.rij = e.rij ? e.rij + (w.r === 'onder' ? nieuw.indexOf(x) + 1 : w.r === 'boven' ? -(nieuw.indexOf(x) + 1) : 0) : null; if (x.rij != null && x.rij < 1) x.rij = null; x.goten = kpgGotenVoor(pg, {...x, naam: x.naam === e.naam ? x.id : x.naam}, e.goten.length); } else delete x.goten; });
   const W = +pg.breedte, L = +pg.lengte, past = nieuw.filter(x => x.x >= -0.01 && x.y >= -0.01 && x.x + x.w <= W + 0.01 && x.y + x.h <= L + 0.01);
   pg.tekening = [...(pg.tekening || []), ...past]; if (kpgGootVakken(pg).length) kpgGotenNummeren(pg); kpgBewaar(); render(true);
