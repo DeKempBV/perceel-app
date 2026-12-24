@@ -1811,6 +1811,16 @@ body.volscherm .kop{padding-left:max(18px,calc((100% - 1800px) / 2 + 6px));paddi
 .scherm .doos h1{color:var(--hs-navy)}
 #laadDoek{background:var(--hs-licht)}
 #aiKnop{background:var(--hs-navy)}
+/* tower/printstation-kop: logo, tabbladen en slot op één regel (v494) */
+body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA{flex-wrap:nowrap;align-items:center;gap:0 4px;padding:6px 20px 0;overflow-x:auto}
+body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA .pkTitel{display:contents}
+.kcPlekKop.stijlA .pkTitel .ctLogo{order:0;flex:none;margin-right:10px}
+.kcPlekKop.stijlA .pkTitel .ctPlek{order:1;flex:none;margin-right:18px}
+body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA button.pkKnop{order:2;min-height:56px}
+body.ctStijlA .tabs .paginaKop.kcPlekKop.stijlA button.kcSlot{order:3;margin-left:auto!important;min-height:38px}
+.kasIco{width:1.1em;height:1.1em;vertical-align:-.18em;display:inline-block}
+.kinKop .kinNaam{margin:0;font-size:20px;display:flex;align-items:center;gap:6px}
+.kpgKeuze>button b{display:flex;align-items:center;gap:6px;font-size:16px}
 /* plattegrond kas/trayveld (v492) */
 .kpgBalk{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .kpgTools{display:flex;gap:4px;flex-wrap:wrap;background:#F1F5EC;border:1px solid var(--rand);border-radius:10px;padding:3px}
@@ -2093,7 +2103,15 @@ const STANDAARD = {uitgebreide_app: false, percelen_tekenen: true, percelen_bewe
   monsters_beheren: false, register_beheren: false, pacht_bekijken: false, deelteelt_beheren: false, licenties_beheren: false, beregening_invoeren: true, voorraad_bekijken: true, voorraad_beheren: false, etiketten_printen: false, bestellen: true, bestellingen_goedkeuren: false, pno_bekijken: false, pno_beheren: false, resultaten_invoeren: true, sorteercontrole_invoeren: false, sorteerplanning_maken: false, stektellingen_invoeren: true, kassen_invoeren: false, resultaten_bekijken: false, resultaten_beheren: false,
   blok_vandaag: true, blok_velden: true, blok_werk: true, blok_oogst: true, blok_voorraad: true, blok_mensen: true, blok_instellingen: true, blok_trekkers: true, blok_bussen: true};
 const PERCEEL_RECHTEN = ['percelen_tekenen', 'percelen_bewerken', 'spuitsporen_bewerken', 'deelvelden_bewerken', 'percelen_uitschakelen', 'percelen_verwijderen', 'soorten_indelen', 'kopeinden_bewerken', 'plattegrond_beheren'];
-const recht = r => { if (isBeheerder()) return true; if (String(r).startsWith('scherm_')) return mijnProfiel()?.rechten?.[r] !== false; const x = {...STANDAARD, ...(mijnProfiel()?.rechten || {})}; return !!x[r] && (!PERCEEL_RECHTEN.includes(r) || !!x.percelen_aanpassen); };
+// werkplek-accounts (koelcel/heftruck, print, kieper, controltower) zien alleen hun eigen schermen: die mogen alles wat bij het werk hoort,
+// behalve persoonlijke gegevens en het beheer van de app (zelfde lijst als werkplek_niet in werkplek-rechten.sql)
+const WERKPLEK_NIET = new Set(['team_beheren', 'instellingen_beheren', 'seizoen_starten', 'uren_bekijken', 'uren_beheren', 'uren_mailen', 'pno_bekijken', 'pno_beheren',
+  'kosten_bekijken', 'historie_bekijken', 'tractoren_volgen', 'tractoren_beheren', 'voertuigen_zien', 'voertuigen_beheren', 'exact_bekijken',
+  'percelen_aanpassen', 'percelen_tekenen', 'percelen_bewerken', 'spuitsporen_bewerken', 'deelvelden_bewerken', 'percelen_uitschakelen',
+  'percelen_verwijderen', 'soorten_indelen', 'soorten_beheren', 'kopeinden_bewerken', 'plattegrond_beheren', 'film_beheren', 'ai_gebruiken',
+  'bestellingen_goedkeuren', 'machines_beheren', 'middelen_beheren', 'team_soorten']);
+const isWerkplekAccount = () => ['koelcel', 'print', 'kieper', 'controltower'].includes(mijnProfiel()?.werkplek);
+const recht = r => { if (isBeheerder()) return true; if (isWerkplekAccount() && !String(r).startsWith('scherm_') && !WERKPLEK_NIET.has(r)) return true; if (String(r).startsWith('scherm_')) return mijnProfiel()?.rechten?.[r] !== false; const x = {...STANDAARD, ...(mijnProfiel()?.rechten || {})}; return !!x[r] && (!PERCEEL_RECHTEN.includes(r) || !!x.percelen_aanpassen); };
 const ziet = recht;                                  // bekijk-rechten (ook in het archief)
 // Eenvoudige weergave (telefoon): alleen kijken, aantekeningen, taken en werk. Aanpassen gebeurt op de computer.
 const PC_RECHTEN = new Set(['percelen_aanpassen', 'percelen_tekenen', 'percelen_bewerken', 'spuitsporen_bewerken', 'deelvelden_bewerken', 'percelen_uitschakelen',
@@ -2365,6 +2383,7 @@ async function authVerstuur(e) {
     if (authModus === 'in') {
       const {error} = await sb.auth.signInWithPassword({email, password});
       if (error) throw error;
+      try { sessionStorage.removeItem('plek'); } catch {}   // na het inloggen altijd beginnen op het startscherm
     } else {
       if (!naam) throw new Error('Vul je naam in');
       const {data, error} = await sb.auth.signUp({email, password, options: {data: {naam}}});
@@ -2378,14 +2397,14 @@ async function authVerstuur(e) {
   }
   $('#aKnop').disabled = false;
 }
-async function uitloggen() { if (isApparaat() || isKoelcelPlek() || isKiep() || isPrikklok()) { tmUitloggen(); return; } await sb.auth.signOut(); location.reload(); }
+async function uitloggen() { if (isApparaat() || isKoelcelPlek() || isKiep() || isPrikklok()) { tmUitloggen(); return; } try { sessionStorage.removeItem('plek'); } catch {} await sb.auth.signOut(); location.reload(); }
 // uitloggen vanuit de trekker-modus: alleen met het wachtwoord van dit account; daarna moet je opnieuw inloggen
 async function tmUitloggen() {
   const ww = await vraag(`🔒 Uitloggen van deze ${TM.aan || isApparaat() && !isKoelcelPlek() ? 'trekker' : 'tablet'}`, {type: 'password', knop: 'Uitloggen', uitleg: `Vul het wachtwoord van ${me?.email || 'dit account'} in. Daarna moet je opnieuw inloggen met e-mail en wachtwoord.`});
   if (!ww) return;
   const {error} = await sb.auth.signInWithPassword({email: me?.email, password: ww});
   if (error) { toast(/Invalid login/i.test(error.message || '') ? 'Wachtwoord klopt niet' : foutTekst(error), 1); return; }
-  try { localStorage.setItem('wwOpnieuw', '1'); } catch {}
+  try { localStorage.setItem('wwOpnieuw', '1'); sessionStorage.removeItem('plek'); } catch {}
   try { stopRijden?.(); } catch {}
   await sb.auth.signOut(); location.reload();
 }
@@ -6194,7 +6213,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v492';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v496';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6271,7 +6290,7 @@ function renderPaneel() {
   } else
   { const bl = {i: blokIcoon(sectie), naam: blokNaam(sectie)}, inf = tegelInfo(tab, (TAB_INFO[tab] || [])[0], (TAB_INFO[tab] || [])[1] || tab), n = (tellers[tab] || [])[0], toggle = tab !== '_blok' && !isMobiel() && !isKoelcelPlek() ? (!isVol() ? `<button class="pkKnop licht" onclick="kaartTonen(false)" title="Kaart weg, hele scherm">⛶ Volledig</button>` : `<button class="pkKnop licht" onclick="kaartTonen(true)" title="De kaart erbij">🗺️ Kaart erbij</button>`) : '';
     $('#tabs').innerHTML = `<div class="paginaKop">${tab !== '_blok' && blokMetTegels(sectie) ? `<button class="pkKnop" onclick="zetTab('_blok')" title="Terug naar ${esc(bl.naam || '')}">◀ ${esc(bl.naam || 'Terug')}</button>` : ''}<button class="pkKnop" onclick="toonMenu()" title="Hoofdmenu">🏠 Menu</button>
-      <div class="pkTitel">${tab === '_blok' ? `${bl.i || ''} ${esc(bl.naam || '')}` : `${inf[0] || ''} ${esc(inf[1] || tab)}${n ? ` <span class="pkTel">${n}</span>` : ''}`}</div>${toggle}</div>`; }
+      <div class="pkTitel">${tab === '_blok' ? `${icoHtml(bl.i)} ${esc(bl.naam || '')}` : `${icoHtml(inf[0])} ${esc(inf[1] || tab)}${n ? ` <span class="pkTel">${n}</span>` : ''}`}</div>${toggle}</div>`; }
   const echteTab = tab; let subKop = '';
   if (tab === 'spuiten' || tab === 'bemesten') { const sub = werkSub[tab] || 'planning';
     subKop = `<div class="subKeuze"><button class="${sub === 'planning' ? 'aan' : ''}" onclick="werkSub['${tab}']='planning';render(true)">📋 Planning</button><button class="${sub === 'register' ? 'aan' : ''}" onclick="werkSub['${tab}']='register';render(true)">📒 ${tab === 'spuiten' ? 'Spuitregister' : 'Bemestingsregister'}</button></div>`;
@@ -8870,7 +8889,7 @@ const SECTIES = {
   vandaag:      {i: '☀️', naam: 'Vandaag'},
   velden:       {i: '🗺️', naam: 'Velden en teelt'},
   lkaart:       {i: '🗺️', naam: 'Kaart'},
-  lkas:         {i: '🏠', naam: 'Kassen'},
+  lkas:         {i: 'KAS', naam: 'Kassen'},
   ltray:        {i: '▦', naam: 'Trayvelden'},
   lgrond:       {i: '🍓', naam: 'Vollegrond'},
   werk:         {i: '🚜', naam: 'Werk en planning'},
@@ -8916,7 +8935,7 @@ function sectieTabsBasis(s) {
     kiepen: resIn || mag('voorraad_beheren') || magEtiket() ? [...(resIn || mag('voorraad_beheren') ? [['reskiep', '🧺', 'Kieplijst']] : []), ...(kpMag() && !isKoelcelPlek() ? [['kieplijsten', '📋', 'Kieplijsten']] : []), ...(lsMag() ? [['lijnstation', '🏭', 'Printstation lijn']] : [])] : [],
     verkoop: [...(ziet('voorraad_bekijken') || mag('voorraad_beheren') ? [['hforders', '🧾', 'Orders']] : []), ...(licMag() ? [['licenties', '🔐', 'Licenties en NPA']] : [])],
     rooien: [['rooiplanning', '🚜', 'Rooiplanning'], ...(resBek || mag('taken_beheren') ? [['rooihist', '📈', 'Rooigeschiedenis']] : [])],
-    gewas: [['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten'], ...(bmsMag() ? [['bemestingschema', '🧮', 'Mestboek en schema']] : []), ...(vrtMag() ? [['voorraadtelling', '📦', 'Voorraadtelling']] : []), ...(kdbMag() ? [['kassen', '🏠', 'Kassen']] : []), ...(kinMag() ? [['kasindeling', '▦', 'Kasindeling']] : [])],
+    gewas: [['spuiten', '🧪', 'Spuiten'], ['bemesten', '🌱', 'Bemesten'], ...(bmsMag() ? [['bemestingschema', '🧮', 'Mestboek en schema']] : []), ...(vrtMag() ? [['voorraadtelling', '📦', 'Voorraadtelling']] : []), ...(kdbMag() ? [['kassen', 'KAS', 'Kassen']] : []), ...(kinMag() ? [['kasindeling', '▦', 'Kasindeling']] : [])],
     bestellen: magBestellen() || ziet('bestellingen_goedkeuren') ? [['bestellingen', '🛒', 'Bestellen']] : [],
     oogst: resIn ? [['resinvoer', '✍️', 'Invoer'], ...(resBek ? [['resrapport', '📊', 'Rapport'], ['resras', '📋', 'Per ras'], ['resmensen', '👥', 'Wie deed wat'], ['resprognose', '📈', 'Prognose'], ['resjaren', '📅', 'Over de jaren']] : []),
       ...(asrMag() ? [['aspergeribes', '🌱', 'Asperge en Ribes']] : []), ['reskisten', '📦', 'Kistjes'], ...(magEtiket() ? [['etiketten', '🏷️', 'Etiketten']] : []), ...(mag('resultaten_beheren') ? [['resinstel', '⚙️', 'Instellingen']] : [])] : [],
@@ -8969,9 +8988,10 @@ const blokUitleg = k => mijnMenu().blokken?.[k]?.uitleg ?? BLOKKEN.find(b => b[0
 const blokkenVolgorde = () => { const v = mijnMenu().volgorde || [], alle = BLOKKEN.map(b => b[0]), uit = v.filter(k => alle.includes(k));
   alle.forEach((k, i) => { if (uit.includes(k)) return; let j = -1; for (let x = i - 1; x >= 0 && j < 0; x--) j = uit.indexOf(alle[x]); uit.splice(j + 1, 0, k); });
   return uit; };
-const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = TAB_INFO[k] || [i, l, '']; return [t.i || inf[0] || i, t.naam || inf[1] || l, t.uitleg ?? inf[2] ?? '']; };
+const tegelInfo = (k, i, l) => { const t = mijnMenu().tegels?.[k] || {}, inf = k === 'kasindeling' && typeof sectie !== 'undefined' && sectie === 'ltray' ? ['▦', 'Indeling trayvelden', 'Per trayveld de afdelingen, vakken en trays, en wat erin staat']
+    : k === 'kasindeling' && typeof sectie !== 'undefined' && sectie === 'lkas' ? ['▦', 'Kasindeling', 'Per kas de afdelingen, goten en vakken, en wat erin staat'] : TAB_INFO[k] || [i, l, '']; return [t.i || inf[0] || i, t.naam || inf[1] || l, t.uitleg ?? inf[2] ?? '']; };
 // de tegels per kopje volgens je eigen indeling (alleen tegels die je mag zien)
-const sectieTabsGefilterd = s => isCtAccount() ? (s === 'voorraad' ? [['reskiep', '🏭 Lijnen'], ['lijnstation', '🏭 Printstation lijn'], ['etiketten', '🏷️ Etiketten']] : []) : isKieperPlek() ? (s === 'voorraad' ? [['reskiep', '🧺 Kieplijst'], ...sectieTabsBasis(s).filter(t => t[0] === 'voorraad')] : []) : isKoelcelPlek() ? (s === 'voorraad' ? [...(lsMag() ? [['lijnstation', '🏭 Printstation lijn']] : []), ['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal']] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
+const sectieTabsGefilterd = s => isCtAccount() ? (s === 'voorraad' ? [['reskiep', '🏭 Lijnen'], ['lijnstation', '🏭 Printstation lijn'], ['etiketten', '🏷️ Etiketten'], ['psinst', '⚙️ Instellingen']] : []) : isKieperPlek() ? (s === 'voorraad' ? [['reskiep', '🧺 Kieplijst'], ...sectieTabsBasis(s).filter(t => t[0] === 'voorraad')] : []) : isKoelcelPlek() ? (s === 'voorraad' ? [...(lsMag() ? [['lijnstation', '🏭 Printstation lijn']] : []), ['hfscan', '📷 Scannen'], ['hforders', '🧾 Orders'], ['hftotaal', '📦 Totaal'], ...sectieTabsBasis(s).filter(t => KOELCEL_TABS.includes(t[0]) && t[0] !== 'verplaats'), ['reskiep', '🧺 Kieplijst'], ['verplaats', '🚚 Interfiliaal'], ...(isPrintPlek() ? [['psinst', '⚙️ Instellingen']] : [])] : []) : sectieTabsBasis(s).filter(t => schermMag(t[0]));
 // deze tegels staan maar onder één kopje (ook als je eigen menu ze ergens anders had neergezet)
 const LAND_NIEUW = ['lkaart', 'lkas', 'ltray', 'lgrond'], LAND_OUD = new Set(['velden', 'poten', 'rooien', 'gewas']);
 const VASTE_PLEK = {kieplijsten: 'sorteren', bmplan: 'poten', fust: 'voorraad', pijplijn: 'voorraad', verplaats: 'voorraad', bestellingen: 'bestellen', spuiten: 'gewas', bemesten: 'gewas', rooiplanning: 'rooien', rooihist: 'rooien', plantzaai: 'poten', respoten: 'poten', ressorteren: 'sorteren', sorteercontrole: 'sorteren', sorteerplanning: 'sorteren', nakaangifte: 'poten', stektellingen: 'poten', bemestingschema: 'gewas', kassen: 'gewas', kasindeling: 'gewas', voorraadtelling: 'gewas', pootregistratie: 'poten', aspergeribes: 'oogst', licenties: 'verkoop', kistkaartenfust: 'voorraad', reskiep: 'kiepen', busuren: 'bussen', hforders: 'verkoop'};
@@ -9040,7 +9060,7 @@ function toonMenu() {
   const velden = S.percelen.filter(p => p.type !== 'pand' && !p.uitgeschakeld), haTot = velden.reduce((s, p) => s + turf.area(p.geo), 0);
   const uur = new Date().getHours(), groet = uur < 6 ? 'Goedenacht' : uur < 12 ? 'Goedemorgen' : uur < 18 ? 'Goedemiddag' : 'Goedenavond';
   const live = S.tractoren.filter(isLive).length;
-  const tegel = (k, titel, uitleg, info, extra = '') => `<button class="mTegel ${k} ${menuBewerk ? 'bewerk' : ''}" style="--b:${BLOK_BREED[k] || 3}" data-k="${k}" ${menuBewerk ? `onpointerdown="menuSleep(event,'blok','${k}')"` : `onclick="kiesSectie('${k}')"`}><span class="mIcoon">${esc(blokIcoon(k))}</span>
+  const tegel = (k, titel, uitleg, info, extra = '') => `<button class="mTegel ${k} ${menuBewerk ? 'bewerk' : ''}" style="--b:${BLOK_BREED[k] || 3}" data-k="${k}" ${menuBewerk ? `onpointerdown="menuSleep(event,'blok','${k}')"` : `onclick="kiesSectie('${k}')"`}><span class="mIcoon">${icoHtml(blokIcoon(k))}</span>
     <span class="mTekst"><b>${esc(blokNaam(k))}</b><small>${esc(blokUitleg(k))}</small>${info && !menuBewerk ? `<span class="mInfo">${info}</span>` : ''}</span>${menuBewerk ? '<span class="menuPen">✏️ ⠿</span>' : extra}</button>`;
   el.innerHTML = `<div class="mBinnen">
     <div class="mKop"><div><div class="mLogo"><img class="kopLogo" src="kemp-logo.svg" alt="de Kemp" onerror="this.remove()"><span class="kopApp">App</span></div><h1>${groet}, ${esc((naamMe() || '').split(' ')[0])}</h1>
@@ -11539,7 +11559,7 @@ function planConflicten(t, alle = S.taken) {
 const BLOKKEN = [
   ['vandaag', '☀️', 'Vandaag', 'Wat er nu gebeurt en waar je op moet letten'],
   ['lkaart', '🗺️', 'Kaart', 'Alle percelen op de kaart, wat staat waar, register en wisseling'],
-  ['lkas', '🏠', 'Kassen', 'Dagboek, EC en pH, drainmonsters en kasindeling'],
+  ['lkas', 'KAS', 'Kassen', 'Dagboek, EC en pH, drainmonsters en kasindeling'],
   ['ltray', '▦', 'Trayvelden', 'Indeling, stektellingen, poten, partijen en beregening'],
   ['lgrond', '🍓', 'Vollegrond', 'Poten, partijen, prognose, rooien, spuiten, bemesten en monsters'],
   ['velden', '🗺️', 'Velden en teelt', 'Kaart, partijen, prognose, plantplan, ziektes en monsters'],
@@ -13435,7 +13455,7 @@ const TAB_INFO = {
   lijnstation: ['🏭', 'Printstation lijn', 'Per lijn wat er loopt, melding bij een nieuwe partij, lijn is leeg, kleine kaartjes en achter scannen'],
   prestatieslijn: ['🏭', 'Prestaties per lijn', 'Eenheden, uren en norm per sorteerlijn en per dag, met vorig jaar ernaast'],
   nakaangifte: ['📋', 'NAK-aangifte', 'Aangifteformulier per perceel en een nieuw batchnummer'],
-  kassen: ['🏠', 'Kassen', 'Dagboek, EC en pH en drainmonsters per kas'],
+  kassen: ['KAS', 'Kassen', 'Dagboek, EC en pH en drainmonsters per kas'],
   pootregistratie: ['📝', 'Pootregistratie', 'Pootregels per partij: herkomst, kisten, retour, uitval, meters en NAK-gegevens, met controle op planten per ha'],
   voorraadtelling: ['📦', 'Voorraadtelling', 'Middelen en meststoffen tellen in de schuur, per administratie, en de verschillen boeken'],
   bemonsteringen: ['🧪', 'Monsters', 'LX, water, grond, aaltjes en verticillium: wat er nog moet, uitslagen, keuringen en streefwaarden'],
@@ -20258,8 +20278,8 @@ function psHtml() {
         <li>Zet hieronder aan wat hij moet printen: boxkaarten, palletkaarten van de lijnen en/of opdrachten van de tablets. Meerdere stations mag: elk met zijn eigen taak.</li>
         <li><b>Zonder afdrukvenster printen</b> (anders moet iemand steeds op Afdrukken klikken):<br>
           ① Zet in Windows de goede printer als <b>standaardprinter</b> (Instellingen → Bluetooth en apparaten → Printers → printer → Als standaard instellen; zet "Windows mijn standaardprinter laten beheren" uit).<br>
-          ② Rechtermuisklik op het bureaublad → Nieuw → Snelkoppeling, en plak:<br><code style="user-select:all">"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --user-data-dir=C:\printstation https://dekempbv.github.io/perceel-app/</code><br>
-          (Edge: <code style="user-select:all">"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --kiosk-printing --user-data-dir=C:\printstation https://dekempbv.github.io/perceel-app/</code>)<br>
+          ② Rechtermuisklik op het bureaublad → Nieuw → Snelkoppeling, en plak:<br><code style="user-select:all">"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk-printing --user-data-dir=C:\\printstation https://dekempbv.github.io/perceel-app/</code><br>
+          (Edge: <code style="user-select:all">"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --kiosk-printing --user-data-dir=C:\\printstation https://dekempbv.github.io/perceel-app/</code>)<br>
           ③ Open de app altijd via die snelkoppeling, log één keer in en zet het printstation aan. Door de eigen map (--user-data-dir) werkt het ook als er al een ander Chrome-venster open is.</li>
         <li>Laat de app open staan en zet de computer niet in slaapstand.</li></ol></details>
       ${online.length ? `<p class="hint" style="margin:8px 0 0">Andere printstations die nu aan staan: ${online.map(s => `<b>${esc(s.naam)}</b> <small>(${(s.rollen || []).map(r => PS_ROL_NAAM[r] || r).join(', ')})</small>`).join(' · ')}</p>` : ''}</section>`
@@ -31838,7 +31858,10 @@ const kinTekst = v => { const t = v == null ? '' : String(v).trim(); return t ==
 const kinSleutel = t => normTekst(t).replace(/^kas /, '').replace(/^de /, '').trim();
 const kinNaarKolom = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'nl', {numeric: true});
 const kinVergelijk = (a, b) => kinNaarKolom(a.kas, b.kas) || kinNaarKolom(a.afdeling, b.afdeling) || kinNaarKolom(a.vak, b.vak) || kinNaarKolom(a.created_at, b.created_at);
-const kinIcoon = naam => /^trayveld/i.test(naam || '') ? '▦' : '🏠';
+const KAS_SVG = '<svg class="kasIco" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14 16 4l13 10v14H3z" fill="#E6F2DA" stroke="#09264A" stroke-width="2" stroke-linejoin="round"/><path d="M16 4v24M9.5 9v19M22.5 9v19M3 19h26" stroke="#5F8A30" stroke-width="1.4" fill="none"/><path d="M13 28v-6h6v6" fill="#9CC000" stroke="#09264A" stroke-width="1.2"/></svg>';
+// icoontje als html: 'KAS' = de kas-tekening, anders gewoon de emoji
+const icoHtml = i => i === 'KAS' ? KAS_SVG : esc(i || '');
+const kinIcoon = naam => kinIsTray({naam, id: kinKasLijst().find(x => x.naam === naam)?.id}) ? '▦' : KAS_SVG;
 const kinAfdTekst = afd => afd ? 'afd ' + afd : 'zonder afdeling';
 
 // ---- de kassen en trayvelden die de app kent: getekende percelen (type kas of tray), de standaardnamen en wat al is ingevoerd ----
@@ -31850,13 +31873,18 @@ function kinKasLijst() {
   (KIN.rijen || []).forEach(r => voeg(r.kas));
   return l.sort((a, b) => kinNaarKolom(a.naam, b.naam));
 }
+// 24 dec: onder Kassen alleen de kassen, onder Trayvelden alleen de trayvelden (anders alles)
+const kinIsTray = x => { const p = x?.id ? (S.percelen || []).find(q => q.id === x.id) : null; return p ? p.type === 'tray' : /^trayveld/i.test(x?.naam || ''); };
+const kinPlekSoort = () => typeof sectie !== 'undefined' ? (sectie === 'ltray' ? 'tray' : sectie === 'lkas' ? 'kas' : null) : null;
+const kinPast = x => { const ps = kinPlekSoort(); return !ps || (ps === 'tray') === kinIsTray(x); };
+const kinKasLijstGetoond = () => kinKasLijst().filter(kinPast);
 const kinKasVan = txt => { const k = kinSleutel(txt); return kinKasLijst().find(x => x.k === k) || null; };
 function kinKasUitFormulier(w) {
   if (w.kas === '__nieuw') { const t = (w.kas_nieuw || '').trim(), x = kinKasVan(t); return {kas: x?.naam || t, perceel_id: x?.id || null}; }
   const x = kinKasLijst().find(k => k.k === w.kas); return {kas: x?.naam || w.kas, perceel_id: x?.id || null};
 }
 const kinKasVelden = waarde => [
-  {k: 'kas', label: 'Kas of trayveld', type: 'select', waarde, opties: [...kinKasLijst().map(x => [x.k, x.naam]), ['__nieuw', '＋ Andere kas of trayveld…']]},
+  {k: 'kas', label: kinPlekSoort() === 'tray' ? 'Trayveld' : kinPlekSoort() === 'kas' ? 'Kas' : 'Kas of trayveld', type: 'select', waarde, opties: [...(kinKasLijstGetoond().some(x => x.k === waarde) ? kinKasLijstGetoond() : kinKasLijst()).map(x => [x.k, x.naam]), ['__nieuw', '＋ Andere kas of trayveld…']]},
   {k: 'kas_nieuw', label: 'Naam van de andere kas of het trayveld', waarde: '', als: ['kas', '__nieuw']}];
 function kinAfdelingen(kasK) {
   return [...new Set((KIN.rijen || []).filter(r => r.afdeling && (!kasK || kinSleutel(r.kas) === kasK)).map(r => r.afdeling))].sort(kinNaarKolom);
@@ -31950,24 +31978,26 @@ async function kinLaad(vers) {
 
 // ---- het scherm ----
 function kinGetoond() {
-  return (KIN.rijen || []).filter(r => (!KIN.kas || kinSleutel(r.kas) === KIN.kas) && (!KIN.afd || (r.afdeling || '') === KIN.afd));
+  return (KIN.rijen || []).filter(r => (!KIN.kas || kinSleutel(r.kas) === KIN.kas) && (!KIN.afd || (r.afdeling || '') === KIN.afd) && kinPast(kinKasVan(r.kas) || {naam: r.kas}));
 }
 function htmlKasindeling() {
   if (!kinMag()) return '<p class="hint">Je hebt geen recht om de kasindeling te zien.</p>';
   if (!KIN.fout && (!KIN.rijen || KIN.sleutel !== KIN.seizoen)) setTimeout(() => kinLaad(), 0);
   KIN._g = [];
-  const inv = kinMagInvoer(), kassen = kinKasLijst(), afds = kinAfdelingen(KIN.kas), J = KIN.seizoen;
+  const ps = kinPlekSoort(); if (KIN.kas && !kinPast(kinKasLijst().find(x => x.k === KIN.kas) || {naam: KIN.kas})) { KIN.kas = ''; KIN.afd = ''; }
+  const inv = kinMagInvoer(), J = KIN.seizoen;
+  // 24 dec: eerst alleen de kassen (of trayvelden) als kaartjes; klik je er een aan, dan zie en pas je die aan
+  if (!KIN.kas) return kpgKiesHtml(inv);
+  const naam = kinKasLijst().find(x => x.k === KIN.kas)?.naam || KIN.kas, afds = kinAfdelingen(KIN.kas);
   const jaren = [...new Set([J, new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1, new Date().getFullYear() + 2])].sort((a, b) => b - a);
-  const kop = `<section class="kaartje"><h4>🏠 Kasindeling en trayveld <small>per kas en afdeling, wat erin staat</small></h4>
-    <p class="hint" style="margin-top:0">Per kas of trayveld de afdelingen en vakken: goten met bakken of trays in rijen, hoeveel planten er in passen en wat erin staat. Dagboek en EC en pH staan bij <a href="#" onclick="zetTab('kassen');return false">Kassen</a>.</p>
-    <div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center">
-      <div class="pnoSeg">${[['plattegrond', '📐 Plattegrond'], ['indeling', 'Indeling'], ['overzicht', 'Overzicht']].map(([k, l]) => `<button class="${KIN.deel === k ? 'aan' : ''}" onclick="KIN.deel='${k}';render(true)">${l}</button>`).join('')}</div>
-      <select class="veld" style="width:auto" onchange="KIN.kas=this.value;KIN.afd='';render(true)"><option value="">Alle kassen en trayvelden</option>${kassen.map(x => `<option value="${esc(x.k)}" ${KIN.kas === x.k ? 'selected' : ''}>${esc(x.naam)}</option>`).join('')}</select>
-      ${KIN.kas && afds.length ? `<select class="veld" style="width:auto" onchange="KIN.afd=this.value;render(true)"><option value="">Alle afdelingen</option>${afds.map(a => `<option value="${esc(a)}" ${KIN.afd === a ? 'selected' : ''}>afd ${esc(a)}</option>`).join('')}</select>` : ''}
+  const kop = `<section class="kaartje kinKop"><div class="rij" style="flex-wrap:wrap;gap:10px;align-items:center">
+      <button class="knop licht klein" onclick="KIN.kas='';KIN.afd='';KPG.sel=null;KPG.tekenen=false;render(true)">◀ Alle ${ps === 'tray' ? 'trayvelden' : ps === 'kas' ? 'kassen' : 'kassen en trayvelden'}</button>
+      <h4 class="kinNaam">${kinIcoon(naam)} ${esc(naam)}</h4>
+      <div class="pnoSeg">${[['plattegrond', '📐 Plattegrond'], ['indeling', '📋 Indeling'], ['overzicht', '📊 Overzicht']].map(([k, l]) => `<button class="${KIN.deel === k ? 'aan' : ''}" onclick="KIN.deel='${k}';render(true)">${l}</button>`).join('')}</div>
+      ${KIN.deel !== 'plattegrond' && afds.length ? `<select class="veld" style="width:auto" onchange="KIN.afd=this.value;render(true)"><option value="">Alle afdelingen</option>${afds.map(a => `<option value="${esc(a)}" ${KIN.afd === a ? 'selected' : ''}>afd ${esc(a)}</option>`).join('')}</select>` : ''}
       <select class="veld" style="width:auto" onchange="KIN.seizoen=+this.value;KIN.afd='';render(true)">${jaren.map(j => `<option value="${j}" ${j === J ? 'selected' : ''}>Seizoen ${j}</option>`).join('')}</select>
-    </div>
-    ${inv ? `<div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px"><button class="knop" onclick="kinBewerk()">＋ Vak toevoegen</button>
-      <button class="knop licht" onclick="kinInlezen()">📥 Plantplan inlezen</button></div>` : ''}</section>`;
+      ${inv && KIN.deel === 'indeling' ? `<button class="knop klein" onclick="kinBewerk()">＋ Vak toevoegen</button>` : ''}
+    </div></section>`;
   if (KIN.fout) return kop + `<section class="kaartje"><p class="hint">${esc(KIN.fout)}</p><button class="knop licht" onclick="KIN.fout=null;kinLaad(true)">Opnieuw proberen</button></section>`;
   if (!KIN.rijen || KIN.sleutel !== KIN.seizoen) return kop + '<section class="kaartje"><p class="hint">Laden…</p></section>';
   if (KIN.deel === 'plattegrond') return kop + kpgHtml(inv);
@@ -32041,8 +32071,11 @@ function kpgHtml(inv) {
     ${kpgLegenda(pg)}</section>`;
 }
 function kpgKiesHtml(inv) {
-  const l = kinKasLijst();
-  return `<section class="kaartje"><h4>📐 Plattegronden</h4><p class="hint" style="margin-top:0">Kies een kas of trayveld${inv ? ' om de plattegrond te bekijken of te tekenen' : ''}.</p>
+  const l = kinKasLijstGetoond();
+  const ps = kinPlekSoort(), wat = ps === 'tray' ? 'trayveld' : ps === 'kas' ? 'kas' : 'kas of trayveld';
+  return `<section class="kaartje"><div class="rij" style="flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px"><h4 style="margin:0;flex:1">${ps === 'tray' ? 'Trayvelden' : ps === 'kas' ? 'Kassen' : 'Kassen en trayvelden'}</h4>
+      ${inv ? '<button class="knop licht klein" onclick="kinInlezen()">📥 Plantplan inlezen</button>' : ''}</div>
+    <p class="hint" style="margin-top:0">Klik op een ${wat} om hem te bekijken of aan te passen.</p>
     <div class="kpgKeuze">${l.map(x => { const pg = kpgVan(x.k);
       return `<button onclick="KIN.kas='${esc(x.k)}';KIN.afd='';KPG.sel=null;render(true)"><div class="kpgMini">${pg ? kpgSvg(pg, {mini: true}) : '<span>nog niet getekend</span>'}</div><b>${kinIcoon(x.naam)} ${esc(x.naam)}</b>${pg ? `<small>${fmt(pg.breedte, 1)} × ${fmt(pg.lengte, 1)} m · ${(pg.tekening || []).filter(e => e.type === 'vak').length} vakken</small>` : ''}</button>`; }).join('')}</div></section>`;
 }
@@ -36382,10 +36415,10 @@ function dshVakHtml(v, ctx) {
   const ik = esc(v.icoon || ''), vast = v.vast ? ' vast' : '', weg = !mag ? ' dshVerborgen' : '';
   if (v.type === 'blok') { const k = v.blok, info = !DSH.bewerk && mag ? veiligHtml(blokInfo, k) : '';
     return `<div class="dshCel${vast}${weg}" data-id="${v.id}" style="${stijl}" ${sleep}>${kop}<button class="mTegel ${esc(k)} dshBlokT${v.kleur ? ' eigenKleur' : ''}" style="${kl}" ${DSH.bewerk ? 'tabindex="-1"' : `onclick="dshNaarBlok('${esc(k)}')"`}>
-      <span class="mIcoon">${ik || esc(blokIcoon(k))}</span><span class="mTekst"><b>${esc(dshTitel(v))}</b><small>${esc(v.uitleg ?? blokUitleg(k))}</small>${info ? `<span class="mInfo">${info}</span>` : ''}</span></button>${label}${greep}</div>`; }
+      <span class="mIcoon">${ik || icoHtml(blokIcoon(k))}</span><span class="mTekst"><b>${esc(dshTitel(v))}</b><small>${esc(v.uitleg ?? blokUitleg(k))}</small>${info ? `<span class="mInfo">${info}</span>` : ''}</span></button>${label}${greep}</div>`; }
   if (v.type === 'scherm') { const inf = tegelInfo(v.tab, '', v.tab), n = !DSH.bewerk && mag ? (veiligHtml(blokTellers) || {})[v.tab] : '';
     return `<div class="dshCel${vast}${weg}" data-id="${v.id}" style="${stijl}" ${sleep}>${kop}<button class="blokTegel dshSchermT${v.kleur ? ' eigenKleur' : ''}" style="${kl}" ${DSH.bewerk ? 'tabindex="-1"' : `onclick="dshGa('${esc(v.tab)}')"`}>
-      <span class="btIcoon">${ik || esc(inf[0])}</span><b>${esc(dshTitel(v))}</b><small>${esc(v.uitleg ?? inf[2] ?? '')}</small>${n ? `<span class="btTel">${n}</span>` : ''}</button>${label}${greep}</div>`; }
+      <span class="btIcoon">${ik || icoHtml(inf[0])}</span><b>${esc(dshTitel(v))}</b><small>${esc(v.uitleg ?? inf[2] ?? '')}</small>${n ? `<span class="btTel">${n}</span>` : ''}</button>${label}${greep}</div>`; }
   if (v.type === 'kopje') return `<div class="dshCel dshKopje dshKopje_${esc(v.grootte || 'middel')}${vast}" data-id="${v.id}" style="${stijl};${v.kleur ? `color:${dshKleur(v)};` : ''}text-align:${v.uitlijnen === 'midden' ? 'center' : 'left'}" ${sleep}>${kop}<span>${esc(v.titel || (DSH.bewerk ? 'Kopje' : ''))}</span>${greep}</div>`;
   if (v.type === 'foto') return `<div class="dshCel dshFotoVak${vast}" data-id="${v.id}" style="${stijl}" ${sleep}>${kop}${v.foto ? `<img data-foto="${esc(v.foto)}" alt="" style="object-fit:${v.passen ? 'contain' : 'cover'}">` : `<div class="dshLeegje">${DSH.bewerk ? 'Tik op ⚙ en kies een foto' : ''}</div>`}${v.titel ? `<div class="dshFotoTitel">${esc(v.titel)}</div>` : ''}${greep}</div>`;
   if (v.type === 'knop') { const d = String(v.doel || ''), ga = d.startsWith('t:') ? `dshGa('${esc(d.slice(2))}')` : d.startsWith('p:') ? `dshGaPagina('${esc(d.slice(2))}')` : '';
@@ -36468,7 +36501,7 @@ function htmlBlokOverzicht(s) {
 }
 // gedeelde apparaten: de vaste tegels zoals voorheen
 function dshBlokOud(s) { const tel = blokTellers();
-  return `<div class="blokTegels">${sectieTabs(s).map(([k, i, l]) => { const inf = tegelInfo(k, i, l), n = tel[k]; return `<button class="blokTegel" data-k="${k}" onclick="zetTab('${k}')"><span class="btIcoon">${esc(inf[0])}</span><b>${esc(inf[1])}</b><small>${esc(inf[2] || '')}</small>${n ? `<span class="btTel">${n}</span>` : ''}</button>`; }).join('')}</div>`; }
+  return `<div class="blokTegels">${sectieTabs(s).map(([k, i, l]) => { const inf = tegelInfo(k, i, l), n = tel[k]; return `<button class="blokTegel" data-k="${k}" onclick="zetTab('${k}')"><span class="btIcoon">${icoHtml(inf[0])}</span><b>${esc(inf[1])}</b><small>${esc(inf[2] || '')}</small>${n ? `<span class="btTel">${n}</span>` : ''}</button>`; }).join('')}</div>`; }
 
 /* ---------- navigeren ---------- */
 function dshNaarBlok(k) { dshLaDicht(); kiesSectie(k); }
@@ -36593,7 +36626,7 @@ function dshLaTeken() {
     const blokken = blokkenVolgorde().filter(k => !hier.has(k) && (soort === 'standaard' ? dshBlokVoor(p, k) : blokZichtbaar(k) && (!t || t.blok(k))));
     const soortMag = k => { const s = DSH_SOORTEN[k]; return s.groep !== 'gegevens' || dshBronKeuze(s).length; };
     el.innerHTML = `<div class="dshLaKop"><b>Toevoegen</b>${dicht}</div>
-      ${blokken.length ? `<h4 class="dshLaH">Blokken die hier nog niet staan</h4><div class="dshPalet">${blokken.map(k => `<button onclick="dshNieuwVak(${a},'blok',{blok:'${k}'})"><span class="dshPi">${esc(blokIcoon(k))}</span><span><b>${esc(blokNaam(k))}</b><small>${esc(blokUitleg(k))}</small></span></button>`).join('')}</div>` : ''}
+      ${blokken.length ? `<h4 class="dshLaH">Blokken die hier nog niet staan</h4><div class="dshPalet">${blokken.map(k => `<button onclick="dshNieuwVak(${a},'blok',{blok:'${k}'})"><span class="dshPi">${icoHtml(blokIcoon(k))}</span><span><b>${esc(blokNaam(k))}</b><small>${esc(blokUitleg(k))}</small></span></button>`).join('')}</div>` : ''}
       ${sch.length ? `<h4 class="dshLaH">Tegel naar een scherm</h4><div class="dshSchermKies"><select id="dshSchermKeus">${blokkenVolgorde().map(k => { const l = sch.filter(x => x.b === k); return l.length ? `<optgroup label="${esc(blokNaam(k))}">${l.map(x => `<option value="${esc(x.tab)}">${esc(x.i + ' ' + x.l)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>
         <button class="dshK aan" onclick="dshNieuwVak(${a},'scherm',{tab:$('#dshSchermKeus').value})">Toevoegen</button></div>` : ''}
       ${DSH_GROEPEN.map(([g, n]) => `<h4 class="dshLaH">${n}</h4><div class="dshPalet">${Object.entries(DSH_SOORTEN).filter(([k, s]) => s.groep === g && soortMag(k)).map(([k, s]) =>
