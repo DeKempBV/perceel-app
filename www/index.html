@@ -507,6 +507,7 @@ body:has(#modal.open) #aiKnop{display:none}
 .voertuig .vw{position:absolute;left:0;top:0;width:36px;height:48px;transform:scale(var(--ls,1));transform-origin:18px 47px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
 .voertuig .vw svg{position:absolute;left:0;top:0}.voertuig .vw .p{fill:#90a4ae}
 .voertuig .vw span{position:absolute;left:0;top:3px;width:36px;height:30px;display:flex;align-items:center;justify-content:center;font-size:17px}
+.spMm{width:56px;padding:4px;border:1px solid #cfd8dc;border-radius:6px}.spZelfde{width:auto;margin-left:auto;font-size:13px;padding:4px 6px}.srpZelfde{display:inline-block;background:#e3f2fd;color:#0d47a1;border-radius:10px;padding:2px 8px;font-size:12px;font-weight:700}.spVkKnop{width:auto;margin-left:6px}.spVkUit{display:block;color:#5F8A30;margin:2px 0}
 .srpDtChip{display:inline-block;background:#EAF1E1;color:#09264A;border-radius:12px;padding:3px 10px;margin-right:8px;font-weight:700;font-size:13px;cursor:pointer}
 .kCluster .vw{transform:none}.kCluster .vw span{z-index:1}.kCluster .vw svg{z-index:0}.kCluster .vw .p{fill:#09264A}.kCluster.kClTr .vw .p{fill:#5F8A30}.kCluster.kClTr .vw.rijdt .p{fill:#ff6d00}.kCluster .vw.rijdt .p{fill:#1e88e5}.kCluster .kClN{position:absolute;right:-6px;top:-6px;min-width:20px;height:20px;border-radius:10px;background:#9CC000;color:#09264A;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fff}
 .voertuig .vw.rijdt .p{fill:#1e88e5}.voertuig .vw.aan .p{fill:#fb8c00}.voertuig .vw.oud{opacity:.55}
@@ -1370,7 +1371,7 @@ body.metVpBalk{padding-bottom:140px}
 .kpLijnKnoppen button b{font-size:26px;font-weight:900}.kpLijnKnoppen button small{font-size:14px;opacity:.85}
 .kpLijnKnoppen button.aan{background:#1565c0;border-color:#ffd54f}
 .kbLijnen{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.kbLijnen button{border:2px solid #1565c0;background:#fff;color:#0d47a1;border-radius:12px;padding:10px 14px;font:inherit;font-weight:800;cursor:pointer}.kbLijnen button.aan{background:#1565c0;color:#fff}
-.kbBlok{border:1px solid #cfd8dc;border-left:5px solid #1565c0;border-radius:12px;padding:10px;margin:8px 0;background:#f8fbff}.kbKop{font-weight:800;margin-bottom:6px}.kbKop small{font-weight:600;color:#607d8b}
+.kbBlok{border:1px solid #cfd8dc;border-left:5px solid #1565c0;border-radius:12px;padding:10px;margin:8px 0;background:#f8fbff}.kbKop{font-weight:800;margin-bottom:6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}.kbKop small{font-weight:600;color:#607d8b}
 .kbRij{display:flex;gap:6px;align-items:center;margin:4px 0}.kbRij select{flex:1;min-width:0;margin:0}.kbN{width:110px;margin:0;font-size:16px}.kbRij select{font-size:16px;min-height:44px}.kbNr{min-width:22px;text-align:center}.kbKnop{display:flex;gap:2px}.kbKnop button{border:1px solid #cfd8dc;background:#fff;border-radius:8px;width:34px;height:38px;cursor:pointer}.kbKnop button:disabled{opacity:.3}
 .klKaart.vandaag{border-left:5px solid #c62828}.klKaart.oud{opacity:.7}.klKop{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.klKop small{display:block;color:#607d8b}
 .klLijnen{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px}.klLijn{background:#f3f7fb;border-radius:10px;padding:8px}.klLijnNaam{font-weight:800;color:#0d47a1;margin-bottom:4px}
@@ -6379,7 +6380,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v539';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v541';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12883,6 +12884,7 @@ async function ssorKoppelInstellen() {
   if (sorteerLijnenUit().length) obj.__uit = sorteerLijnenUit();
   if (Object.keys(lijnNamen()).length) obj.__namen = lijnNamen();
   if (Object.keys(kistGeheugen()).length) obj.__kist = kistGeheugen();   // onthouden kistjes niet kwijtraken
+  Object.entries(ssorKoppeling()).filter(([x]) => x.startsWith('__') && !(x in obj)).forEach(([x, v]) => obj[x] = v);   // 30 dec: ook __weg e.d. bewaren
   const {error} = await sb.rpc('zet_instelling', {p_sleutel: 'ssor_lijn_koppeling', p_waarde: JSON.stringify(obj)});
   if (error) { toast(/Onbekende instelling/.test(error.message) ? 'Draai eerst ssor-lijnen.sql in Supabase' : foutTekst(error), 1); return; }
   S.inst = {...(S.inst || {}), ssor_lijn_koppeling: JSON.stringify(obj)}; toast(`🔗 ${Object.keys(obj).filter(x => !x.startsWith('__')).length} lijnen gekoppeld`); kiepVerversen();
@@ -13080,14 +13082,18 @@ const SLI = {aan: null};
 async function sorteerLijnenInstellen() {
   await ssorLijnenLaden(true).catch(() => {});
   const nu = sorteerLijnenOpgeslagen().length ? sorteerLijnenOpgeslagen().map(String) : sorteerLijnen().map(String);
-  const alle = [...new Set([...nu, ...sorteerLijnenUit(), ...(S.ssorL?.lijnen || []).map(l => String(l.naam || '')).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'nl', {numeric: true}));
-  SLI.aan = new Set(nu); SLI.alle = alle; SLI.namen = {...lijnNamen()}; SLI.hernoem = false; sliTeken();
+  const weg = new Set(sorteerLijnenWeg());
+  const alle = [...new Set([...nu, ...sorteerLijnenUit(), ...(S.ssorL?.lijnen || []).map(l => String(l.naam || '')).filter(Boolean)])].filter(x => !weg.has(x)).sort((a, b) => a.localeCompare(b, 'nl', {numeric: true}));
+  const k = ssorKoppeling(); SLI.kop = Object.fromEntries(Object.entries(k).filter(([a]) => !a.startsWith('__')));
+  SLI.aan = new Set(nu.filter(x => !weg.has(x))); SLI.alle = alle; SLI.namen = {...lijnNamen()}; SLI.hernoem = false; SLI.modus = ''; SLI.weg = new Set(); sliTeken();
 }
 function sliTeken() {
   let el = $('#sliPop'); if (!el) { el = document.createElement('div'); el.id = 'sliPop'; document.body.appendChild(el); }
   el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
   const naam = x => SLI.namen[x] || lijnKortRuw(x);
-  const knop = x => { const a = SLI.aan.has(x), j = esc(JSON.stringify(x));
+  const knop = x => { const a = SLI.aan.has(x), j = esc(JSON.stringify(x)), w = SLI.weg.has(x);
+    if (SLI.modus === 'weg') return `<button onclick='SLI.weg.has(${j})?SLI.weg.delete(${j}):SLI.weg.add(${j});sliTeken()' title="${esc(x)}" style="padding:10px 12px;border-radius:10px;border:2px solid ${w ? '#c62828' : '#b0bec5'};background:${w ? '#ffebee' : '#fff'};color:${w ? '#c62828' : '#263238'};font-weight:700;cursor:pointer;${w ? 'text-decoration:line-through' : ''}">${w ? '🗑️ ' : ''}${esc(naam(x))}</button>`;
+    if (SLI.modus === 'ssor') { const ss = SLI.kop[x]; return `<button onclick='sliSsor(${j})' title="${esc(x)}" style="padding:8px 12px;border-radius:10px;border:2px solid ${ss ? '#5F8A30' : '#b0bec5'};background:#fff;color:#263238;font-weight:700;cursor:pointer;text-align:left">${esc(naam(x))}<br><small style="font-weight:600;color:${ss ? '#5F8A30' : '#90a4ae'}">${ss ? '🔗 ' + esc(ss) : 'niet gekoppeld'}</small></button>`; }
     return `<button onclick='${SLI.hernoem ? `sliHernoem(${j})` : `SLI.aan.has(${j})?SLI.aan.delete(${j}):SLI.aan.add(${j});sliTeken()`}' title="${esc(x)}" style="padding:10px 12px;border-radius:10px;border:2px solid ${a ? '#1565c0' : '#b0bec5'};background:${a ? '#1565c0' : '#fff'};color:${a ? '#fff' : '#455a64'};font:inherit;font-weight:700;cursor:pointer">${SLI.hernoem ? '✏️ ' : a ? '✓ ' : ''}${esc(naam(x))}${SLI.namen[x] ? ` <small style="opacity:.7;font-weight:400">(${esc(lijnKortRuw(x))})</small>` : ''}</button>`; };
   el.innerHTML = `<div style="background:#fff;color:#111;border-radius:16px;padding:18px;max-width:900px;width:100%;max-height:90vh;overflow:auto">
     <div style="font-size:20px;font-weight:800">🏭 Welke lijnen zijn actief?</div>
@@ -13096,10 +13102,27 @@ function sliTeken() {
       <button class="knop licht klein" style="width:auto" onclick="SLI.alle.filter(x=>/^HAL/i.test(lijnKort(x))).forEach(x=>SLI.aan.add(x));SLI.alle.filter(x=>!/^HAL/i.test(lijnKort(x))).forEach(x=>SLI.aan.delete(x));sliTeken()">Alleen HAL</button>
       <button class="knop licht klein" style="width:auto" onclick="SLI.aan.clear();sliTeken()">Alles uit</button>
       <button class="knop licht klein" style="width:auto" onclick="sliNieuw()">＋ Lijn toevoegen</button>
-      <button class="knop ${SLI.hernoem ? '' : 'licht'} klein" style="width:auto" onclick="SLI.hernoem=!SLI.hernoem;sliTeken()">${SLI.hernoem ? '✓ Klaar met namen' : '✏️ Namen aanpassen'}</button></div>
+      <button class="knop ${SLI.hernoem ? '' : 'licht'} klein" style="width:auto" onclick="SLI.hernoem=!SLI.hernoem;SLI.modus='';sliTeken()">${SLI.hernoem ? '✓ Klaar met namen' : '✏️ Namen aanpassen'}</button>
+      <button class="knop ${SLI.modus === 'ssor' ? '' : 'licht'} klein" style="width:auto" onclick="sliModus('ssor')">${SLI.modus === 'ssor' ? '✓ Klaar met koppelen' : '🔗 Koppelen aan SSOR'}</button>
+      <button class="knop ${SLI.modus === 'weg' ? '' : 'licht'} klein" style="width:auto" onclick="sliModus('weg')">${SLI.modus === 'weg' ? '✓ Klaar met verwijderen' : '🗑️ Lijnen verwijderen'}</button></div>
     ${SLI.hernoem ? '<p class="hint" style="margin:0 0 10px;color:#1565c0">Tik op een lijn om hem een andere naam te geven. Alleen de naam die je ziet verandert; de koppeling met SSOR en de planning blijven gewoon werken.</p>' : ''}
+    ${SLI.modus === 'ssor' ? '<p class="hint" style="margin:0 0 10px;color:#5F8A30">Tik op een lijn en kies de SSOR-lijn zoals die in de Control Tower als tabblad staat. Die loopt niet altijd gelijk met de naam, dus niet raden.</p>' : ''}
+    ${SLI.modus === 'weg' ? `<p class="hint" style="margin:0 0 10px;color:#c62828">Tik de lijnen aan die weg moeten (${SLI.weg.size} gekozen). Ze verdwijnen uit deze lijst en komen ook niet terug uit SSOR. De planning en wat er al gesorteerd is blijven bewaard.</p>` : ''}
     <div style="display:flex;flex-wrap:wrap;gap:8px">${SLI.alle.map(knop).join('')}</div>
     <div style="display:flex;gap:10px;margin-top:16px"><button class="knop licht" onclick="$('#sliPop').remove()">Annuleren</button><button class="knop" onclick="sliOpslaan()">💾 Opslaan (${SLI.aan.size} actief)</button></div></div>`;
+}
+function sliModus(m) { SLI.modus = SLI.modus === m ? '' : m; SLI.hernoem = false; sliTeken(); }
+const sorteerLijnenWeg = () => { const u = ssorKoppeling().__weg; return Array.isArray(u) ? u.map(String) : []; };
+async function sliSsor(x) {
+  const sl = [...new Set((S.ssorL?.lijnen || []).map(l => l.naam).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nl', {numeric: true}));
+  if (!sl.length) { toast('Er zijn nog geen SSOR-lijnen binnen. Laat de koppeling één keer bijwerken.', 1); return; }
+  const bezet = Object.entries(SLI.kop).filter(([a, b]) => a !== x && b).map(([a, b]) => [b, a]), bz = new Map(bezet);
+  const w = await formulier('🔗 ' + (SLI.namen[x] || lijnKortRuw(x)) + ' → SSOR-lijn', [{k: 's', label: 'SSOR-lijn (tabblad in de Control Tower)', type: 'select', waarde: SLI.kop[x] || '',
+    opties: [['', '— niet gekoppeld —'], ...sl.map(n => [n, n + (bz.has(n) ? ' (nu bij ' + (SLI.namen[bz.get(n)] || lijnKortRuw(bz.get(n))) + ')' : '')])]}], 'Opslaan');
+  if (!w) return;
+  if (w.s && bz.has(w.s) && !confirm(`${w.s} hangt nu aan ${SLI.namen[bz.get(w.s)] || lijnKortRuw(bz.get(w.s))}. Daar weghalen en aan deze lijn hangen?`)) return;
+  if (w.s && bz.has(w.s)) delete SLI.kop[bz.get(w.s)];
+  if (w.s) SLI.kop[x] = w.s; else delete SLI.kop[x]; sliTeken();
 }
 async function sliHernoem(x) {
   const w = await formulier('✏️ Naam van de lijn', [{k: 'n', label: `Nieuwe naam voor "${lijnKortRuw(x)}" (leeg = de naam uit SSOR)`, waarde: SLI.namen[x] || ''}], 'Opslaan');
@@ -13110,11 +13133,16 @@ async function sliNieuw() {
   if (!w) return; const n = w.n.trim(); if (!SLI.alle.includes(n)) SLI.alle.push(n); SLI.aan.add(n); sliTeken();
 }
 async function sliOpslaan() {
+  if (SLI.weg?.size) {
+    if (!confirm(`${SLI.weg.size} ${SLI.weg.size === 1 ? 'lijn' : 'lijnen'} verwijderen: ${[...SLI.weg].map(x => SLI.namen[x] || lijnKortRuw(x)).join(', ')}?`)) return;
+    SLI.alle = SLI.alle.filter(x => !SLI.weg.has(x)); SLI.weg.forEach(x => { SLI.aan.delete(x); delete SLI.kop[x]; delete SLI.namen[x]; });
+  }
   const aan = SLI.alle.filter(x => SLI.aan.has(x)), uit = SLI.alle.filter(x => !SLI.aan.has(x));
   if (!aan.length) { toast('Zet minstens één lijn aan', 1); return; }
   const {error} = await sb.rpc('zet_instelling', {p_sleutel: 'sorteerlijnen', p_waarde: JSON.stringify(aan)});
   if (error) { toast(/Onbekende instelling/.test(error.message) ? 'Draai eerst sorteerlijnen.sql in Supabase' : foutTekst(error), 1); return; }
-  const k = {...ssorKoppeling(), __uit: uit, __namen: SLI.namen || {}};
+  const oudK = ssorKoppeling(), wegNu = [...new Set([...sorteerLijnenWeg(), ...(SLI.weg || [])])];
+  const k = {...Object.fromEntries(Object.entries(oudK).filter(([a]) => a.startsWith('__'))), ...(SLI.kop || {}), __uit: uit, __namen: SLI.namen || {}, __weg: wegNu};
   const r2 = await sb.rpc('zet_instelling', {p_sleutel: 'ssor_lijn_koppeling', p_waarde: JSON.stringify(k)});
   S.inst = {...(S.inst || {}), sorteerlijnen: JSON.stringify(aan), ...(r2.error ? {} : {ssor_lijn_koppeling: JSON.stringify(k)})};
   $('#sliPop')?.remove(); toast(`🏭 ${aan.length} lijnen actief${uit.length ? `, ${uit.length} uitgezet` : ''}`);
@@ -19109,7 +19137,7 @@ function kcPalletInfo(p, cel) {
       <span>${getal(Math.round(r.kistjes * 10) / 10)} kistjes${per ? ` × ${getal(per)} = <b>${getal(Math.round(pl))}</b> planten` : ''}${res ? ` · 🧾 ${getal(res)} voor een order` : ''}</span></div>`; }).join('');
   const eerst = ms.find(m => m.soort === 'in'), laatst = ms[ms.length - 1];
   const tijd = m => m ? `${datumKort(m.datum ? m.datum + 'T12:00' : m.created_at)}${m.door ? ' door ' + esc(m.door) : ''}` : '';
-  const etk = e ? [d.datum && 'sorteerdatum ' + etDatum(d.datum), d.fust && 'fust ' + d.fust, d.per_kist && d.per_kist + ' per kist (etiket)', d.perceel && 'perceel ' + d.perceel, d.bio && 'BIO'].filter(Boolean) : [];
+  const etk = e ? [d.datum && 'sorteerdatum ' + etDatum(d.datum), d.mm && d.mm + ' mm', d.fust && 'fust ' + d.fust, d.per_kist && d.per_kist + ' per kist (etiket)', d.perceel && 'perceel ' + d.perceel, d.bio && 'BIO'].filter(Boolean) : [];
   return `<div class="kcPInfo">${regels}<small>${eerst ? '⬇️ sinds ' + tijd(eerst) : ''}${laatst && laatst !== eerst ? ' · laatst gewijzigd ' + tijd(laatst) : ''}${etk.length ? '<br>🏷️ ' + esc(etk.join(' · ')) : ''}</small></div>`;
 }
 // pallet verwijderen vanuit de koelcel: 3 keer bevestigen; alles erop gaat uit de voorraad
@@ -19986,7 +20014,7 @@ function etPlanData(r) {
   const y = lsPartij(r.partij_id) || {}, sp = (() => { try { return kkSortSplits(r.sortering) || {}; } catch { return {}; } })();
   return {datum: vandaag(), ras: partijRas(y) || r.ras || '', batch: y.batch || r.batch || r.nak || '', klasse: y.klasse || '', perceel: r.perceel || partijPerceelNaam(y) || y.perceel_tekst || '',
     bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || r.sortering || '', maat: r.maat || '', fust: r.fust || '', per_kist: r.planten_per_fe || sp.per || lpPerKist(r.sortering, r.partij_id) || '',
-    kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, kaartkleur: r.kaartkleur || '', gescand_door: naamMe()};
+    kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, kaartkleur: r.kaartkleur || '', gescand_door: naamMe(), mm: r.mm || ''};
 }
 async function etPlanUniek(id) {
   if (!magEtiket()) return; const r = SPK.rijen.find(x => String(x.id) === String(id)); if (!r) { toast('Deze regel staat niet meer op de planning', 1); return; }
@@ -21591,7 +21619,7 @@ async function lsScan(raw) {
     const y = lsPartij(r.partij_id) || {}, sp = (() => { try { return kkSortSplits(r.sortering) || {}; } catch { return {}; } })();
     const d = {datum: vandaag(), ras: partijRas(y) || r.ras || '', batch: y.batch || r.batch || r.nak || '', klasse: y.klasse || '', perceel: r.perceel || partijPerceelNaam(y) || y.perceel_tekst || '',
       bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || r.sortering || '', maat: r.maat || '', fust: r.fust || '', per_kist: r.planten_per_fe || sp.per || lpPerKist(r.sortering, r.partij_id) || '',
-      kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, sorteerkaart: code, kaartkleur: r.kaartkleur || '', station: naar || PS_NAAM || '', gescand_door: naamMe(),
+      kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, sorteerkaart: code, mm: r.mm || (SPK.rijen || []).find(x => String(x.id) === String(r.id))?.mm || '', kaartkleur: r.kaartkleur || '', station: naar || PS_NAAM || '', gescand_door: naamMe(),
       rest: 'wacht'};   // 22 dec: eerst één kaart (in kleur), de andere 3 als de heftruck de pallet scant
     const {rijen, fout} = await etNummersMaken('pallet', 1, r.partij_id || null, d);
     if (fout || !rijen?.length) throw fout || new Error('palletkaart maken mislukt');
@@ -22543,7 +22571,7 @@ function kpPartijOpties(extra) {
   const IC = ['❄️', '🚜', '🌱', ''];
   return (S.partijen || []).filter(y => waar.has(y.id)).sort((a, c) => waar.get(a.id) - waar.get(c.id) || (partijRas(a) || '').localeCompare(partijRas(c) || '', 'nl') || String(a.batch || '').localeCompare(String(c.batch || ''), 'nl', {numeric: true}))
     .map(y => { let w = ''; try { w = kpPlekken(y.id).map(o => o.waarde ? `${o.waarde}: ${getal(o.n)}` : `veld: ${getal(o.n)} bakken`).join(' · '); } catch {}
-      if (!w && waar.get(y.id) === 2) { try { const c = resCijfers(y); w = `nog op het veld: ${getal(Math.round(c.totM - c.gerM))} m`; } catch {} }
+      if (!w && waar.get(y.id) === 2) { try { const c = resCijfers(y), veld = partijPerceelNaam(y) || y.perceel_tekst || ''; w = `nog op het veld${veld ? ' ' + veld : ''}: ${getal(Math.round(c.totM - c.gerM))} m`; } catch {} }
       return [y.id, `${IC[waar.get(y.id)]} ${partijRas(y) || '?'} · ${y.batch || y.nak || ''}${y.klasse ? ' · ' + y.klasse : ''}${w ? '  —  ' + w : ''}`]; });
 }
 const KB = {};
@@ -29247,7 +29275,7 @@ function htmlSorteerplanning() {
       ${dag !== nu ? `<button class="knop licht klein" style="width:auto;margin:0" onclick="srpZet(vandaag())">Vandaag</button>` : ''}
       <b>${esc(sorDatum(dag))}</b>
     </div>
-    <div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px">${inv ? `<button class="knop" onclick="spOpen()">📋 Plan maken of aanpassen</button><button class="knop licht" onclick="srpBewerk()">＋ Losse regel</button><button class="knop licht" onclick="spPkOpen()">🪵 Planten per kist</button>` : ''}
+    <div class="rij" style="flex-wrap:wrap;gap:6px;margin-top:8px">${inv ? `<button class="knop" onclick="spOpen()">📋 Plan maken of aanpassen</button><button class="knop licht" onclick="srpBewerk()">＋ Losse regel</button><button class="knop licht" onclick="spPkOpen()">🪵 Planten per kist</button><button class="knop licht" onclick="srpKopieer()">📑 Kopiëren naar andere dag</button>` : ''}
       ${inv && SRP.rijen && SRP.sleutel === dag && !SRP.rijen.some(r => r.soort !== 'capaciteit') ? `<button class="knop licht" onclick="srpKopieer()">⧉ Plan van de vorige dag overnemen</button>` : ''}
       <button class="knop licht" onclick="srpAfdrukken()">🖨️ Dagopdracht afdrukken</button>${typeof sorBijwerkKnop === 'function' ? sorBijwerkKnop() : ''}
       ${inv && SRP.rijen && SRP.sleutel === dag && SRP.rijen.some(r => r.soort !== 'capaciteit') ? `<button class="knop licht" style="color:#c62828" onclick="srpAllesWeg()">🗑️ Hele planning wissen</button>` : ''}</div>
@@ -29285,7 +29313,7 @@ function htmlSorteerplanning() {
   const overzicht = metPlan.length ? `<section class="kaartje"><h4>📋 Hele planning van ${esc(sorDatum(dag))}</h4><div style="overflow-x:auto"><table class="prTabel"><tr><th>Lijn</th><th>Partijen op volgorde</th><th class="r">Gepland</th></tr>
     ${metPlan.map(lijn => { const l = opLijn.get(lijn) || [], gr = []; l.forEach(r => { const k = r.partij_id || r.batch || r.nak || r.id; let g = gr.find(x => x.k === k); if (!g) gr.push(g = {k, r, l: []}); g.l.push(r); });
       return `<tr class="klik" onclick="document.getElementById('srpLijn-${esc(scSleutel(lijn))}')?.scrollIntoView({behavior:'smooth'})"><td><b>${esc(lijnKort(lijn))}</b></td>
-        <td>${gr.map((g, i) => `<span style="display:inline-block;margin:2px 10px 2px 0"><b>${i + 1}.</b> ${esc(g.r.partijTekst)}${g.r.rasTekst ? ` <small class="grijs">${esc(g.r.rasTekst)}</small>` : ''} ${g.l.map(x => srpKleurChip(x.kaartkleur)).join('')}</span>`).join('')}</td>
+        <td>${l.find(r => r.zelfde_als) ? `<span class="srpZelfde">🔗 zelfde als ${esc(lijnKort(l.find(r => r.zelfde_als).zelfde_als))}</span> ` : ''}${gr.map((g, i) => `<span style="display:inline-block;margin:2px 10px 2px 0"><b>${i + 1}.</b> ${esc(g.r.partijTekst)}${g.r.rasTekst ? ` <small class="grijs">${esc(g.r.rasTekst)}</small>` : ''} ${g.l.map(x => srpKleurChip(x.kaartkleur)).join('')}</span>`).join('')}</td>
         <td class="r">${fmt(l.reduce((a, r) => a + n0(r.aantal_gepland), 0))}</td></tr>`; }).join('')}</table></div>
     ${leeg.length ? `<button class="knop licht klein" style="width:auto;margin-top:8px" onclick="SRP.leegTonen=!SRP.leegTonen;render(true)">${SRP.leegTonen ? '▲ Lijnen zonder plan verbergen' : `▼ Lijnen zonder plan tonen (${leeg.length})`}</button>` : ''}</section>`
     : leeg.length && !SRP.leegTonen ? `<section class="kaartje"><p class="hint" style="margin:0">Er staat voor deze dag nog niets gepland.</p><button class="knop licht klein" style="width:auto;margin-top:8px" onclick="SRP.leegTonen=true;render(true)">▼ Alle lijnen tonen (${leeg.length})</button></section>` : '';
@@ -29559,10 +29587,13 @@ async function spOpen() {
     let p = L.partijen.find(x => x.partij_id === r.partij_id); if (!p) { p = {partij_id: r.partij_id, stapelhoogte: r.stapelhoogte || '', bakken: r.bakken ?? '', sorts: []}; L.partijen.push(p); }
     if (!p.stapelhoogte && r.stapelhoogte) p.stapelhoogte = r.stapelhoogte;
     if (p.bakken === '' && r.bakken != null) p.bakken = r.bakken;
-    p.sorts.push({sortering: r.sortering || '', kaartkleur: r.kaartkleur || '', per: r.planten_per_fe ?? ''}); });
+    if (r.zelfde_als) L.zelfde = r.zelfde_als;
+    p.sorts.push({sortering: r.sortering || '', kaartkleur: r.kaartkleur || '', per: r.planten_per_fe ?? '', mm: r.mm || '', fust: r.fust || ''}); });
   const volg = srpLijnen(); SPB.lijnen = [...per.values()].sort((a, b) => volg.indexOf(a.lijn) - volg.indexOf(b.lijn));
+  // 30 dec: opgeslagen voorkeuren per batch en per ras (💾 Onthouden)
+  try { const {data, error} = await sb.from('sorteer_voorkeur').select('*'); SPB.vk = new Map((error ? [] : data || []).map(r => [r.sleutel, r.data])); SPB.vkFout = !!error; } catch { SPB.vk = new Map(); SPB.vkFout = true; }
   SPB.los = alle.filter(r => !r.partij_id).length;
-  try { const {data} = await sb.from('sorteer_planning').select('datum,ras,partij_id,sortering,kaartkleur,stapelhoogte,planten_per_fe').eq('soort', 'plan').gte('datum', srpDagNa(SPB.dag, -120)).lt('datum', SPB.dag).order('datum', {ascending: false}).limit(3000);
+  try { const {data} = await sb.from('sorteer_planning').select('*').eq('soort', 'plan').gte('datum', srpDagNa(SPB.dag, -120)).lt('datum', SPB.dag).order('datum', {ascending: false}).limit(3000);
     SPB.hist = data || []; } catch { SPB.hist = []; }
   try { await Promise.race([ssorLijnenLaden(), new Promise(k => setTimeout(k, 3000))]); } catch {}   // alle kistjes die SSOR kent
   try { await spPkLaad(); } catch {}   // eigen standaard planten per kist
@@ -29664,15 +29695,66 @@ function spSortVoorstel(pid) {
 // partij gekozen: stapelhoogte en de sorteringen van de vorige keer meteen invullen
 function spPartij(li, pi, pid) {
   const p = SPB.lijnen[li].partijen[pi]; p.partij_id = pid;
-  if (pid && !p.sorts.length) {
+  const vk = pid && !p.sorts.length ? spVoorkeur(pid) : null;
+  if (vk) { p.sorts = (vk.sorts || []).map(x => ({sortering: x.sortering, kaartkleur: x.kaartkleur || spKleur(pid, x.sortering), per: x.per || spPerKist(x.sortering, pid)[0] || '', mm: x.mm || '', fust: x.fust || ''}));
+    if (!p.stapelhoogte && vk.stapelhoogte) p.stapelhoogte = vk.stapelhoogte; p.uitVk = vk.bron; }
+  else if (pid && !p.sorts.length) {
     const eigen = SPB.hist.filter(r => r.partij_id === pid), ras = spRas(pid), bron = eigen.length ? eigen : SPB.hist.filter(r => spRasGelijk(r.ras, ras));
     const dag = bron[0]?.datum, gezien = new Set();
     p.sorts = bron.filter(r => r.datum === dag && r.sortering && !gezien.has(scSleutel(r.sortering)) && gezien.add(scSleutel(r.sortering)))
-      .map(r => ({sortering: r.sortering, kaartkleur: spKleur(pid, r.sortering), per: (r.partij_id === pid && r.planten_per_fe) || spPerKist(r.sortering, pid)[0] || ''}));
+      .map(r => ({sortering: r.sortering, kaartkleur: spKleur(pid, r.sortering), per: (r.partij_id === pid && r.planten_per_fe) || spPerKist(r.sortering, pid)[0] || '', mm: r.mm || '', fust: r.fust || ''}));
     if (!p.stapelhoogte) p.stapelhoogte = bron.find(r => r.datum === dag && r.stapelhoogte)?.stapelhoogte || '';
   }
   if (pid && !p.stapelhoogte && p.sorts.length) p.stapelhoogte = srpHoogteVoorstel(p.sorts[0].sortering, pid) || '';   // pas met een sortering weet je het planttype
   spTeken();
+}
+// 30 dec: soorten kistjes; mm en kistjes per sortering; lijnen koppelen; onthouden per batch/ras; plan kopiëren
+const SP_FUSTEN = ['AKK', 'PKK', 'HT-AKK', 'HT-PKK', 'DKG', 'PB', 'KKG', 'PKZ'];
+const spRasSl = ras => 'ras:' + String(ras || '').trim().toLowerCase();
+function spVoorkeur(pid) {
+  if (!SPB.vk) return null;
+  const a = SPB.vk.get('partij:' + pid); if (a?.sorts?.length) return {...a, bron: 'bij deze batch'};
+  const ras = spRas(pid), b = ras && SPB.vk.get(spRasSl(ras)); if (b?.sorts?.length) return {...b, bron: 'bij ' + ras};
+  return null;
+}
+async function spOnthoud(li, pi) {
+  const p = SPB.lijnen[li].partijen[pi], y = (S.partijen || []).find(x => x.id === p.partij_id) || {}, ras = partijRas(y);
+  if (SPB.vkFout) { toast('Draai eerst sorteerplan-extra.sql in Supabase', 1); return; }
+  const w = await formulier('💾 Onthouden', [{type: 'uitleg', waarde: `De volgende keer dat je deze partij kiest, staan deze ${p.sorts.length} sorteringen (met kleur, per kist, mm en kistjes)${p.stapelhoogte ? ' en de stapelhoogte' : ''} er meteen in.`},
+    {k: 'waar', label: 'Voor wat?', type: 'vinkjes', opties: [['partij', `Deze batch (${y.batch || y.nak || '?'})`], ...(ras ? [['ras', `Alle partijen van ${ras}`]] : [])], waarde: ['partij']}],
+    'Onthouden', v => (v.waar || []).length ? '' : ['Kies minstens één', 'waar']);
+  if (!w) return;
+  const data = {stapelhoogte: +p.stapelhoogte || null, sorts: p.sorts.map(s => ({sortering: s.sortering, kaartkleur: s.kaartkleur || '', per: +s.per || null, mm: s.mm || '', fust: s.fust || ''}))};
+  const rijen = (w.waar || []).map(k => ({sleutel: k === 'ras' ? spRasSl(ras) : 'partij:' + p.partij_id, data, door: naamMe(), bijgewerkt: new Date().toISOString()}));
+  const {error} = await sb.from('sorteer_voorkeur').upsert(rijen, {onConflict: 'sleutel'});
+  if (error) { toast(/sorteer_voorkeur|schema cache|does not exist/i.test(error.message || '') ? 'Draai eerst sorteerplan-extra.sql in Supabase' : foutTekst(error), 1); return; }
+  rijen.forEach(r => SPB.vk.set(r.sleutel, r.data)); toast('💾 Onthouden: ' + (w.waar || []).map(k => k === 'ras' ? ras : y.batch || 'deze batch').join(' en '));
+}
+function spZelfde(li, v) {
+  const L = SPB.lijnen[li];
+  if (v && L.partijen.some(p => p.partij_id) && !confirm(`${lijnKort(L.lijn)} krijgt dezelfde planning als ${lijnKort(v)}. Wat er nu op ${lijnKort(L.lijn)} staat gaat eraf. Doorgaan?`)) { spTeken(); return; }
+  L.zelfde = v || ''; if (!v && !L.partijen.length) L.partijen = [{partij_id: '', stapelhoogte: '', sorts: []}]; spTeken();
+}
+// de hele planning van deze dag naar een andere dag (morgen staat al ingevuld); dagtaken gaan niet mee (die zijn per dag anders)
+async function srpKopieer() {
+  if (!srpMagInvoer()) { toast('Je mag de sorteerplanning niet aanpassen', 1); return; }
+  const bron = (SRP.rijen || []).filter(r => r.datum === SRP.dag); if (!bron.length) { toast('Er staat op deze dag niets om te kopiëren', 1); return; }
+  const w = await formulier('📑 Planning kopiëren', [{type: 'uitleg', waarde: `De hele planning van <b>${esc(sorDatum(SRP.dag))}</b> (${bron.filter(r => r.soort !== 'capaciteit').length} regels${bron.some(r => r.soort === 'capaciteit') ? ' en de capaciteit' : ''}) naar een andere dag. Alles komt op "gepland"; de dagtaken gaan niet mee.`},
+    {k: 'dag', label: 'Naar welke dag?', type: 'date', waarde: srpDagNa(SRP.dag, 1)}], 'Kopiëren', v => !v.dag ? ['Kies een dag', 'dag'] : v.dag === SRP.dag ? ['Kies een andere dag', 'dag'] : '');
+  if (!w) return;
+  const {data: er, error: e1} = await sb.from('sorteer_planning').select('id,soort,status').eq('datum', w.dag);
+  if (e1) { toast(foutTekst(e1), 1); return; }
+  if ((er || []).length) {
+    if ((er || []).some(r => r.status === 'loopt' || r.status === 'klaar')) { toast(`Op ${sorDatum(w.dag)} is al gesorteerd; daar kopieer ik niet overheen`, 1); return; }
+    if (!await bevestigJa('Er staat al een planning', `Op ${esc(sorDatum(w.dag))} staan al ${er.length} regels. Die worden vervangen door de planning van ${esc(sorDatum(SRP.dag))}.`, 'Vervangen')) return;
+    const {error} = await sb.from('sorteer_planning').delete().in('id', er.map(r => r.id)); if (error) { toast('Weghalen lukte niet: ' + foutTekst(error), 1); return; }
+  }
+  const velden = ['lijn', 'soort', 'partij_id', 'batch', 'nak', 'ras', 'sortering', 'maat', 'fust', 'planten_per_fe', 'aantal_gepland', 'stapelhoogte', 'kaartkleur', 'volgorde', 'bakken', 'perceel', 'opmerking', 'mm', 'zelfde_als',
+    'capaciteit', 'werkplekken', 'norm_per_uur', 'uren'], nu = new Date().toISOString();
+  const rijen = bron.map(r => { const o = {datum: w.dag, door: naamMe(), updated_at: nu}; velden.forEach(k => { if (r[k] != null) o[k] = r[k]; }); if (o.soort !== 'capaciteit') o.status = 'gepland'; return o; });
+  const {error} = await sb.from('sorteer_planning').insert(rijen);
+  if (error) { toast('Kopiëren lukte niet: ' + srpSqlFout(error), 1); return; }
+  toast(`📑 ${rijen.length} regels gekopieerd naar ${sorDatum(w.dag)}`); SRP.dag = w.dag; SRP.rijen = null; await srpLaad(true); render(true);
 }
 function spSortBij(li, pi, s, per) {
   const p = SPB.lijnen[li].partijen[pi]; if (p.sorts.some(x => scSleutel(x.sortering) === scSleutel(s))) return;
@@ -29707,6 +29789,8 @@ function spTeken() {
   const alleL = [...new Set([...srpLijnen(), ...SPB.lijnen.map(l => l.lijn)])], aan = new Set(SPB.lijnen.map(l => l.lijn));
   const chip = (li, pi, s, si) => `<span class="spChip"><i style="background:${esc(SSOR_KLEUR_CSS[s.kaartkleur] || kleurVanNaam(s.kaartkleur) || 'transparent')}"></i><b>${esc(s.sortering)}</b>
     <input type="number" class="spPer" min="1" inputmode="numeric" title="Planten per kist" placeholder="per kist" value="${esc(String(s.per ?? ''))}" onchange="SPB.lijnen[${li}].partijen[${pi}].sorts[${si}].per=+this.value||''"><small>per kist</small>
+    <input type="text" class="spMm" inputmode="decimal" title="Dikte van de plant in mm (komt niet op de palletkaart, wel bij de pallet in de koelcel)" placeholder="mm" value="${esc(String(s.mm || ''))}" onchange="SPB.lijnen[${li}].partijen[${pi}].sorts[${si}].mm=this.value.trim()"><small>mm</small>
+    <select title="Soort kistjes" onchange="SPB.lijnen[${li}].partijen[${pi}].sorts[${si}].fust=this.value">${['', ...SP_FUSTEN, ...(s.fust && !SP_FUSTEN.includes(s.fust) ? [s.fust] : [])].map(f => `<option value="${esc(f)}" ${f === (s.fust || '') ? 'selected' : ''}>${f ? esc(f) : '– kist –'}</option>`).join('')}</select>
     <select onchange="SPB.lijnen[${li}].partijen[${pi}].sorts[${si}].kaartkleur=this.value;spTeken()" title="Kleur van het kaartje">${[`<option value="">– kleur –</option>`, ...[...new Set([...kleuren, s.kaartkleur].filter(Boolean))].map(k => `<option ${k === s.kaartkleur ? 'selected' : ''}>${esc(k)}</option>`)].join('')}</select>
     <button type="button" title="Weghalen" onclick="SPB.lijnen[${li}].partijen[${pi}].sorts.splice(${si},1);spTeken()">✖</button></span>`;
   // een keuzelijst met alleen de sorteringen van wat de partij is (Frigo, Tray …); weet de app dat niet, dan alles per planttype
@@ -29727,15 +29811,17 @@ function spTeken() {
       <select class="veld spHoogte" title="Stapelhoogte: kistjes per pallet" onchange="SPB.lijnen[${li}].partijen[${pi}].stapelhoogte=+this.value||''"><option value="">stapel?</option>${SRP_HOOGTES.map(h => `<option value="${h}" ${+p.stapelhoogte === h ? 'selected' : ''}>${h} per pallet</option>`).join('')}</select>
       <input class="veld kbN" type="number" inputmode="numeric" min="0" placeholder="alle bakken" title="Hoeveel bakken mogen er gekiept worden? Leeg = alles wat er staat" value="${esc(String(p.bakken ?? ''))}" oninput="SPB.lijnen[${li}].partijen[${pi}].bakken=this.value">
       <span class="kbKnop"><button type="button" onclick="spSchuif(${li},${pi},-1)" ${pi ? '' : 'disabled'}>▲</button><button type="button" onclick="spSchuif(${li},${pi},1)" ${pi < L.partijen.length - 1 ? '' : 'disabled'}>▼</button><button type="button" onclick="SPB.lijnen[${li}].partijen.splice(${pi},1);spTeken()">✖</button></span></div>
-      ${p.partij_id ? kbInfo(p.partij_id) + `<div class="spSort">${p.sorts.map((s, si) => chip(li, pi, s, si)).join('') || '<small class="grijs">Kies de sorteringen:</small>'}
-        ${voorstelHtml(li, pi, p)}</div>` : ''}`; };
+      ${p.partij_id ? kbInfo(p.partij_id) + (p.uitVk ? `<small class="spVkUit">💾 Ingevuld uit wat je hebt onthouden ${esc(p.uitVk)}</small>` : '') + `<div class="spSort">${p.sorts.map((s, si) => chip(li, pi, s, si)).join('') || '<small class="grijs">Kies de sorteringen:</small>'}
+        ${voorstelHtml(li, pi, p)}${p.sorts.length ? `<button type="button" class="knop licht klein spVkKnop" title="De volgende keer dat je deze batch of dit ras kiest, worden deze sorteringen, kleuren, per kist, mm, kistjes en stapelhoogte meteen ingevuld" onclick="spOnthoud(${li},${pi})">💾 Onthouden</button>` : ''}</div>` : ''}`; };
   m.innerHTML = `<div class="dialoog groot kbDoos"><h3>🗓️ Sorteerplan ${esc(sorDatum(SPB.dag))}</h3>
     <p class="hint" style="margin-top:0">Tik de lijnen aan en kies per lijn de partijen in de volgorde waarin ze gedraaid worden. Je kiest uit wat er staat (❄️ koelcel, 🚜 van het veld, 🌱 nog op het veld). Stapelhoogte, sorteringen, planten per kist en kleuren zijn voorgesteld: pas aan wat niet klopt. Bakken leeg = alles wat er van die partij staat of nog binnenkomt.</p>
     <label>Op welke lijnen? ${mag('voorraad_beheren') || isBeheerder() ? '<button type="button" class="knop licht klein" style="width:auto;margin-left:8px" onclick="sorteerLijnenInstellen()">⚙️ Welke lijnen zijn actief?</button>' : ''}</label>
     <div class="kbLijnen">${alleL.map(n => `<button type="button" class="${aan.has(n) ? 'aan' : ''}" onclick='spLijn(${esc(JSON.stringify(n))})'>${aan.has(n) ? '✔ ' : ''}${esc(lijnKort(n))}</button>`).join('') || '<span class="hint">Er zijn nog geen sorteerlijnen; geef ze op bij de kieplijst (⚙️).</span>'}</div>
-    ${SPB.lijnen.map((L, li) => `<div class="kbBlok"><div class="kbKop">🏭 ${esc(lijnKort(L.lijn))} <small>${L.partijen.length} ${L.partijen.length === 1 ? 'partij' : 'partijen'} · in deze volgorde sorteren</small></div>
-      ${L.partijen.map((p, pi) => partij(L, li, p, pi)).join('')}
-      <button type="button" class="knop licht klein" style="width:auto" onclick="SPB.lijnen[${li}].partijen.push({partij_id:'',stapelhoogte:'',sorts:[]});spTeken()">＋ Partij op ${esc(lijnKort(L.lijn))}</button></div>`).join('')}
+    ${SPB.lijnen.map((L, li) => { const leiders = SPB.lijnen.filter(x => x.lijn !== L.lijn && !x.zelfde), volgers = SPB.lijnen.filter(x => x.zelfde === L.lijn);
+      const zk = leiders.length && !volgers.length ? `<select class="veld spZelfde" title="Doet deze lijn hetzelfde als een andere lijn (bijv. de andere kant van dezelfde tafel)?" onchange="spZelfde(${li},this.value)"><option value="">eigen planning</option>${leiders.map(x => `<option value="${esc(x.lijn)}" ${L.zelfde === x.lijn ? 'selected' : ''}>🔗 zelfde als ${esc(lijnKort(x.lijn))}</option>`).join('')}</select>` : '';
+      return `<div class="kbBlok"><div class="kbKop">🏭 ${esc(lijnKort(L.lijn))} ${L.zelfde ? '' : `<small>${L.partijen.length} ${L.partijen.length === 1 ? 'partij' : 'partijen'} · in deze volgorde sorteren${volgers.length ? ' · ook op ' + volgers.map(x => esc(lijnKort(x.lijn))).join(', ') : ''}</small>`} ${zk}</div>
+      ${L.zelfde ? `<p class="hint" style="margin:4px 0">🔗 Doet precies hetzelfde als <b>${esc(lijnKort(L.zelfde))}</b>: dezelfde partijen, sorteringen, kleuren, mm en kistjes. Alleen de dagtaak is eigen (📋 Dagtaak bij de lijn).</p>` : `${L.partijen.map((p, pi) => partij(L, li, p, pi)).join('')}
+      <button type="button" class="knop licht klein" style="width:auto" onclick="SPB.lijnen[${li}].partijen.push({partij_id:'',stapelhoogte:'',sorts:[]});spTeken()">＋ Partij op ${esc(lijnKort(L.lijn))}</button>`}</div>`; }).join('')}
     ${SPB.los ? `<p class="hint">${SPB.los} ${SPB.los === 1 ? 'regel' : 'regels'} zonder gekoppelde partij blijven gewoon staan.</p>` : ''}
     <div class="rij"><button class="knop licht" onclick="$('#modal').classList.remove('open')">Annuleren</button><button class="knop" onclick="spOpslaan()">💾 Opslaan</button></div></div>`;
   m.classList.add('open'); if (was != null) m.querySelector('.kbDoos').scrollTop = was;
@@ -29743,23 +29829,29 @@ function spTeken() {
 async function spOpslaan() {
   const dag = SPB.dag, wil = [];
   for (const L of SPB.lijnen) { let v = 0;
-    for (const p of L.partijen) { if (!p.partij_id) continue; v++;
+    if (L.zelfde && !SPB.lijnen.some(x => x.lijn === L.zelfde && !x.zelfde)) L.zelfde = '';   // leider weggehaald: weer een eigen planning
+    const bronL = L.zelfde ? SPB.lijnen.find(x => x.lijn === L.zelfde) : L;
+    for (const p of bronL.partijen) { if (!p.partij_id) continue; v++;
       const y = (S.partijen || []).find(x => x.id === p.partij_id) || {}, naam = `${lijnKort(L.lijn)}: ${partijKort(y)}`;
       if (!SRP_HOOGTES.includes(+p.stapelhoogte)) { toast(`${naam}: kies de stapelhoogte`, 1); return; }
       if (!p.sorts.length) { toast(`${naam}: tik minstens één sortering aan`, 1); return; }
       const zk = p.sorts.find(s => !String(s.kaartkleur || '').trim()); if (zk) { toast(`${naam}: kies de kleur van het kaartje bij ${zk.sortering}`, 1); return; }
       const bakken = String(p.bakken ?? '').trim() === '' ? null : Math.max(0, Math.round(leesGetal(p.bakken, 0)));
-      p.sorts.forEach(s => wil.push({lijn: L.lijn, y, volgorde: v, stapelhoogte: +p.stapelhoogte, sortering: s.sortering, kaartkleur: s.kaartkleur.trim(), per: +s.per || null, bakken})); } }
+      p.sorts.forEach(s => wil.push({lijn: L.lijn, y, volgorde: v, stapelhoogte: +p.stapelhoogte, sortering: s.sortering, kaartkleur: s.kaartkleur.trim(), per: +s.per || null, bakken,
+        mm: String(s.mm || '').trim() || null, fust: String(s.fust || '').trim() || null, zelfde: L.zelfde || null})); } }
   const sl = (lijn, pid, s) => lijn + '|' + pid + '|' + scSleutel(s);
   const bestaand = (SRP.rijen || []).filter(r => r.soort !== 'capaciteit' && r.partij_id && r.datum === dag), perSl = new Map(bestaand.map(r => [sl(r.lijn, r.partij_id, r.sortering), r]));
   const nu = new Date().toISOString(), upd = [], ins = [], houd = new Set();
   wil.forEach(w => { const o = perSl.get(sl(w.lijn, w.y.id, w.sortering));
     // bakken alleen meesturen als er iets is (of was): zo werkt opslaan ook zolang de kolom nog niet in de database staat
     const bk = w.bakken != null || o?.bakken != null ? {bakken: w.bakken} : {};
-    if (o && !houd.has(o.id)) { houd.add(o.id); if (o.volgorde !== w.volgorde || o.stapelhoogte !== w.stapelhoogte || o.kaartkleur !== w.kaartkleur || (+o.planten_per_fe || null) !== w.per || (o.bakken ?? null) !== w.bakken)
-      upd.push({id: o.id, volgorde: w.volgorde, stapelhoogte: w.stapelhoogte, kaartkleur: w.kaartkleur, planten_per_fe: w.per, ...bk, updated_at: nu}); return; }
+    // 30 dec: mm en zelfde_als alleen meesturen als er iets is (of was), zodat opslaan ook werkt zolang sorteerplan-extra.sql nog niet gedraaid is
+    const ex = {...(w.mm != null || o?.mm != null ? {mm: w.mm} : {}), ...(w.zelfde != null || o?.zelfde_als != null ? {zelfde_als: w.zelfde} : {})};
+    if (o && !houd.has(o.id)) { houd.add(o.id); if (o.volgorde !== w.volgorde || o.stapelhoogte !== w.stapelhoogte || o.kaartkleur !== w.kaartkleur || (+o.planten_per_fe || null) !== w.per || (o.bakken ?? null) !== w.bakken
+        || (o.mm ?? null) !== w.mm || (o.fust ?? null) !== w.fust || (o.zelfde_als ?? null) !== w.zelfde)
+      upd.push({id: o.id, volgorde: w.volgorde, stapelhoogte: w.stapelhoogte, kaartkleur: w.kaartkleur, planten_per_fe: w.per, fust: w.fust, ...bk, ...ex, updated_at: nu}); return; }
     ins.push({datum: dag, lijn: w.lijn, soort: 'plan', partij_id: w.y.id, batch: w.y.batch || w.y.nak || null, nak: w.y.nak || null, ras: partijRas(w.y) || null, sortering: w.sortering,
-      stapelhoogte: w.stapelhoogte, kaartkleur: w.kaartkleur, volgorde: w.volgorde, planten_per_fe: w.per, ...bk, perceel: partijPerceelNaam(w.y) || w.y.perceel_tekst || null, status: 'gepland', door: naamMe(), updated_at: nu}); });
+      stapelhoogte: w.stapelhoogte, kaartkleur: w.kaartkleur, volgorde: w.volgorde, planten_per_fe: w.per, fust: w.fust, ...bk, ...ex, perceel: partijPerceelNaam(w.y) || w.y.perceel_tekst || null, status: 'gepland', door: naamMe(), updated_at: nu}); });
   const weg = bestaand.filter(r => !houd.has(r.id)), loopt = weg.filter(r => r.status === 'loopt');
   if (loopt.length && !await bevestigJa('Regel weghalen die nu loopt?', loopt.map(r => `${esc(lijnKort(r.lijn))}: ${esc(srpPartijTekst(r))} ${esc(r.sortering || '')}`).join('<br>') + '<br><br>Die partij ligt volgens de app nu op de lijn. Kleine kaartjes die al geprint zijn, werken dan niet meer bij het scannen achter.', 'Toch weghalen')) { spTeken(); return; }
   for (const u of upd) { const {id, ...rest} = u; const {error} = await sb.from('sorteer_planning').update(rest).eq('id', id); if (error) { toast('Opslaan lukte niet: ' + srpSqlFout(error), 1); return; } }
