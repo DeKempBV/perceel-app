@@ -1951,9 +1951,22 @@ body.bbAan .kopApp{display:none}body.bbAan #bovenbalk .logo{flex:0 0 auto!import
 #bovenbalk:empty{display:none}
 /* v533: onderdelen rechts als knopjes */
 #kSub{display:none}
-@media(min-width:761px){body.kRechts #kSub{display:flex;flex-wrap:wrap;gap:5px;position:sticky;top:0;z-index:5;background:var(--hs-licht,#EAF1E1);padding:8px 0;margin:4px 0 6px;border-bottom:1px solid var(--rand)}
-body.kRechts #kSub button{border:1px solid var(--rand);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;font-weight:600;color:var(--hs-navy);cursor:pointer}
-body.kRechts #kSub button.aan{background:#09264A;border-color:#09264A;color:#fff}body.kRechts #kSub button:hover:not(.aan){background:#F6F8F3}}
+@media(min-width:761px){body.kRechts #kSub{display:block;position:sticky;top:0;z-index:5;background:var(--hs-licht,#EAF1E1);padding:8px 0 6px;margin:4px 0 6px}
+body.kRechts #kSub button{font:inherit;cursor:pointer;color:var(--hs-navy)}
+.kSubTabs{display:flex;gap:4px;margin-bottom:8px;background:#fff;border:1px solid var(--rand);border-radius:10px;padding:3px}
+.kSubTabs button{flex:1;border:0;background:none;border-radius:8px;padding:6px 4px;font-size:13px;font-weight:700}
+.kSubTabs button small{font-weight:600;opacity:.6}
+.kSubTabs button.aan{background:#09264A;color:#fff!important}
+.kSubLijst{background:#fff;border:1px solid var(--rand);border-radius:12px;overflow:hidden}
+.kSubRij{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid #edf1e8;background:#fff;padding:10px 12px}
+.kSubRij:last-child{border-bottom:0}.kSubRij:hover{background:#F6F8F3}
+.kSubRij .i{font-size:18px;width:24px;text-align:center}
+.kSubRij .t{flex:1;min-width:0;font-weight:700;font-size:14px}
+.kSubRij .t small{display:block;font-weight:500;font-size:12px;color:#607d8b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kSubRij .p{color:#90a4ae;font-size:18px}
+.kSubAlles{display:block;margin:8px auto 0;border:0;background:none;font-size:12px;text-decoration:underline;color:#607d8b!important}
+.kSubTerug{border:1px solid var(--rand);background:#fff;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:700;margin-right:8px}
+.kSubTitel{font-weight:800;font-size:15px;color:var(--hs-navy)}}
 /* v530: kaart met perceel: kopjes links, info rechts */
 #kTabs{display:none}
 @media(min-width:761px){
@@ -1972,6 +1985,12 @@ body.kRechts #panel .ptabs{display:none}
 body.kRechts .knoppenrechts{flex-direction:row;align-items:center;right:auto;left:calc(50% + 10px);bottom:14px}
 body.kRechts .knoppenrechts .rond{width:44px;height:44px}
 body.kRechts #perceelKnopBalk{left:auto !important;right:calc(50% - 4px) !important;transform:none !important;bottom:14px !important}
+/* 30 dec: op de computer staat de knoppenbalk altijd onderin (ook met de lijst links); zonder gekozen perceel netjes in het midden */
+body:not(.mwAan) .knoppenrechts{flex-direction:row;align-items:center;right:auto;left:calc(50% + 10px);bottom:14px}
+body:not(.mwAan) .knoppenrechts .rond{width:44px;height:44px}
+body:not(.mwAan) #perceelKnopBalk{left:auto !important;right:calc(50% - 4px) !important;transform:none !important;bottom:14px !important}
+body:not(.mwAan):not(:has(#perceelKnopBalk:not([hidden]))) .knoppenrechts{left:50%;transform:translateX(-50%)}
+body:not(.mwAan) .radarbalk{bottom:74px}   /* buienradar boven de knoppenbalk, niet erachter */
 }
 .kmonOver{position:absolute;inset:0;pointer-events:none}.kmonOver>*{pointer-events:auto}
 .kmonMeerK{position:absolute;top:10px;left:10px;border:1px solid var(--rand);background:#fff;border-radius:8px;padding:7px 12px;font-weight:600;color:#09264A;cursor:pointer;box-shadow:0 1px 3px rgba(9,38,74,.12)}.kmonMeerK.aan{background:#9CC000;border-color:#9CC000}
@@ -5979,6 +5998,12 @@ function initKaart() {
     L.GridLayer.mergeOptions({keepBuffer: 6, updateWhenIdle: false});
   }
   map = L.map('map', {zoomControl: false, maxZoom: 23, preferCanvas: true, renderer: snelCanvas({padding: 0.4})}).setView([52.2, 5.4], 8);
+  // 30 dec: klapt een paneel in of uit (of sleep je het breder), dan blijft de kaart op het scherm staan waar hij stond i.p.v. mee te schuiven
+  try { const el = map.getContainer(); let r0 = el.getBoundingClientRect();
+    let wacht = 0;
+    new ResizeObserver(() => { if (wacht) return; wacht = requestAnimationFrame(() => { wacht = 0; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+      const dx = r.left - r0.left, dy = r.top - r0.top; r0 = r;
+      map.invalidateSize({pan: false, animate: false}); if (dx || dy) map.panBy([dx, dy], {animate: false}); }); }).observe(el); } catch {}
   const SatLaag = L.TileLayer.extend({getTileUrl: c => satTegelUrl(c.z, c.x, c.y)});
   basis.sat = new SatLaag('', {maxZoom: 23, maxNativeZoom: 20, attribution: 'Luchtfoto: Beeldmateriaal Nederland (PDOK) · buiten NL: Esri'});
   basis.sat.on('tileerror', e => { const t = e.tile, c = e.coords; if (!t.dataset.esri) { t.dataset.esri = '1'; t.src = ESRI_SAT(Math.min(c.z, 19), c.x >> Math.max(0, c.z - 19), c.y >> Math.max(0, c.z - 19)); } });
@@ -6380,7 +6405,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v541';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v544';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -6413,6 +6438,24 @@ function kaartIndeling() {
 }
 // rechts: de onderdelen van het gekozen kopje als knopjes bovenaan; tik = alleen dat onderdeel (niet meer scrollen en zoeken)
 const KSUB = {};
+// 30 dec: rechterpaneel van een perceel als overzicht: groepen bovenaan, daaronder een lijst met per onderdeel de huidige stand;
+// tik = alleen dat onderdeel, ‹ = terug naar de lijst. "Alles onder elkaar" kan nog steeds.
+const KSUB_GROEPEN = [['Nu', ['wat staat er', 'taken', 'verslag', 'vandaag', 'teeltplanning', 'planning']],
+  ['Perceel', ['algemeen', 'biologisch', 'beheer', 'leegmaken', 'naam', 'ssor', 'adres', 'vlag']],
+  ['Gewas', ['planten en zaaien', 'gewas', 'aantal planten', 'partij', 'oogst', 'rooi', 'ras']],
+  ['Sporen', ['spoor', 'sporen', 'gps', 'deelveld', 'plattegrond', 'kopeind']],
+  ['Bodem en water', ['grond', 'water', 'beregen', 'satelliet', 'bodem', 'monster', 'weer', 'regen', 'neerslag']]];
+const kSubGroep = t => { t = t.toLowerCase(); const g = KSUB_GROEPEN.find(([, w]) => w.some(x => t.includes(x))); return g ? g[0] : 'Overig'; };
+function kSubSam(el) {
+  const c = el.cloneNode(true); c.querySelector(':scope > h4')?.remove(); c.querySelectorAll('button,select,script,style,.kSubNiet').forEach(x => x.remove());
+  const vink = el.querySelectorAll('input[type=checkbox]');
+  if (vink.length === 1) return vink[0].checked ? '✓ aan' : 'uit';
+  const sts = [...c.querySelectorAll('.stat')].filter(o => o.querySelector('b,strong')).slice(0, 3);
+  if (sts.length) return sts.map(o => { const b = (o.querySelector('b,strong').textContent || '').trim(), r = (o.textContent || '').replace(b, '').replace(/\s+/g, ' ').trim(); return (b + ' ' + r).trim(); }).join(' · ').slice(0, 60);
+  const rng = el.querySelector('input[type=range],input[type=number]'); if (rng && rng.value) { const lab = rng.closest('label')?.textContent || ''; return (lab.replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ') + ' ' + rng.value).trim().slice(0, 48); }
+  c.querySelectorAll('div,p,span,b,strong,small,li,td,th,label').forEach(e => e.append(' '));   // woorden uit losse blokjes niet aan elkaar plakken
+  const t = (c.textContent || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 58) + '…' : t;
+}
 function kSubBalk() {
   const inh = document.getElementById('inhoud'); if (!inh) return; inh.querySelector('#kSub')?.remove();
   const secs = [...inh.children].filter(el => el.matches('section.kaartje') && el.querySelector(':scope > h4'));
@@ -6420,17 +6463,36 @@ function kSubBalk() {
   naStats.forEach(el => { if (el.dataset.kVerborgen) { el.style.display = ''; delete el.dataset.kVerborgen; } });
   secs.forEach(el => el.hidden = false);
   if (!document.body.classList.contains('kRechts') || secs.length < 3) return;
-  const naam = el => { const h = el.querySelector(':scope > h4').cloneNode(true); h.querySelectorAll('small,button').forEach(x => x.remove()); return h.textContent.replace(/\s+/g, ' ').trim().slice(0, 28); };
-  const kies = KSUB[perceelTab] ?? '', namen = secs.map(naam);
-  if (kies && !namen.includes(kies)) KSUB[perceelTab] = '';
-  const nu = KSUB[perceelTab] || '';
-  secs.forEach((el, i) => el.hidden = !!nu && namen[i] !== nu);
-  if (nu) naStats.forEach(el => { if (!secs.includes(el) && !el.hidden && el.style.display !== 'none') { el.style.display = 'none'; el.dataset.kVerborgen = '1'; } });   // seizoen, lagen e.d. even weg: het gekozen onderdeel staat meteen bovenaan
+  const h4 = el => el.querySelector(':scope > h4'), titel = el => { const h = h4(el).cloneNode(true); h.querySelectorAll('small,button').forEach(x => x.remove()); return h.textContent.replace(/\s+/g, ' ').trim(); };
+  const ico = t => (/^(\p{Extended_Pictographic}\uFE0F?(\u200D\p{Extended_Pictographic}\uFE0F?)*)\s*/u.exec(t) || [])[1] || '•';
+  const kaal = t => t.replace(/^(\p{Extended_Pictographic}\uFE0F?(\u200D\p{Extended_Pictographic}\uFE0F?)*)\s*/u, '').trim();
+  const items = secs.map((el, i) => { const t = titel(el); return {el, i, t: kaal(t).slice(0, 40), ico: ico(t), g: kGroepVan(kaal(t))}; });
+  const groepen = [...KSUB_GROEPEN.map(g => g[0]), 'Overig'].filter(g => items.some(x => x.g === g)), metGroep = groepen.length > 1 && items.length >= 5;
+  const st = KSUB[perceelTab] = typeof KSUB[perceelTab] === 'object' && KSUB[perceelTab] ? KSUB[perceelTab] : {g: '', open: '', alles: false};
+  if (!groepen.includes(st.g)) st.g = groepen[0];
+  if (st.open && !items.some(x => x.t === st.open)) st.open = '';
   const bar = document.createElement('div'); bar.id = 'kSub';
-  bar.innerHTML = `<button class="${nu ? '' : 'aan'}" data-k="">Alles</button>${namen.map(n => `<button class="${nu === n ? 'aan' : ''}" data-k="${esc(n)}">${esc(n)}</button>`).join('')}`;
-  bar.onclick = e => { const b = e.target.closest('button'); if (!b) return; KSUB[perceelTab] = b.dataset.k; kSubBalk(); document.getElementById('inhoud').scrollTop = 0; };
+  const verberg = () => naStats.forEach(el => { if (!secs.includes(el) && !el.hidden && el.style.display !== 'none') { el.style.display = 'none'; el.dataset.kVerborgen = '1'; } });
+  if (st.alles) {
+    bar.innerHTML = `<button class="kSubTerug" data-a="lijst">‹ Overzicht</button><span class="kSubTitel">Alles onder elkaar</span>`;
+  } else if (st.open) {
+    const x = items.find(o => o.t === st.open); secs.forEach(el => el.hidden = el !== x.el); verberg();
+    bar.innerHTML = `<button class="kSubTerug" data-a="terug">‹ ${esc(metGroep ? x.g : 'Overzicht')}</button><span class="kSubTitel">${esc(x.ico)} ${esc(x.t)}</span>`;
+  } else {
+    secs.forEach(el => el.hidden = true);
+    const lijst = items.filter(x => !metGroep || x.g === st.g);
+    bar.innerHTML = (metGroep ? `<div class="kSubTabs">${groepen.map(g => `<button class="${g === st.g ? 'aan' : ''}" data-g="${esc(g)}">${esc(g)} <small>${items.filter(x => x.g === g).length}</small></button>`).join('')}</div>` : '') +
+      `<div class="kSubLijst">${lijst.map(x => { let sam = ''; try { sam = kSubSam(x.el); } catch {}
+        return `<button class="kSubRij" data-o="${esc(x.t)}"><span class="i">${esc(x.ico)}</span><span class="t">${esc(x.t)}<small>${esc(sam)}</small></span><span class="p">›</span></button>`; }).join('')}</div>
+      <button class="kSubAlles" data-a="alles">Alles onder elkaar tonen</button>`;
+  }
+  bar.onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.g) st.g = b.dataset.g; else if (b.dataset.o) st.open = b.dataset.o;
+    else if (b.dataset.a === 'terug') st.open = ''; else if (b.dataset.a === 'alles') { st.alles = true; st.open = ''; } else if (b.dataset.a === 'lijst') st.alles = false;
+    kSubBalk(); document.getElementById('inhoud').scrollTop = 0; };
   (stats || secs[0].previousElementSibling) ? (stats ? stats.after(bar) : secs[0].before(bar)) : secs[0].before(bar);
 }
+const kGroepVan = t => kSubGroep(t);
 function kTabKies(k) { const b = document.body; if (perceelTab === k && !b.classList.contains('dicht')) { b.classList.add('dicht'); try { localStorage.setItem('dicht', '1'); } catch {} }
   else { perceelTab = k; b.classList.remove('dicht'); try { localStorage.setItem('dicht', '0'); } catch {} }
   render(true); setTimeout(() => { try { map.invalidateSize(); } catch {} kaartIndeling(); }, 280); }
@@ -6458,6 +6520,7 @@ function meldFout(e) {
   try { doos?.('FOUT: ' + t + (waar ? ' @ ' + waar : '')); } catch {}
   // fout in een bibliotheek (kaart, database-verbinding) zonder dat onze code erbij zit: niemand lastigvallen
   if (st.length && !eigen) return;
+  if (/ResizeObserver loop/i.test(t)) return;   // onschuldige melding van de browser
   if (Date.now() - foutGemeld < 60000) return; foutGemeld = Date.now();
   // alleen een beheerder krijgt de melding te zien (met waar het zat), medewerkers en tablets niet
   if (!(typeof isBeheerder === 'function' && isBeheerder())) return;
@@ -15243,8 +15306,9 @@ async function routeAutomatisch() {
           try { await tmRijDeel(r.taak.id, r.key, null, null, r.bereik); RA.gedaan.add(rid); geboekt.push(r); } catch (e) { console.warn('rij boeken', e); }
         }
         RA.gedaan.add(id);   // dit stuk is verwerkt (ook als er niets te boeken viel): niet nog eens
-        if (geboekt.length) { toast(`🤖 ${tr.naam}: ${geboekt.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} uitgerooid (${geboekt[0].taak.tekst})`); render(true); }
-        else if (!(res.rijen || []).length && res.reden && magAlles && !RA.gemeld.has(id)) { RA.gemeld.add(id); toast(`🤖 ${tr.naam}: niets geboekt: ${res.reden}`, 1); }
+        // 30 dec: geen pop-up meer bij elk account; het staat gewoon in de rijenlijst en in de historie
+        if (geboekt.length) { console.info(`🤖 ${tr.naam}: ${geboekt.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} uitgerooid (${geboekt[0].taak.tekst})`); render(true); }
+        else if (!(res.rijen || []).length && res.reden && !RA.gemeld.has(id)) { RA.gemeld.add(id); console.info(`🤖 ${tr.naam}: niets geboekt: ${res.reden}`); }
       }
     }
     try { localStorage.setItem('ra_gedaan', JSON.stringify([...RA.gedaan].slice(-400))); } catch {}
