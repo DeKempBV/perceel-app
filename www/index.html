@@ -6405,7 +6405,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v545';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v546';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -15277,26 +15277,39 @@ setInterval(werkstukkenVerwerken, 5000);
 const RA = {bezig: false, gedaan: new Set(), gemeld: new Set()};
 try { JSON.parse(localStorage.getItem('ra_gedaan') || '[]').forEach(x => RA.gedaan.add(x)); } catch {}
 async function routeAutomatisch() {
-  if (RA.bezig || !me || typeof sb === 'undefined' || document.hidden) return;
+  // 30 dec: ook als het tabblad op de achtergrond staat of er een venster open is (anders werd er soms niets geboekt)
+  if (RA.bezig || !me || typeof sb === 'undefined') return;
   const mijnTr = isApparaat() ? mijnProfiel()?.trekker_id : null, magAlles = !isApparaat() && (isBeheerder() || mag('tractoren_beheren') || mag('taken_beheren'));
   if (!mijnTr && !magAlles) return;
-  if (HR.vraag || $('#modal.open')) return;
+  if (HR.vraag) return;
   RA.bezig = true;
   try {
-    const nu = Date.now(), trs = (S.tractoren || []).filter(t => (mijnTr ? t.id === mijnTr : true) && t.kastje_gezien && nu - new Date(t.kastje_gezien).getTime() < 40 * 60e3 && (isWerk(t) || (t.werk_laatst && nu - new Date(t.werk_laatst).getTime() < 40 * 60e3) || t.hef != null));
+    // de eerste keer na het openen van de app 3 uur terugkijken (wat gemist is toen niemand de app open had), daarna 35 min
+    const nu = Date.now(), terug = RA.eerste ? 35 * 60e3 : 3 * 3600e3;
+    const trs = (S.tractoren || []).filter(t => (mijnTr ? t.id === mijnTr : true) && t.kastje_gezien && nu - new Date(t.kastje_gezien).getTime() < terug + 5 * 60e3 && (isWerk(t) || (t.werk_laatst && nu - new Date(t.werk_laatst).getTime() < terug + 5 * 60e3) || t.hef != null));
     for (const tr of trs) {
-      let pts = []; try { pts = await routeLaden(tr.id, new Date(nu - 35 * 60e3), new Date(nu + 60e3)); } catch {}
+      let pts = []; try { pts = await routeLaden(tr.id, new Date(nu - terug), new Date(nu + 60e3)); } catch {}
       if (!pts.length) continue;
-      const stukken = []; let stuk = [];
+      const stukken = []; let stuk = [], ref = null, ankerP = null;
+      // een stuk eindigt als de machine uit de grond gaat, bij een gat van > 1 min, én (30 dec) als hij op de kopakker keert:
+      // sommige machines (rooier met aftakas aan, hef die niet hoog genoeg komt) blijven anders "in het werk" en dan werd er nooit geboekt
+      const richting = (a, b) => { const dy = (+b[0] - +a[0]) * 111320, dx = (+b[1] - +a[1]) * 111320 * Math.cos(+a[0] * Math.PI / 180); return {d: Math.hypot(dx, dy), h: Math.atan2(dx, dy) * 180 / Math.PI}; };
       for (const p of pts) { const werk = +p[2] === 1, tijd = +p[3] || 0;
-        if (werk && stuk.length && tijd - (+stuk[stuk.length - 1][3] || 0) > 60) { stukken.push(stuk); stuk = []; }
-        if (werk) stuk.push(p); else if (stuk.length) { stukken.push(stuk); stuk = []; } }
+        if (werk && stuk.length && tijd - (+stuk[stuk.length - 1][3] || 0) > 60) { stukken.push(stuk); stuk = []; ref = null; ankerP = null; }
+        if (werk) {
+          if (!ankerP) ankerP = p;
+          else { const r = richting(ankerP, p); if (r.d >= 8) { ankerP = p;
+            if (ref == null) ref = r.h; else { const dh = Math.abs(((r.h - ref) % 360 + 540) % 360 - 180);
+              if (dh > 120 && stuk.length >= 3) { stukken.push(stuk); stuk = []; ref = r.h; } else if (dh < 30) ref = r.h; } } }
+          stuk.push(p);
+        } else if (stuk.length) { stukken.push(stuk); stuk = []; ref = null; ankerP = null; } }
       if (stuk.length) stukken.push(stuk);
       for (const sk of stukken) {
         if (sk.length < 3) continue;
         // alleen stukken die af zijn: de machine is al minstens 45 s uit de grond (op de kopakker omhoog). Zo wordt elke rij
         // één keer geboekt, met het hele stuk, en niet elke minuut opnieuw terwijl hij er nog in rijdt.
         if (nu / 1000 - (+sk[sk.length - 1][3] || 0) < 45) continue;
+        if (sk === stukken[stukken.length - 1] && sk === stuk && +pts[pts.length - 1][2] === 1) continue;   // hier rijdt hij nog in
         const id = tr.id + '@' + (+sk[0][3] || 0);
         if (RA.gedaan.has(id)) continue;
         const res = await werkstukRijen({tractor_id: tr.id, machine_id: tr.werktuig_id || tr.werktuig_voor_id || null, punten: sk.map(p => [+p[0], +p[1]]), van: new Date((+sk[0][3] || 0) * 1000).toISOString()});
@@ -15307,11 +15320,12 @@ async function routeAutomatisch() {
         }
         RA.gedaan.add(id);   // dit stuk is verwerkt (ook als er niets te boeken viel): niet nog eens
         // 30 dec: geen pop-up meer bij elk account; het staat gewoon in de rijenlijst en in de historie
-        if (geboekt.length) { console.info(`🤖 ${tr.naam}: ${geboekt.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} uitgerooid (${geboekt[0].taak.tekst})`); render(true); }
+        if (geboekt.length) { console.info(`🤖 ${tr.naam}: ${geboekt.map(r => `rij ${r.nr} ${r.heel ? 'helemaal' : `± ${r.m} m`}`).join(', ')} uitgerooid (${geboekt[0].taak.tekst})`); if (!$('#modal.open')) render(true); }
         else if (!(res.rijen || []).length && res.reden && !RA.gemeld.has(id)) { RA.gemeld.add(id); console.info(`🤖 ${tr.naam}: niets geboekt: ${res.reden}`); }
       }
     }
-    try { localStorage.setItem('ra_gedaan', JSON.stringify([...RA.gedaan].slice(-400))); } catch {}
+    RA.eerste = true;
+    try { localStorage.setItem('ra_gedaan', JSON.stringify([...RA.gedaan].slice(-2000))); } catch {}
   } catch (e) { console.warn('route automatisch', e); } finally { RA.bezig = false; }
 }
 setInterval(routeAutomatisch, 60e3); setTimeout(routeAutomatisch, 15e3);
