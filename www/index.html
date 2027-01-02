@@ -3189,6 +3189,20 @@ function htmlSeizoenen() {
 const psVan = pid => (S.perceel_seizoenen || []).filter(x => x.perceel_id === pid);
 const psOpen = pid => psVan(pid).find(x => !x.tot);
 const psDatum = d => d ? new Date(d).toLocaleDateString('nl-NL', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
+// 2 jan: dezelfde batch op hetzelfde perceel (in hetzelfde seizoen) is één partij, ook als hij door een import dubbel in de lijst staat
+const partijBatchNorm = y => String(y?.batch || '').replace(/\s+/g, '').toUpperCase();
+const partijPerceelSl = y => y?.perceel_id ? 'p:' + y.perceel_id : y?.afgesloten_in ? 's:' + y.afgesloten_in : 't:' + normTekst(y?.perceel_tekst || '');
+const partijSleutel = y => partijBatchNorm(y) ? partijBatchNorm(y) + '|' + partijPerceelSl(y) : 'id:' + y?.id;
+function partijScore(y) {   // welke van de dubbele houden/tonen: met voorraad of gegevens, in dit seizoen, met perceel, het oudst
+  const mut = (S.partij_mutaties || []).filter(m => m.partij_id === y.id).length;
+  return (mut ? 1e6 + mut * 10 : 0) + (y.afgesloten_in ? 0 : 5e5) + (y.perceel_id ? 2e5 : 0) + ((y.sporen || []).length ? 1e5 : 0) + (y.nak ? 100 : 0) - (Date.parse(y.created_at || '') || 0) / 1e13;
+}
+function partijDubbelGroepen(lijst = S.partijen || []) { const m = new Map(); lijst.forEach(y => { const k = partijSleutel(y); if (!m.has(k)) m.set(k, []); m.get(k).push(y); }); return m; }
+// voor keuzelijsten: per batch + perceel maar één; houd = de partij die al gekozen is (die blijft altijd zichtbaar)
+function partijenUniek(lijst, houd = []) {
+  const uit = []; for (const g of partijDubbelGroepen(lijst).values()) { const h = g.find(y => houd.includes(y.id)); uit.push(h || g.slice().sort((a, b) => partijScore(b) - partijScore(a))[0]); }
+  return lijst.filter(y => uit.includes(y));
+}
 const partijPerceelNaam = y => perceel(y?.perceel_id)?.naam || (y?.afgesloten_in ? (() => { const ps = (S.perceel_seizoenen || []).find(x => x.id === y.afgesloten_in); return ps ? `${(perceelNu(ps.perceel_id) || {}).naam || ''} (${ps.naam})` : ''; })() : '');
 const perceelNu = id => (archief && livePercelen ? livePercelen : S.percelen).find(p => p.id === id);
 const magPs = () => !archief && !isApparaat() && (recht('seizoen_starten') || recht('percelen_bewerken'));
@@ -6405,7 +6419,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v546';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v547';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -10073,6 +10087,7 @@ function htmlPartijen() {
   const soorten = [...new Set(alle.map(x => x.soort_id).filter(Boolean))].map(soort).filter(Boolean);
   const zonder = alle.filter(x => !x.perceel_id || !perceel(x.perceel_id)).length;
   return `<section class="kaartje"><h4>🏷️ Partijen <small style="font-weight:400;color:var(--grijs)">teeltjaar ${esc(seizoenNaam(bekeken))}</small></h4>
+    ${isBeheerder() && [...partijDubbelGroepen().values()].some(g => g.length > 1) ? `<div style="margin:0 0 8px;padding:8px 10px;background:#fff8e1;border:1px solid #ffe082;border-radius:10px;font-size:13px">🧬 ${[...partijDubbelGroepen().values()].filter(g => g.length > 1).length} batches staan dubbel (zelfde batch op hetzelfde perceel). <button class="knop licht klein" style="width:auto" onclick="partijenDubbelOpen()">Bekijken en samenvoegen</button></div>` : ''}
     ${mag('partijen_beheren') ? `<div class="rij"><button class="knop" onclick="partijenToevoegen(actief && perceel(actief) ? actief : '')">🏷️ Partijen toevoegen</button><button class="knop licht" onclick="teeltKiesBestand()">📥 Excel inladen</button>${alle.length ? `<button class="knop licht" onclick="partijenExcel()">⬇️ Excel</button>` : ''}</div>
       <p class="hint">Een Excel-lijst met per perceel de partijen (ras, batch, NAK-nummer, klasse, doel). Elk tabblad is een gewas. Je kunt het bestand ook gewoon op de app slepen. Opnieuw inladen werkt de gegevens bij.</p>` : ''}
     ${alle.length ? `<input class="veld" placeholder="🔎 Zoek perceel, ras, batch of NAK-nummer…" value="${esc(partijZoek)}" oninput="partijZoek=this.value;clearTimeout(window._pz);window._pz=setTimeout(()=>{render();const z=document.querySelector('#partijZoekVeld');if(z){z.focus();z.setSelectionRange(z.value.length,z.value.length)}},300)" id="partijZoekVeld">
@@ -10080,6 +10095,33 @@ function htmlPartijen() {
       <p class="hint">Per ras een kopje; tik erop voor de batches. Een partij staat op een perceel zodra je hem bij het indelen op de sporen zet (▾ bij het ras).</p>
       ${partijLijstPerRas(lijst, !!zoek)}` : '<p class="hint">Nog geen partijen ingeladen.</p>'}
   </section>`;
+}
+// 2 jan: dubbele partijen (zelfde batch op hetzelfde perceel) samenvoegen tot één; alles wat naar de andere wees, gaat naar die ene
+function partijenDubbelOpen() {
+  const groepen = [...partijDubbelGroepen().values()].filter(g => g.length > 1).map(g => g.slice().sort((a, b) => partijScore(b) - partijScore(a)));
+  const info = y => { const mut = (S.partij_mutaties || []).filter(m => m.partij_id === y.id).length, sp = (y.sporen || []).length;
+    return [y.nak && 'NAK ' + y.nak, sp && sp + ' sporen', mut && mut + ' voorraadboekingen', y.bron && 'uit ' + y.bron, y.created_at && 'aangemaakt ' + sorDatum(String(y.created_at).slice(0, 10))].filter(Boolean).join(' · ') || 'geen gegevens'; };
+  $('#modal').innerHTML = `<div class="dialoog groot"><h3>🧬 Dubbele partijen</h3>
+    <p class="hint">Zelfde batchnummer op hetzelfde perceel = één partij. Bij samenvoegen gaat alles van de kopieën (voorraad, boxkaarten, sporen, planning, resultaten) naar de partij die je houdt; daarna verdwijnen de kopieën. Verschillende percelen worden nooit samengevoegd.</p>
+    <div style="max-height:60vh;overflow:auto">${groepen.map((g, gi) => `<div class="kbBlok"><div class="kbKop">${esc(partijRas(g[0]) || '?')} · ${esc(g[0].batch)} ${esc(g[0].klasse || '')} <small>${esc(partijPerceelNaam(g[0]) || g[0].perceel_tekst || 'geen perceel')} · ${g.length}×</small></div>
+      ${g.map((y, i) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:3px 0"><input type="radio" name="pdh${gi}" value="${y.id}" ${i === 0 ? 'checked' : ''} style="width:auto;margin-top:3px"><span>${i === 0 ? '<b>houden</b> (voorstel) · ' : ''}<small>${esc(info(y))}</small></span></label>`).join('')}
+      <button class="knop klein" style="width:auto" onclick="partijenSamenvoegen(${gi})">🧬 Samenvoegen tot één</button></div>`).join('')}</div>
+    ${groepen.length > 1 ? `<button class="knop" onclick="partijenSamenvoegen('alle')">🧬 Alle ${groepen.length} groepen samenvoegen (met het voorstel)</button>` : ''}
+    <button class="knop licht" onclick="$('#modal').classList.remove('open')">Sluiten</button></div>`;
+  $('#modal').classList.add('open'); PDH.groepen = groepen;
+}
+const PDH = {groepen: []};
+async function partijenSamenvoegen(gi) {
+  const welke = gi === 'alle' ? PDH.groepen.map((g, i) => i) : [gi];
+  if (!await bevestigJa('Samenvoegen', `${welke.length === 1 ? 'Deze batch' : welke.length + ' batches'} samenvoegen tot één partij per perceel? Dit kan niet ongedaan gemaakt worden.`, 'Samenvoegen')) { partijenDubbelOpen(); return; }
+  let ok = 0, fout = '';
+  for (const i of welke) { const g = PDH.groepen[i]; const sel = document.querySelector(`input[name="pdh${i}"]:checked`)?.value || g[0].id;
+    const weg = g.filter(y => y.id !== sel).map(y => y.id);
+    const {error} = await sb.rpc('partijen_samenvoegen', {p_houden: sel, p_weg: weg});
+    if (error) { fout = /partijen_samenvoegen|schema cache|does not exist/i.test(error.message || '') ? 'Draai eerst partijen-samenvoegen.sql in Supabase' : foutTekst(error); break; }
+    S.partijen = (S.partijen || []).filter(y => !weg.includes(y.id)); (S.partij_mutaties || []).forEach(m => { if (weg.includes(m.partij_id)) m.partij_id = sel; }); ok++; }
+  if (fout) toast(fout, 1); if (ok) { toast(`🧬 ${ok} ${ok === 1 ? 'batch' : 'batches'} samengevoegd`); laadAlles?.(); }
+  if ([...partijDubbelGroepen().values()].some(g => g.length > 1)) partijenDubbelOpen(); else { $('#modal').classList.remove('open'); render(true); }
 }
 const partijenVan = pid => (S.partijen || []).filter(x => x.perceel_id === pid);
 // korte samenvatting bovenaan een perceel: welke rassen / partijen staan er
@@ -18753,7 +18795,7 @@ async function mutatieFormulier(partijId, soortVast, id, voor = {}) {
   if (!mag('voorraad_beheren')) return;
   if (!id && (soortVast === 'uit' || soortVast === 'uitval' || soortVast === 'veld')) return mutatieUitFormulier(partijId, soortVast, voor);   // eruit: alleen kiezen uit wat er echt staat
   const m = id ? S.partij_mutaties.find(x => x.id === id) : {soort: soortVast || 'in', datum: dKey(new Date()), eenheid: voor.eenheid || 'trays', partij_id: partijId, koelcel: voor.koelcel};
-  const alle = (S.partijen || []).slice().sort((a, b) => (partijRas(a) || '').localeCompare(partijRas(b) || '', 'nl'));
+  const alle = partijenUniek((S.partijen || []).slice().sort((a, b) => (partijRas(a) || '').localeCompare(partijRas(b) || '', 'nl') || String(a.batch || '').localeCompare(String(b.batch || ''), 'nl', {numeric: true})), [m.partij_id]);
   const vorige = mutatiesVan(m.partij_id || '').filter(x => x.soort === 'in').pop();
   // nieuwe boeking: eenheid en planten per eenheid overnemen van wat er van deze partij in de koelcel staat
   if (!id && m.partij_id && !voor.eenheid) {
@@ -18764,7 +18806,7 @@ async function mutatieFormulier(partijId, soortVast, id, voor = {}) {
   }
   const lijst = k => [...new Set((S.partij_mutaties || []).map(x => x[k]).filter(Boolean))];
   const w = await formulier(id ? '✏️ Boeking aanpassen' : MUT_SOORTEN.find(x => x[0] === m.soort)?.[1] || 'Boeking', [
-    {k: 'partij_id', label: 'Partij', type: 'select', waarde: m.partij_id || '', opties: alle.map(y => [y.id, `${partijRas(y) || soort(y.soort_id)?.naam || '?'} · ${y.batch || ''} ${y.klasse || ''} · ${partijPerceelNaam(y) || ''}`])},
+    {k: 'partij_id', label: 'Partij', type: 'select', waarde: m.partij_id || '', opties: alle.map(y => [y.id, `${partijRas(y) || soort(y.soort_id)?.naam || '?'} · ${y.batch || ''} ${y.klasse || ''}${partijPerceelNaam(y) || y.perceel_tekst ? ' · ' + (partijPerceelNaam(y) || y.perceel_tekst) : ''}`])},
     {k: 'soort', label: 'Wat', type: 'select', waarde: m.soort, opties: id ? MUT_SOORTEN : MUT_SOORTEN.filter(x => x[0] === 'in' || x[0] === 'correctie')},   // eruit halen gaat via het eigen formulier (alleen wat er staat)
     {k: 'datum', label: 'Datum', type: 'date', waarde: m.datum},
     {k: 'aantal', label: 'Aantal', type: 'number', waarde: m.aantal ?? voor.aantal ?? ''},
@@ -19447,7 +19489,7 @@ const kcVolgendPallet = () => String(Math.max((S.partij_mutaties || []).reduce((
 // een pallet inslaan: één palletnummer met één of meer partijen (kistjes)
 async function kcPalletInslag(cel) {
   if (!mag('voorraad_beheren')) return;
-  const alle = (S.partijen || []).slice().sort((a, b) => (partijRas(a) || '').localeCompare(partijRas(b) || '', 'nl'));
+  const alle = partijenUniek((S.partijen || []).slice().sort((a, b) => (partijRas(a) || '').localeCompare(partijRas(b) || '', 'nl') || String(a.batch || '').localeCompare(String(b.batch || ''), 'nl', {numeric: true})));
   const opt = sel => `<option value="">– kies partij –</option>${alle.map(y => `<option value="${y.id}" ${y.id === sel ? 'selected' : ''}>${esc(partijRas(y) || soort(y.soort_id)?.naam || '?')} · ${esc(y.batch || '')} ${esc(y.klasse || '')}</option>`).join('')}`;
   const cellen = kcLijst().map(c => c.naam), laatstePer = (S.partij_mutaties || []).filter(m => m.eenheid === 'kistjes' && m.per_eenheid).pop()?.per_eenheid || '';
   const rij = () => `<div class="kcPRij"><select class="veld" data-p>${opt('')}</select><input class="veld" data-n type="number" inputmode="numeric" placeholder="kistjes"><input class="veld" data-per type="number" inputmode="numeric" placeholder="pl./kistje" value="${esc(laatstePer)}"><button class="weg" onclick="this.parentNode.remove();kcPalletTel()">×</button></div>`;
@@ -20796,7 +20838,7 @@ async function etOpen(code) {
 async function etPalletIn(code, celVoor) {
   const e = await etZoek(code); if (!e || !mag('voorraad_beheren')) return; const d = e.data || {};
   const cellen = kcLijst().map(c => c.naam); if (!cellen.length) { toast('Voeg eerst een koelcel toe (Koelcel → plattegrond)', 1); return; }
-  const alle = (S.partijen || []).slice().sort((a, b) => (partijRas(a) || '').localeCompare(partijRas(b) || '', 'nl'));
+  const alle = partijenUniek((S.partijen || []).slice().sort((a, b) => (partijRas(a) || '').localeCompare(partijRas(b) || '', 'nl') || String(a.batch || '').localeCompare(String(b.batch || ''), 'nl', {numeric: true})), [e.partij_id]);
   const gok = e.partij_id || alle.find(y => d.batch && y.batch === d.batch)?.id || '';
   const w = await formulier(`⬇️ Pallet ${e.nr} inslaan`, [
     ...(e.partij_id ? [] : [{k: 'partij_id', label: 'Partij', type: 'select', waarde: gok, opties: [['', '– kies –'], ...alle.map(y => [y.id, `${partijRas(y) || '?'} · ${y.batch || ''} ${y.klasse || ''} · ${partijPerceelNaam(y) || ''}`])]}]),
