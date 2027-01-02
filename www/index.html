@@ -6419,7 +6419,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v547';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v549';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -18810,7 +18810,9 @@ async function mutatieFormulier(partijId, soortVast, id, voor = {}) {
     {k: 'soort', label: 'Wat', type: 'select', waarde: m.soort, opties: id ? MUT_SOORTEN : MUT_SOORTEN.filter(x => x[0] === 'in' || x[0] === 'correctie')},   // eruit halen gaat via het eigen formulier (alleen wat er staat)
     {k: 'datum', label: 'Datum', type: 'date', waarde: m.datum},
     {k: 'aantal', label: 'Aantal', type: 'number', waarde: m.aantal ?? voor.aantal ?? ''},
-    {k: 'eenheid', label: 'Eenheid', type: 'select', waarde: voor.eenheid || m.eenheid || vorige?.eenheid || 'trays', opties: [...KC_EENHEDEN, ...(m.eenheid && !KC_EENHEDEN.some(e => e[0] === m.eenheid) ? [[m.eenheid, m.eenheid]] : [])]},
+    // 2 jan: bij inslag alleen kistjes en kuubskisten (een oude boeking in trays of planten blijft aan te passen)
+    {k: 'eenheid', label: 'Eenheid', type: 'select', waarde: ((e => ['kistjes', 'kuubskisten'].includes(e) || (id && e) ? e : 'kuubskisten'))(voor.eenheid || m.eenheid || vorige?.eenheid),
+      opties: [['kistjes', 'kistjes'], ['kuubskisten', 'kuubskisten'], ...(id && m.eenheid && !['kistjes', 'kuubskisten'].includes(m.eenheid) ? [[m.eenheid, m.eenheid]] : [])]},
     {k: 'per_eenheid', label: 'Planten per tray / kistje / kuubskist', type: 'number', waarde: m.per_eenheid ?? voor.per ?? vorige?.per_eenheid ?? ''},
     {k: 'koelcel', label: 'Koelcel', type: 'select', waarde: m.koelcel || vorige?.koelcel || kcLijst()[0]?.naam || '', opties: [...new Set([...kcLijst().map(c => c.naam), ...lijst('koelcel'), m.koelcel].filter(Boolean))].map(c => [c, c]).concat([['', '— geen / anders —']])},
     {k: 'pallet', label: `Pallet (nummer, max ${KC_PALLET_MAX} kistjes)`, waarde: m.pallet || voor.pallet || '', lijst: kcPallets().map(p => p.nr), als: ['eenheid', 'kistjes'], placeholder: 'leeg = niet op een pallet'},
@@ -19943,7 +19945,22 @@ function etBladen(rijen) {
   for (let i = 0; i < box.length; i += 2) uit.push(`<div class="etPagina">${etBoxHtml(bd(box[i]), box[i].code, box[i].nr)}${box[i + 1] ? `<div class="etKnip"></div>${etBoxHtml(bd(box[i + 1]), box[i + 1].code, box[i + 1].nr)}` : ''}</div>`);
   return uit.join('');
 }
+// 2 jan: deze computer print niet zelf maar stuurt alles naar een ander printstation (bijv. de pc met de scanner → de pc bij de printer)
+let PS_VIA = (() => { try { return localStorage.getItem('print_via') || ''; } catch { return ''; } })();
+async function psViaZet() {
+  const l = (await psStations(true)).filter(x => x.naam !== PS_NAAM && (x.rollen || []).includes('opdracht'));
+  const w = await formulier('🖨️ Waar print deze computer?', [{type: 'uitleg', waarde: 'Kies een ander printstation als deze computer zelf geen printer heeft (bijvoorbeeld de pc waar de scanner aan zit). Alles wat je hier print, ook de kaarten die vanzelf komen bij scannen, gaat dan naar dat station. Daar moet <b>📨 Opdrachten van de tablets</b> aan staan.'},
+    {k: 'via', label: 'Printen op', type: 'select', waarde: PS_VIA, opties: [['', '🖨️ Hier, op de printer van deze computer'], ...l.map(x => [x.naam, '📨 ' + x.naam]), ...(PS_VIA && !l.some(x => x.naam === PS_VIA) ? [[PS_VIA, '📨 ' + PS_VIA + ' (nu niet bereikbaar)']] : [])]}], 'Opslaan');
+  if (!w) return; PS_VIA = w.via || ''; try { localStorage.setItem('print_via', PS_VIA); } catch {}
+  toast(PS_VIA ? '🖨️ Deze computer print voortaan op ' + PS_VIA : '🖨️ Deze computer print weer zelf'); render(true);
+}
+async function psViaStuur(bladen, titel) {
+  const {error} = await sb.from('print_opdrachten').insert({station: PS_VIA, titel: titel || 'Kaarten', html: bladen, door: naamMe()});
+  if (error) { toast('Naar ' + PS_VIA + ' sturen lukte niet (' + (/print_opdrachten|schema cache/i.test(error.message || '') ? 'draai printstations.sql' : foutTekst(error)) + '); ik print hier', 1); return false; }
+  toast('🖨️ Naar ' + PS_VIA + ' gestuurd'); return true;
+}
 function etPrintVenster(bladen, stil, titel) {
+  if (PS_VIA && PS_VIA !== PS_NAAM && !etPrintVenster.hier && !etPrintVenster.opdracht) { psViaStuur(bladen, titel).then(ok => { if (!ok) { etPrintVenster.hier = true; try { etPrintVenster(bladen, stil, titel); } finally { etPrintVenster.hier = false; } } }); return; }
   if (!stil && isTabletPlek() && !isPrintPlek() && !etPrintVenster.hier) { psKiesEnStuur(bladen, titel || 'Kaarten').then(klaar => { if (!klaar) { etPrintVenster.hier = true; try { etPrintVenster(bladen, false, titel); } finally { etPrintVenster.hier = false; } } }); return; }
   const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Etiketten</title><style>@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:#fff}${ET_CSS}
     .knoppen{position:sticky;top:0;background:#fff;padding:8px;text-align:center;border-bottom:1px solid #ddd;font-family:sans-serif}.knoppen button{font-size:16px;padding:8px 16px}
@@ -20589,7 +20606,7 @@ async function psOpdrCheck() {
     for (const o of data || []) {
       const {data: mijn} = await sb.from('print_opdrachten').update({status: 'bezig'}).eq('id', o.id).eq('status', 'open').select('id,html').maybeSingle();   // claimen: maar één keer printen
       if (!mijn) continue;
-      try { etPrintVenster(mijn.html, true); await new Promise(r => setTimeout(r, 1500)); await sb.from('print_opdrachten').update({status: 'geprint', geprint_op: new Date().toISOString()}).eq('id', o.id);
+      try { etPrintVenster.opdracht = true; try { etPrintVenster(mijn.html, true); } finally { etPrintVenster.opdracht = false; } await new Promise(r => setTimeout(r, 1500)); await sb.from('print_opdrachten').update({status: 'geprint', geprint_op: new Date().toISOString()}).eq('id', o.id);
         psOpdrLog = [{t: new Date().toISOString(), tekst: `${o.titel || 'Printopdracht'} · van ${o.door || '?'}`}, ...psOpdrLog].slice(0, 20); }
       catch (e) { await sb.from('print_opdrachten').update({status: 'fout'}).eq('id', o.id); psOpdrLog = [{t: new Date().toISOString(), tekst: '⚠️ ' + foutTekst(e)}, ...psOpdrLog].slice(0, 20); }
     }
@@ -20695,6 +20712,8 @@ function psHtml() {
   return `<section class="kaartje psKaart ${psRollen().length ? 'aan' : ''}"><h4 style="margin:0 0 6px">🖨️ Deze computer als printstation</h4>
       <div class="rij" style="align-items:center;gap:10px;margin:0;flex-wrap:wrap"><div style="flex:1;min-width:200px"><small class="hint" style="margin:0">Naam</small><div style="font-size:20px;font-weight:800">${PS_NAAM ? esc(PS_NAAM) : '<span style="color:#c62828">nog geen naam</span>'}</div></div>
         <button class="knop licht klein" style="width:auto" onclick="psNaamZet()">✏️ ${PS_NAAM ? 'Naam wijzigen' : 'Naam geven'}</button></div>
+      <div class="rij" style="align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:${PS_VIA ? '#e3f2fd' : '#f6f8f3'}"><div style="flex:1;min-width:200px"><small class="hint" style="margin:0">Printen gebeurt op</small><div style="font-weight:800">${PS_VIA ? '📨 ' + esc(PS_VIA) + ' <small style="font-weight:600">(deze computer stuurt alles daarheen)</small>' : '🖨️ de printer van deze computer'}</div></div>
+        <button class="knop licht klein" style="width:auto" onclick="psViaZet()">🔁 Wijzigen</button></div>
       ${wat}
       <details class="psUitleg" ${PS_NAAM ? '' : 'open'}><summary>Hoe zet je een computer in als printstation?</summary><ol class="hint" style="margin:6px 0 0 18px;padding:0">
         <li>Open de app op de computer naast de printer en log in met een account dat etiketten mag printen.</li>
@@ -21686,6 +21705,7 @@ const LS_KAART_CSS = `@page{size:A4 portrait;margin:0}html,body{margin:0;backgro
   .skVak span{font-size:15pt;opacity:.85}.skVak b{line-height:1.02;text-align:center;overflow-wrap:anywhere}
   .skCode{gap:2mm}.skWit{background:#fff;color:#000;padding:2mm 4mm}.skCode small{font-size:13pt}`;
 function lsPrintStil(html, css) {
+  if (typeof PS_VIA !== 'undefined' && PS_VIA && PS_VIA !== PS_NAAM && !etPrintVenster.opdracht) { psViaStuur(`<style>${css}</style>${html}`, 'Kaart van de sorteerlijn').then(ok => { if (!ok) { const v = PS_VIA; PS_VIA = ''; try { lsPrintStil(html, css); } finally { PS_VIA = v; } } }); return; }
   const doc = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Kaartje</title><style>${css}</style></head><body>${html}</body></html>`;
   const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
   fr.contentDocument.write(doc); fr.contentDocument.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch {} setTimeout(() => fr.remove(), 3000); }, 500);
