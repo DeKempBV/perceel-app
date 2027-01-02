@@ -6419,7 +6419,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v551';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v554';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -20163,7 +20163,7 @@ function etPlanHtml() {
 function etPlanData(r) {
   const y = lsPartij(r.partij_id) || {}, sp = (() => { try { return kkSortSplits(r.sortering) || {}; } catch { return {}; } })();
   return {datum: vandaag(), ras: partijRas(y) || r.ras || '', batch: y.batch || r.batch || r.nak || '', klasse: y.klasse || '', perceel: r.perceel || partijPerceelNaam(y) || y.perceel_tekst || '',
-    bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || r.sortering || '', maat: r.maat || '', fust: r.fust || '', per_kist: r.planten_per_fe || sp.per || lpPerKist(r.sortering, r.partij_id) || '',
+    bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: palSortNaam(r.sortering) || sp.sort || '', maat: r.maat || '', fust: r.fust || '', per_kist: r.planten_per_fe || sp.per || lpPerKist(r.sortering, r.partij_id) || '',
     kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, kaartkleur: r.kaartkleur || '', gescand_door: naamMe(), mm: r.mm || ''};
 }
 async function etPlanUniek(id) {
@@ -21500,7 +21500,10 @@ function lsSsorDraait(lijn) {
   } catch { return null; }
 }
 // de planregels (sorteringen) van een partij op een lijn vandaag
-const lsRegels = (lijn, pid) => pid ? SPK.rijen.filter(r => r.lijn === lijn && r.partij_id === pid && r.soort !== 'capaciteit') : [];
+// 2 jan: staat dezelfde batch dubbel in de partijen, dan ook de planregels van die andere (zelfde batch) meetellen
+const lsRegels = (lijn, pid) => { if (!pid) return []; const l = SPK.rijen.filter(r => r.lijn === lijn && r.partij_id === pid && r.soort !== 'capaciteit'); if (l.length) return l;
+  const y = lsPartij(pid), b = y && partijBatchNorm(y); if (!b) return [];
+  return SPK.rijen.filter(r => r.lijn === lijn && r.soort !== 'capaciteit' && (partijBatchNorm(lsPartij(r.partij_id)) || String(r.batch || '').replace(/\s+/g, '').toUpperCase()) === b); };
 const lsHoogte = (lijn, pid) => lsRegels(lijn, pid).find(r => r.stapelhoogte)?.stapelhoogte || null;
 
 // ---- scherm ----
@@ -21734,12 +21737,18 @@ const LS_KAART_CSS = `@page{size:A4 portrait;margin:0}html,body{margin:0;backgro
 function lsPrintStil(html, css) {
   if (typeof PS_VIA !== 'undefined' && PS_VIA && PS_VIA !== PS_NAAM && !etPrintVenster.opdracht) { psViaStuur(`<style>${css}</style>${html}`, 'Kaart van de sorteerlijn').then(ok => { if (!ok) { const v = PS_VIA; PS_VIA = ''; try { lsPrintStil(html, css); } finally { PS_VIA = v; } } }); return; }
   const doc = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Kaartje</title><style>${css}</style></head><body>${html}</body></html>`;
+  // 2 jan: één print tegelijk, met 5 s ertussen (3 lijnen tegelijk gestart gaf maar 2 keer A4'tjes)
+  const nu = Date.now(), wacht = Math.max(0, (lsPrintStil.vrij || 0) - nu); lsPrintStil.vrij = Math.max(nu, lsPrintStil.vrij || 0) + 5000;
+  if (wacht > 0) { setTimeout(() => lsPrintStilNu(doc), wacht); return; }
+  lsPrintStilNu(doc);
+}
+function lsPrintStilNu(doc) {
   const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
   fr.contentDocument.write(doc); fr.contentDocument.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch {} setTimeout(() => fr.remove(), 3000); }, 500);
 }
 function lsA4Lijn(lijn, pid, stil) {
   const rijen = lsRegels(lijn, pid).filter(r => r.kaart_nr != null);
-  if (!rijen.length) { if (!stil) toast('Voor deze partij staat op deze lijn niets op het sorteerplan (of draai eerst 2026-12-16-sorteerplan-printstation.sql)', 1); return 0; }
+  if (!rijen.length) { toast(`🖨️ Geen A4'tjes voor ${lijnKort(lijn)}: ${lsPartijTekst(pid)} staat op deze lijn niet op het sorteerplan${stil ? '' : ' (of draai eerst 2026-12-16-sorteerplan-printstation.sql)'}`, 1); return 0; }
   lsPrintStil(rijen.map(lsKaartHtml).join(''), LS_KAART_CSS);
   rijen.forEach(r => { LST.kaartjes.n[r.id] = (LST.kaartjes.n[r.id] || 0) + 1; }); try { pkLsZet('lijnstation_kaartjes', JSON.stringify(LST.kaartjes)); } catch {}
   toast(`🖨️ ${rijen.length} A4'tje${rijen.length === 1 ? '' : 's'} voor ${lijnKort(lijn)} (${rijen.map(r => r.sortering).join(', ')})`); return rijen.length;
@@ -21785,7 +21794,7 @@ async function lsScan(raw) {
     const r = data?.[0]; if (!r) throw new Error('niet gevonden op het sorteerplan');
     const y = lsPartij(r.partij_id) || {}, sp = (() => { try { return kkSortSplits(r.sortering) || {}; } catch { return {}; } })();
     const d = {datum: vandaag(), ras: partijRas(y) || r.ras || '', batch: y.batch || r.batch || r.nak || '', klasse: y.klasse || '', perceel: r.perceel || partijPerceelNaam(y) || y.perceel_tekst || '',
-      bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: sp.sort || r.sortering || '', maat: r.maat || '', fust: r.fust || '', per_kist: r.planten_per_fe || sp.per || lpPerKist(r.sortering, r.partij_id) || '',
+      bio: !!(y.bio || isBioPerceel(perceel(y.perceel_id))), sortering: palSortNaam(r.sortering) || sp.sort || '', maat: r.maat || '', fust: r.fust || '', per_kist: r.planten_per_fe || sp.per || lpPerKist(r.sortering, r.partij_id) || '',
       kistjes: r.stapelhoogte || null, stapelhoogte: r.stapelhoogte || null, lijn: r.lijn, planregel: r.id, sorteerkaart: code, mm: r.mm || (SPK.rijen || []).find(x => String(x.id) === String(r.id))?.mm || '', kaartkleur: r.kaartkleur || '', station: naar || PS_NAAM || '', gescand_door: naamMe(),
       rest: 'wacht'};   // 22 dec: eerst één kaart (in kleur), de andere 3 als de heftruck de pallet scant
     const {rijen, fout} = await etNummersMaken('pallet', 1, r.partij_id || null, d);
@@ -23304,6 +23313,8 @@ const kkSjabloonVan = (...t) => { const s = t.filter(Boolean).join(' ');
   return /\bvgs\b/i.test(s) ? 'vgs' : /\bcac\b/i.test(s) ? 'cac' : /\bcm\b|gecert|certified/i.test(s) ? 'standaard' : /\bbm\s*-?\s*[1-5]\b|basismat/i.test(s) ? 'wit' : 'standaard'; };
 // SSOR-sortering zoals "FR-A-/400 > 800 per kist": het deel "> 800 per kist" is het aantal per kist, niet de sortering
 // "FR-A-/400 > 800 per kist" = losse kistjes van 400 uit FR-A die per 2 samen een kist van 800 worden: sortering FR-A, 800 per kist
+// 2 jan: de sortering op de palletkaart precies zoals in het plan (Frigo A- blijft Frigo A-); alleen een " /500" erachter eraf
+const palSortNaam = t => String(t || '').replace(/\s*\/\s*\d+\s*$/, '').replace(/\s*>\s*\d+\s*(?:per\s*kist|p\/?k)?\s*$/i, '').trim();
 const kkSortSplits = t => { const m = String(t || '').match(/^(.*?)\s*>\s*(\d+)\s*(?:per\s*kist|p\/?k)?\s*$/i);
   const sort = (m ? m[1] : String(t || '')).trim().replace(/\s*-?\s*\/\s*\d+\s*$/, '').replace(/-+$/, '').trim();
   const sl = String(t || '').match(/\/\s*(\d+)/);   // "FR-A /500" = 500 per kist
