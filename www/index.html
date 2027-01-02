@@ -6419,7 +6419,7 @@ function plekTerug() {
   } catch (e) { console.warn('plek terugzetten', e); return false; }
 }
 let plekTimer = null;
-const APP_VERSIE = 'v550';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
+const APP_VERSIE = 'v551';   // ophogen bij elke nieuwe versie (zelfde nummer als in sw.js)
 function render(forceer) {
   clearTimeout(plekTimer); plekTimer = setTimeout(() => { plekBewaar(); if (typeof terugWapen === 'function') terugWapen(); }, 300);
   renderKaart(); if (drieDTaakId) ververs3dTaak();
@@ -12621,6 +12621,9 @@ async function lijnLeegMaken(lijn = kiepLijnNu(), zonderVraag) {
 // De app schrijft niet zelf in SSOR: hij zet een opdracht klaar; de uitvoerder op de pc van de Control Tower voert hem uit.
 const SSOR_KLEUR_STD = {Blauw: 4, Geel: 12, Groen: 6, Rood: 5, Wit: 3, Mint: 1, Rose: 2};
 const SSOR_KLEUR_CSS = {Blauw: '#1e88e5', Geel: '#fdd835', Groen: '#43a047', Rood: '#e53935', Wit: '#ffffff', Mint: '#8fe3c8', Rose: '#f8a5c2', Roze: '#f8a5c2'};
+// 2 jan: kaartkleur uit het plan → SSOR-kleurcode; Roze = Rose, Pink = Rose, Wit = White enz.
+const KLEUR_ALIAS = {roze: 'rose', pink: 'rose', roos: 'rose', white: 'wit', green: 'groen', blue: 'blauw', yellow: 'geel', red: 'rood', lichtgroen: 'mint'};
+const ssorKleurCode = kk => { const a = String(kk || '').trim().toLowerCase(), b = KLEUR_ALIAS[a] || a; const f = ssorKleuren().find(([n]) => { const x = String(n).toLowerCase(); return x === a || x === b || (KLEUR_ALIAS[x] || x) === b; }); return f ? f[1] : undefined; };
 const ssorKleuren = () => { let k = null; try { k = JSON.parse(S.inst?.ssor_kleuren || 'null'); } catch {} k = k && typeof k === 'object' && Object.keys(k).length ? k : SSOR_KLEUR_STD;
   const volg = Object.keys(SSOR_KLEUR_STD); return Object.entries(k).sort((a, b) => (volg.indexOf(a[0]) + 1 || 99) - (volg.indexOf(b[0]) + 1 || 99)); };
 const ssorKleurNaam = code => (ssorKleuren().find(([, c]) => +c === +code) || ['Kleur ' + code])[0];
@@ -13126,7 +13129,7 @@ function lijnPopTeken() {
   const y = LP.pid && (S.partijen || []).find(z => z.id === LP.pid), st = LP.st || {}, ks = S.ssorL?.kistsoorten || [], z = (LP.zoek || '').toLowerCase();
   const anders = st.partij && LP.partijNaam && st.partij !== LP.partijNaam;
   const rijen = ssorKleuren().map(([naam, code]) => {
-    const keus = ks.filter(k => +k.kleur === +code), gek = LP.kleuren[code];
+    const keus = [...ks.filter(k => +k.kleur === +code), ...ks.filter(k => +k.kleur !== +code)], gek = LP.kleuren[code];   // 2 jan: SSOR staat elk kistje bij elke kleur toe
     const zicht = keus.filter(k => !z || String(k.naam || '').toLowerCase().includes(z) || +k.id === +gek);
     const dubbel = n => keus.filter(k => k.naam === n).length > 1;
     return `<div class="lpRij">${kleurBlokje(naam)}<span class="lpNaam">${esc(naam)}</span>
@@ -21625,7 +21628,7 @@ async function kistOnthoud(lijn, pid, kleuren) {
   try {
     const g = {...kistGeheugen()}; let nieuw = 0;
     for (const r of lsRegels(lijn, pid)) {
-      const code = (ssorKleuren().find(([n]) => n.toLowerCase() === String(r.kaartkleur || '').toLowerCase()) || [])[1];
+      const code = ssorKleurCode(r.kaartkleur);
       const id = code != null && +kleuren[code]; if (!id) continue;
       const k = kistSleutel(r, code); if (g[k] !== id) { g[k] = id; nieuw++; }
     }
@@ -21636,21 +21639,36 @@ async function kistOnthoud(lijn, pid, kleuren) {
     if (!error) S.inst = {...(S.inst || {}), ssor_lijn_koppeling: JSON.stringify(k)};
   } catch {}
 }
+// 21 dec: niet zomaar de eerste die op de naam lijkt (Tray B → 'TR-B /100 mini' terwijl het plan 80 per kist zegt).
+// 2 jan: SSOR laat elk kistje bij elke kleur toe; eerst de kistjes met die kleur, anders alle. Zijn er meer met dezelfde naam en
+// hetzelfde aantal (FR-A /500 twee keer, en FR-A /500 9-14): met mm de kist met die mm, anders de kist zonder extra tekst, en bij
+// echt dubbele de eerste.
+function kistZoek(r, code) {
+  const alle = S.ssorL?.kistsoorten || [], n = lsNorm(r.sortering), per = +r.planten_per_fe || 0, mm = String(r.mm || '').replace(/\s/g, '');
+  const kies = ks => {
+    // lijkt op elkaar, maar niet als het verschil een klasse is (Frigo A ≠ Frigo A- ≠ Frigo A1+)
+    const rest = (a, b) => a.startsWith(b) && !/^[+\-0-9]/.test(a.slice(b.length));
+    const lijkt = ks.filter(x => { const m = lsNorm(x.naam); return m !== n && (rest(m, n) || rest(n, m)); }), exact = ks.filter(x => lsNorm(x.naam) === n);
+    const metPer = l => per ? l.filter(x => +x.aantal === per) : l;
+    let l = metPer(exact).length ? metPer(exact) : metPer(lijkt).length ? metPer(lijkt) : [];   // niets dat echt lijkt: dan kiest de toren hem zelf (en dat wordt onthouden)
+    if (l.length > 1 && mm) { const m = l.filter(x => String(x.naam || '').replace(/\s/g, '').includes(mm)); if (m.length) l = m; }
+    if (l.length > 1) { const gewoon = l.filter(x => !/\d+\s*[-–]\s*\d+/.test(String(x.naam || '').replace(/\/\s*\d+/, ''))); if (gewoon.length) l = gewoon; }
+    if (l.length > 1 && l.every(x => lsNorm(x.naam) === lsNorm(l[0].naam))) l = [l.slice().sort((a, b) => +a.id - +b.id)[0]];
+    return l.length === 1 ? l[0] : null;
+  };
+  const variant = x => /\d+\s*[-–]\s*\d+/.test(String(x?.naam || '').replace(/\/\s*\d+/, ''));
+  const inKleur = kies(alle.filter(k => +k.kleur === +code));
+  if (inKleur && !(variant(inKleur) && !mm)) return inKleur;
+  return kies(alle) || inKleur;
+}
 function planKleuren(lijn, pid) {
   const regels = lsRegels(lijn, pid), kleuren = {}, mist = [], geh = kistGeheugen();
   for (const r of regels) {
-    const code = (ssorKleuren().find(([n]) => n.toLowerCase() === String(r.kaartkleur || '').toLowerCase()) || [])[1];
+    const code = ssorKleurCode(r.kaartkleur);
     if (code == null) { mist.push(`${r.sortering}: kleur ${r.kaartkleur || '?'} kent SSOR niet`); continue; }
     const onth = geh[kistSleutel(r, code)];
     if (onth && (S.ssorL?.kistsoorten || []).some(x => +x.id === +onth)) { kleuren[code] = +onth; continue; }
-    const ks = (S.ssorL?.kistsoorten || []).filter(k => +k.kleur === +code), n = lsNorm(r.sortering);
-    // 21 dec: niet zomaar de eerste die op de naam lijkt (Tray B → 'TR-B /100 mini' terwijl het plan 80 per kist zegt).
-    // Eerst exact; anders van de kistjes die op de naam lijken alleen die met hetzelfde aantal per kist; alleen bij precies één kandidaat.
-    const per = +r.planten_per_fe || 0, lijkt = ks.filter(x => lsNorm(x.naam).startsWith(n) || n.startsWith(lsNorm(x.naam)));
-    const exact = ks.filter(x => lsNorm(x.naam) === n), metPer = l => per ? l.filter(x => +x.aantal === per) : l;
-    const k = (metPer(exact).length === 1 ? metPer(exact)[0] : !per && exact.length === 1 ? exact[0] : null)
-      || (metPer(lijkt).length === 1 ? metPer(lijkt)[0] : null)
-      || (per && ks.filter(x => +x.aantal === per).length === 1 ? ks.find(x => +x.aantal === per) : null);
+    const k = kistZoek(r, code);
     if (!k) { mist.push(`${r.kaartkleur}: ${r.sortering}${r.planten_per_fe ? ' (' + r.planten_per_fe + ' per kist)' : ''} niet gevonden in SSOR, kies hem zelf`); continue; }
     kleuren[code] = +k.id;
   }
@@ -21666,10 +21684,9 @@ async function lsSsor(lijn, pid) {
     if (!regels.length) return zet({fout: 'de partij staat niet op het sorteerplan van deze lijn'});
     const kleuren = [], mist = [];
     for (const r of regels) {
-      const code = (ssorKleuren().find(([n]) => n.toLowerCase() === String(r.kaartkleur || '').toLowerCase()) || [])[1];
+      const code = ssorKleurCode(r.kaartkleur);
       if (code == null) { mist.push(`${r.sortering}: kleur ${r.kaartkleur || '?'} kent SSOR niet`); continue; }
-      const ks = (S.ssorL?.kistsoorten || []).filter(k => +k.kleur === +code), n = lsNorm(r.sortering);
-      const k = ks.find(x => lsNorm(x.naam) === n) || ks.find(x => lsNorm(x.naam).startsWith(n) || n.startsWith(lsNorm(x.naam)));
+      const k = kistZoek(r, code);
       if (!k) { mist.push(`${r.sortering}: geen kistje met kleur ${r.kaartkleur} in SSOR`); continue; }
       kleuren.push({kleur: +code, sortering_id: +k.id, tekst: `${r.kaartkleur} = ${k.naam}`});
     }
